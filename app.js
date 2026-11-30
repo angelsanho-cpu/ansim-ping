@@ -237,7 +237,7 @@
     var winTaken = !!(win && d.slots[win.id]);
     var v = { day: d, enabled: enabled, win: win, tr: tr, take: null, missed: false, already: null, next: null, allDone: false };
 
-    if (due && (!win || winTaken || SLOT_HOUR[due.id] <= SLOT_HOUR[win.id])) {
+    if (due && (!win || SLOT_HOUR[due.id] <= SLOT_HOUR[win.id])) {
       v.take = due;
       v.missed = !!(win && SLOT_HOUR[due.id] < SLOT_HOUR[win.id]);
     } else if (due) {
