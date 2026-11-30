@@ -98,7 +98,7 @@
     for (var i = 0; i < list.length; i++) {
       var op = list[i];
       try { applyOp(st, op); } catch (e) { /* 손상된 항목은 건너뜀 */ }
-      if (op.d && op.k !== 'config' && op.k !== 'sched') st.events.push(op);
+      if (op.date && op.k !== 'config' && op.k !== 'sched') st.events.push(op);
     }
     return st;
   }
