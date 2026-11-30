@@ -236,15 +236,29 @@
     var due = pending[0] || null;
     var winTaken = !!(win && d.slots[win.id]);
     var v = { day: d, enabled: enabled, win: win, tr: tr, take: null, missed: false, already: null, next: null, allDone: false };
+    var seq = tr.cfg.on && !tr.empty;   /* 약포지 번호를 쓰면 번호 순서대로 */
 
-    if (due && (!win || SLOT_HOUR[due.id] <= SLOT_HOUR[win.id])) {
-      v.take = due;
-      v.missed = !!(win && SLOT_HOUR[due.id] < SLOT_HOUR[win.id]);
-    } else if (due) {
-      v.already = win;
-      v.next = due;
+    if (seq) {
+      /* 약포지 번호가 있는 집: 가장 앞선 '아직 안 드신 포' = 다음 번호 */
+      if (due && (!win || SLOT_HOUR[due.id] <= SLOT_HOUR[win.id])) {
+        v.take = due;
+        v.missed = !!(win && SLOT_HOUR[due.id] < SLOT_HOUR[win.id]);
+      } else if (due) {
+        v.already = win;
+        v.next = due;
+      } else {
+        v.allDone = true;
+      }
     } else {
-      v.allDone = true;
+      /* 약포지 번호가 없는 집: 지금 시간대 약을 먼저 */
+      if (win && !winTaken) {
+        v.take = win;
+      } else if (due) {
+        v.already = win;
+        v.next = due;
+      } else {
+        v.allDone = true;
+      }
     }
     return v;
   }
