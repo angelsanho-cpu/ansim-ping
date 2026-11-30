@@ -361,19 +361,22 @@
       try {
         var url = SUPA.url + '/rest/v1/' + SUPA.table;
         var h = { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' };
-        var r = await fetch(url + '?select=ops&id=eq.' + encodeURIComponent(this.room), { headers: h });
+        var r = await fetch(url + '?select=ops&id=eq.' + encodeURIComponent(this.room), { headers: h, cache: 'no-store' });
         var rows = r.ok ? await r.json() : [];
+        var mine = Array.from(this.ops.values());
         if (rows[0]) {
-          var ops = Array.isArray(rows[0].ops) ? rows[0].ops : [];
-          ops.push(op);
+          var serverOps = Array.isArray(rows[0].ops) ? rows[0].ops : [];
+          var seen = {};
+          serverOps.forEach(function (o) { if (o && o.id) seen[o.id] = 1; });
+          mine.forEach(function (o) { if (o && o.id && !seen[o.id]) { serverOps.push(o); seen[o.id] = 1; } });
           await fetch(url + '?id=eq.' + encodeURIComponent(this.room), {
             method: 'PATCH', headers: Object.assign({ Prefer: 'return=minimal' }, h),
-            body: JSON.stringify({ ops: ops, updated_at: new Date().toISOString() })
+            body: JSON.stringify({ ops: serverOps, updated_at: new Date().toISOString() })
           });
         } else {
           await fetch(url, {
             method: 'POST', headers: Object.assign({ Prefer: 'return=minimal' }, h),
-            body: JSON.stringify({ id: this.room, ops: [op] })
+            body: JSON.stringify({ id: this.room, ops: mine })
           });
         }
       } catch (e) {}
