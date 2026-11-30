@@ -237,7 +237,7 @@
     var winTaken = !!(win && d.slots[win.id]);
     var v = { day: d, enabled: enabled, win: win, tr: tr, take: null, missed: false, already: null, next: null, allDone: false };
 
-    if (due && (!win || winTaken || SLOT_HOUR[due.id] < SLOT_HOUR[win.id])) {
+    if (due && (!win || winTaken || SLOT_HOUR[due.id] <= SLOT_HOUR[win.id])) {
       v.take = due;
       v.missed = !!(win && SLOT_HOUR[due.id] < SLOT_HOUR[win.id]);
     } else if (due) {
@@ -764,11 +764,11 @@
       html += '<button class="sr-btn" data-a="sr-take">약 먹었어요</button>';
     } else if (v.already) {
       var w = v.already;
-      var rec = d.slots[w.id];
+      var rec = d.slots[w.id] || {};
       html += '<div class="sr-main">' +
         '<div class="sr-badge done">✓ 이미 드셨어요</div>' +
         '<div class="sr-done-big">' + w.ico + ' ' + w.label + '약 드셨어요</div>' +
-        '<div class="sr-done-time">' + fmtHM(rec.t) + '</div>';
+        '<div class="sr-done-time">' + (rec.t ? fmtHM(rec.t) : '') + '</div>';
       if (v.next) {
         html += '<div class="sr-next">다음은 ' + v.next.ico + ' ' + v.next.label + ' ' +
           (p.on && !tr.empty ? '<b>' + pouchNum(tr.next, p.total) + '</b> 번이에요' : '약이에요') + '</div>';
