@@ -3,17 +3,30 @@
 요양보호사는 **큰 버튼 한 번**, 자녀는 **실시간 확인**. 앱 설치 없이 카톡 링크 하나로 열립니다.
 
 - 라이브: https://angelsanho-cpu.github.io/ansim-ping/
-- 두 화면 동시 보기: https://angelsanho-cpu.github.io/ansim-ping/preview.html?room=ansimdemo
+- 모든 화면 동시 보기: https://angelsanho-cpu.github.io/ansim-ping/preview.html?room=ansimdemo
 - 만든 목적: 60~70대 요양보호사가 5초 안에 오늘 복약을 체크하고, 40~50대 자녀가 같은 화면에서 바로 확인
 
-## 화면 두 가지
+## 화면 세 가지
 
 | 링크 | 누가 | 무엇을 |
 |---|---|---|
 | `?room=방번호&mode=caregiver` | 요양보호사 | 아침·점심·저녁·취침전 복약 체크, 필요시 약, 컨디션, 오늘 일정 완료 |
-| `?room=방번호&mode=family` | 자녀 | 오늘 진행률·타임라인 확인, 약 설정(식전/식후·필요시 약), 방문목욕·병원 일정, 링크 복사 |
+| `?room=방번호&mode=family` | 자녀 | 오늘 진행률·타임라인 확인, 약 설정(식전/식후·약포지 번호·필요시 약), 방문목욕·병원 일정, 링크 복사 |
+| `?room=방번호&mode=senior` | 어르신 혼자 | 지금 드실 약 이름 + **약포지 번호 하나** + `약 먹었어요` 버튼 하나 |
 
-방은 첫 화면의 **[새로 시작하기]** 로 만들고, 각 화면 오른쪽 위 🔗 에서 두 링크를 복사해 카톡으로 보냅니다.
+방은 첫 화면의 **[새로 시작하기]** 로 만들고, 각 화면 오른쪽 위 🔗 에서 세 링크를 복사해 카톡으로 보냅니다.
+
+## 약포지 순번(01/60) 자동 매칭
+
+조제기에서 약포지에 `01/60 ~ 60/60`처럼 포수가 인쇄되어 나오는 약국을 위한 기능입니다.
+
+- 자녀 화면 **[약 설정] → 약포지 번호** 를 켜고 `총 포수`(예: 60)·`지금 먹을 번호`(예: 7)만 저장하면 끝
+- 요양보호사 화면 맨 위에 **`지금 드실 약포지 07 / 60`** 이 크게 뜨고, 체크한 칸에는 `✓ 07/60 · 08:15` 처럼 어떤 포를 드셨는지 남습니다
+- 약을 체크하면 다음 번호(`08/60`)로 자동으로 넘어가고, **체크를 취소하면 번호도 되돌아갑니다**
+- 자녀 화면 요약에는 `남은 약 54포 · 하루 4회 기준 14일분 · 예상 소진일` 이 함께 나옵니다
+- 시작 번호를 바꿔 저장하면 그 시점부터 번호를 새로 셉니다(새 처방으로 교체할 때)
+- 약포지 번호가 없는 집은 어르신 화면이 지금 시간대 약(아침/점심/저녁/취침전)을 보여 줍니다
+- 상태는 기존 `ops` 이벤트(`slot` 의 `p` 값)에 그대로 실려 Supabase·ntfy·기기 저장 어느 경로에서도 함께 동기화됩니다
 
 ## 설계 원칙
 
@@ -22,6 +35,7 @@
 - 화면 폭 최대 480px, 세로 한 줄 흐름. 한 화면에 결정 하나
 - 오타 입력 없이 쓰도록 메모는 **칩 버튼**(식사 잘하심·어지러워하심·물 적게 드심…)
 - 필요시 약은 누를 때마다 횟수·시각이 쌓이고, 잘못 눌렀으면 ↺ 로 하루 기록을 되돌림
+- 어르신 화면은 **한 화면에 결정 하나** — 지금 드실 약 + 번호 + 큰 버튼(높이 134px, 글자 40px). 이미 드셨으면 버튼 없이 `✓ 이미 드셨어요` 와 다음 약을 보여 주고, 잘못 눌렀을 때만 아래쪽에 작은 `되돌리기` 를 둡니다
 
 ## 동기화 (실제 동작, 2026-11-30 검증)
 
@@ -48,12 +62,15 @@ RLS 켜짐 + 전체 허용 정책 `ansim_public_all`, `anon`/`authenticated`에 
 index.html      화면 틀
 style.css       큰 글씨·큰 버튼 스타일
 app.js          상태 계산 · 화면 · 동기화
-preview.html    두 화면을 폰 크기(390px)로 나란히 보는 검수용 페이지 (?only=caregiver|family 로 한 화면만)
+preview.html    세 화면을 폰 크기(390px)로 나란히 보는 검수용 페이지 (?only=senior|caregiver|family 로 한 화면만)
 manifest.webmanifest, icon-*.png   홈 화면 추가용
 supabase/ansim_ping_rooms.sql      Supabase 테이블·정책·권한 SQL
-preview_both.png                     두 화면 나란히 (390px)
-preview_caregiver.png / preview_caregiver_bottom.png
-preview_family.png / preview_family_bottom.png
+preview_both_v2.png                어르신 + 요양보호사 화면 (390px, 약포지 10/60)
+preview_senior_v2.png              어르신 초간단 화면
+preview_senior_done.png / preview_senior_already.png   다 드신 뒤 / 이미 드신 뒤
+preview_caregiver_v2.png           요양보호사 화면 (약포지 배너)
+preview_family_v2.png              자녀 요약 (약포지·남은 약·예상 소진일)
+preview_pouch_settings.png         [약 설정] 약포지 번호 구간
 ```
 
 ## 주의
