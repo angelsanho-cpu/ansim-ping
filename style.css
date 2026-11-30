@@ -354,3 +354,7 @@ ul{margin:0;padding:0;list-style:none}
 }
 .caution b{font-size:15px;font-weight:900;color:#8a5a00;letter-spacing:-.2px}
 .caution span{font-size:17px;font-weight:700;color:#5c4200;line-height:1.45}
+
+/* 휴대폰 화면처럼: 스크롤바는 숨기고 스크롤은 그대로 */
+html{scrollbar-width:none;-ms-overflow-style:none}
+html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}
