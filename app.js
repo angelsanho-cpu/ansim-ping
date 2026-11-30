@@ -652,7 +652,7 @@
           '<span class="dose-ico">' + s.ico + '</span>' +
           '<span class="dose-lab">' + s.label + '</span>' +
           (s.meal && meal ? '<span class="meal">' + esc(meal) + '</span>' : '') +
-          '<span class="dose-st">' + (rec ? (rec.p ? '<span class="dp">' + pouchShort(rec.p, pc.total) + '</span> · ' : '') + fmtHM(rec.t) + ' 완료' : '체크 전') + '</span>' +
+          '<span class="dose-st">' + (rec ? (rec.p ? '<span class="dp">' + pouchShort(rec.p, pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료') : '체크 전') + '</span>' +
         '</button>';
       });
       html += '</div>';
