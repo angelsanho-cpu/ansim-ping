@@ -226,7 +226,7 @@
         }
       } catch (e) {}
       render();
-      this.startCloud();
+      this.startCloud().then(function () { Sync.seedIfEmpty(); });
     },
 
     startCloud: async function () {
@@ -252,7 +252,6 @@
         this.setStatus('local');
         console.warn('[안심핑] 실시간 연결 실패 — 이 기기에만 저장합니다.', e && e.message);
       }
-      this.seedIfEmpty();
     },
 
     probeSupa: async function () {
