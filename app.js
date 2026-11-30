@@ -184,6 +184,8 @@
     status: 'init',
     adapter: 'local',
     lastId: null,
+    lastRecv: 0,
+    _ctrl: null,
     bc: null,
     _renderTimer: null,
 
@@ -294,30 +296,61 @@
         if (!line) return;
         var m;
         try { m = JSON.parse(line); } catch (e) { return; }
-        if (m.id) Sync.lastId = m.id;
         if (!m.message) return;
+        if (m.event === 'message' && m.id) Sync.lastId = m.id;
         var op;
         try { op = JSON.parse(m.message); } catch (e) { return; }
         if (Sync.add(op)) n++;
       });
+      this.lastRecv = Date.now();
       if (n) { this.persist(); this.changed(); }
     },
 
+    /* ntfy 스트림을 계속 읽습니다 (끊기면 since=마지막id 로 이어받기) */
     loopNtfy: async function () {
       var base = NTFY + '/' + this.topic() + '/json';
       while (true) {
+        var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        var killer = null;
+        var timedOut = false;
         try {
-          var q = this.lastId ? '?since=' + encodeURIComponent(this.lastId) : '?since=all';
-          var r = await fetch(base + q, { cache: 'no-store' });
-          if (r.status === 429) { await sleep(10000); continue; }
-          if (!r.ok) { await sleep(4000); continue; }
-          var txt = await r.text();
-          if (txt && txt.trim()) {
-            this.ingest(txt);
-            this.setStatus('live');
+          var since = this.lastId ? 'since=' + encodeURIComponent(this.lastId) : 'since=all';
+          this._ctrl = ctrl;
+          var r = await fetch(base + '?' + since, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+          if (r.status === 429) { this.setStatus('local'); await sleep(20000); continue; }
+          if (!r.ok) { await sleep(5000); continue; }
+          this.setStatus('live');
+          this.lastRecv = Date.now();
+          if (!r.body || !r.body.getReader) {
+            await sleep(3000);
+            continue;
           }
-          await sleep(600);
+          var reader = r.body.getReader();
+          var dec = new TextDecoder();
+          var buf = '';
+          var self = this;
+          var arm = function () {
+            if (killer) clearTimeout(killer);
+            if (ctrl) killer = setTimeout(function () { timedOut = true; try { ctrl.abort(); } catch (e) {} }, 90000);
+          };
+          arm();
+          while (true) {
+            var step = await reader.read();
+            if (step.done) break;
+            arm();
+            buf += dec.decode(step.value, { stream: true });
+            var i;
+            while ((i = buf.indexOf('\n')) >= 0) {
+              var line = buf.slice(0, i);
+              buf = buf.slice(i + 1);
+              if (line.trim()) self.ingest(line + '\n');
+            }
+          }
+          if (killer) clearTimeout(killer);
+          await sleep(800);
         } catch (e) {
+          if (killer) clearTimeout(killer);
+          if (timedOut) { await sleep(500); continue; }
           this.setStatus('local');
           await sleep(6000);
         }
@@ -997,7 +1030,11 @@
     if (!App.room) { render(); return; }
     Sync.start(App.room);
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible' && Sync.status !== 'live') Sync.changed();
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - (Sync.lastRecv || 0) > 25000 && Sync._ctrl) {
+        try { Sync._ctrl.abort(); } catch (e) {}
+      }
+      Sync.changed();
     });
   }
 
