@@ -701,7 +701,11 @@
   function familyMed(st) {
     if (!App.cfgDraft) App.cfgDraft = clone(st.cfg);
     var cfg = App.cfgDraft;
-    var html = '<div class="card"><h3>⏰ 정규 복약<span class="side">켜면 요양보호사 화면에 나타나요</span></h3>';
+    var html = '<div class="card"><h3>👤 어르신 정보</h3>' +
+      '<label class="field" style="margin-bottom:0"><span class="lab">성함</span>' +
+      '<input id="elderName" type="text" maxlength="12" placeholder="예: 김순자" value="' + esc(cfg.elder || '') + '"></label>' +
+      '</div>';
+    html += '<div class="card"><h3>⏰ 정규 복약<span class="side">켜면 요양보호사 화면에 나타나요</span></h3>';
     SLOT_DEF.forEach(function (s) {
       var c = cfg.slots[s.id] || { on: false, meal: '식후' };
       html += '<div class="row-line">' +
@@ -946,6 +950,8 @@
     if (a === 'savecfg') {
       var ca = document.getElementById('caution');
       if (ca) cfg.caution = ca.value;
+      var nm = document.getElementById('elderName');
+      if (nm && nm.value.trim()) cfg.elder = nm.value.trim();
       Sync.send({ k: 'config', v: clone(cfg) });
       toast('약 설정을 저장했어요');
       return;
