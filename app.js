@@ -733,8 +733,8 @@
     '</div>';
 
     if (!v.enabled.length) {
-      html += '<div class="sr-badge late">약 시간이 아직 설정되지 않았어요</div>' +
-        '<div class="sr-empty">가족이 안심핑 [약 설정]에서<br>약 시간을 정해 주세요</div>';
+      html += '<div class="sr-main"><div class="sr-badge late">약 시간이 아직 설정되지 않았어요</div>' +
+        '<div class="sr-empty">가족이 안심핑 [약 설정]에서<br>약 시간을 정해 주세요</div></div>';
       html += '<div class="sr-foot">안심핑 · ' + esc(st.cfg.elder) + ' 어르신</div>';
       return html + '</div>';
     }
@@ -742,6 +742,7 @@
     if (v.take) {
       var s = v.take;
       var meal = st.cfg.slots[s.id] && st.cfg.slots[s.id].meal;
+      html += '<div class="sr-main">';
       html += '<div class="sr-badge' + (v.missed ? ' late' : '') + '">' + s.ico + ' ' +
         (v.missed ? s.label + '약 아직 안 드셨어요' : '지금 드실 ' + s.label + '약') + '</div>';
 
@@ -759,25 +760,30 @@
       } else {
         html += '<div class="sr-ico-big">' + s.ico + '</div>';
       }
+      html += '</div>';
       html += '<button class="sr-btn" data-a="sr-take">약 먹었어요</button>';
     } else if (v.already) {
       var w = v.already;
       var rec = d.slots[w.id];
-      html += '<div class="sr-badge done">✓ 이미 드셨어요</div>' +
+      html += '<div class="sr-main">' +
+        '<div class="sr-badge done">✓ 이미 드셨어요</div>' +
         '<div class="sr-done-big">' + w.ico + ' ' + w.label + '약 드셨어요</div>' +
         '<div class="sr-done-time">' + fmtHM(rec.t) + '</div>';
       if (v.next) {
         html += '<div class="sr-next">다음은 ' + v.next.ico + ' ' + v.next.label + ' ' +
           (p.on && !tr.empty ? '<b>' + pouchNum(tr.next, p.total) + '</b> 번이에요' : '약이에요') + '</div>';
       }
+      html += '</div>';
       html += '<button class="sr-undo" data-a="sr-undo" data-v="' + w.id + '">방금 잘못 눌렀어요 · 되돌리기</button>';
     } else {
-      html += '<div class="sr-badge done">✓ 오늘 약 다 드셨어요</div>' +
+      html += '<div class="sr-main">' +
+        '<div class="sr-badge done">✓ 오늘 약 다 드셨어요</div>' +
         '<div class="sr-done-big">수고하셨어요</div>';
       if (p.on && !tr.empty && v.enabled.length) {
         html += '<div class="sr-next">내일 ' + v.enabled[0].ico + ' ' + v.enabled[0].label + ' <b>' +
           pouchNum(tr.next, p.total) + '</b> 번이에요</div>';
       }
+      html += '</div>';
     }
 
     html += '<div class="sr-foot">안심핑 · ' + esc(st.cfg.elder) + ' 어르신</div>';
