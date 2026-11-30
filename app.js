@@ -540,6 +540,11 @@
     }
     html += '</section>';
 
+    /* 약사 주의사항 */
+    if (cfg.caution) {
+      html += '<div class="caution"><b>💊 약사 주의사항</b><span>' + esc(cfg.caution) + '</span></div>';
+    }
+
     /* 필요시 약 */
     if (prns.length) {
       html += '<section class="sec"><h2 class="sec-title">필요할 때만 드시는 약</h2>';
@@ -701,7 +706,7 @@
         '<span class="r-lab">' + s.ico + ' ' + s.label + '</span>' +
         (s.meal ? '<span class="segsel" data-slot-meal="' + s.id + '">' +
           ['식전', '식후'].map(function (m) {
-            return '<button type="button" data-a="meal" data-slot="' + s.id + '" data-v="' + m + '" class="' + (c.meal === m ? 'on' : '') + '">' + m + '</button>';
+            return '<button type="button" data-a="meal" data-slot="' + s.id + '" data-v="' + m + '" aria-pressed="' + (c.meal === m ? 'true' : 'false') + '" class="' + (c.meal === m ? 'on' : '') + '">' + m + '</button>';
           }).join('') + '</span>' : '') +
         '<button type="button" class="switch' + (c.on ? ' on' : '') + '" data-a="toggle-slot" data-v="' + s.id + '" aria-pressed="' + (c.on ? 'true' : 'false') + '" aria-label="' + s.label + ' 복약 ' + (c.on ? '끄기' : '켜기') + '"></button>' +
       '</div>';

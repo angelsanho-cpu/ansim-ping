@@ -345,3 +345,12 @@ ul{margin:0;padding:0;list-style:none}
   opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center;
 }
 .toast.show{opacity:1}
+
+/* ---------- 약사 주의사항 ---------- */
+.caution{
+  display:flex;flex-direction:column;gap:4px;
+  margin:-6px 0 18px;padding:14px 16px;border-radius:14px;
+  background:#fff8ea;border:2px solid #f0d9a8;
+}
+.caution b{font-size:15px;font-weight:900;color:#8a5a00;letter-spacing:-.2px}
+.caution span{font-size:17px;font-weight:700;color:#5c4200;line-height:1.45}
