@@ -8,27 +8,29 @@
 <style>
   body{margin:0;background:#dfe6ec;font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;padding:26px 18px 40px}
   h1{font-size:20px;margin:0 0 4px;letter-spacing:-.4px}
-  p{font-size:14px;color:#4f5c68;margin:0 0 20px}
-  .frames{display:flex;gap:26px;justify-content:center;flex-wrap:wrap}
+  p{font-size:14px;color:#4f5c68;margin:0 0 20px;line-height:1.6}
+  .frames{display:flex;gap:24px;justify-content:center;flex-wrap:wrap}
   .frame{text-align:center}
   .frame b{display:block;font-size:15px;margin-bottom:8px;color:#22313f}
   .phone{width:390px;height:844px;border:10px solid #10161c;border-radius:34px;overflow:hidden;background:#fff;box-shadow:0 12px 34px rgba(16,24,32,.25)}
   iframe{width:390px;height:844px;border:0;display:block}
   code{background:#fff;padding:2px 6px;border-radius:5px;font-size:13px}
-  /* 한 화면만 크게 볼 때 */
+  /* 한 화면만 크게 볼 때 (preview.html?only=senior) */
   body.only{padding:0;background:#eef2f5}
   body.only h1, body.only > p, body.only .frame b{display:none}
   body.only .frames{display:block}
   body.only .frame{text-align:left}
-  body.only .phone{border:0;border-radius:0;box-shadow:none;width:390px;height:844px}
+  body.only .phone{border:0;border-radius:0;box-shadow:none;width:100vw;max-width:390px;height:844px;margin:0 auto}
+  body.only iframe{width:100%;max-width:390px;margin:0 auto}
 </style>
 </head>
 <body>
 <h1>안심핑 화면 미리보기</h1>
-<p>같은 방(<code id="room"></code>)을 요양보호사 화면과 자녀 화면으로 동시에 열었습니다. 한쪽에서 버튼을 누르면 다른 쪽에 바로 반영됩니다.</p>
+<p>같은 방(<code id="room"></code>)을 <b>어르신 초간단 화면 · 요양보호사 화면 · 자녀 화면</b>으로 동시에 열었습니다. 한쪽에서 버튼을 누르면 나머지 화면에 바로 반영됩니다. · <code>?only=senior</code>처럼 하나만 크게 볼 수도 있습니다.</p>
 <div class="frames" id="frames">
-  <div class="frame" id="frame1"><b>👩‍⚕️ 요양보호사 화면</b><div class="phone"><iframe id="f1" title="요양보호사 화면"></iframe></div></div>
-  <div class="frame" id="frame2"><b>👨‍👩‍👧 자녀 화면</b><div class="phone"><iframe id="f2" title="자녀 화면"></iframe></div></div>
+  <div class="frame" id="frameSenior"><b>👴 어르신 초간단 (딱 1개 버튼)</b><div class="phone"><iframe id="fs" title="어르신 화면"></iframe></div></div>
+  <div class="frame" id="frameCare"><b>👩‍⚕️ 요양보호사 화면</b><div class="phone"><iframe id="fc" title="요양보호사 화면"></iframe></div></div>
+  <div class="frame" id="frameFam"><b>👨‍👩‍👧 자녀 화면</b><div class="phone"><iframe id="ff" title="자녀 화면"></iframe></div></div>
 </div>
 <script>
   var q = new URLSearchParams(location.search);
@@ -36,12 +38,17 @@
   var only = q.get('only');
   var cb = '&cb=' + Date.now();
   document.getElementById('room').textContent = room;
-  if (only === 'caregiver' || only === 'family') {
+  if (only === 'senior' || only === 'caregiver' || only === 'family') {
     document.body.className = 'only';
-    document.getElementById(only === 'caregiver' ? 'frame2' : 'frame1').style.display = 'none';
+    ['frameSenior', 'frameCare', 'frameFam'].forEach(function (id) {
+      if (id.indexOf(only === 'senior' ? 'Senior' : only === 'caregiver' ? 'Care' : 'Fam') < 0) {
+        document.getElementById(id).style.display = 'none';
+      }
+    });
   }
-  document.getElementById('f1').src = './?room=' + encodeURIComponent(room) + '&mode=caregiver' + cb;
-  document.getElementById('f2').src = './?room=' + encodeURIComponent(room) + '&mode=family' + cb;
+  document.getElementById('fs').src = './?room=' + encodeURIComponent(room) + '&mode=senior' + cb;
+  document.getElementById('fc').src = './?room=' + encodeURIComponent(room) + '&mode=caregiver' + cb;
+  document.getElementById('ff').src = './?room=' + encodeURIComponent(room) + '&mode=family' + cb;
 </script>
 </body>
 </html>

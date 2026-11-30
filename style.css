@@ -316,6 +316,8 @@ ul{margin:0;padding:0;list-style:none}
 }
 .link-row button.done{background:#0b5cad}
 .sheet-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.sheet-actions.three{grid-template-columns:1fr 1fr 1fr}
+.sheet-actions.three .btn-ghost{font-size:15px;padding:0 6px}
 
 /* ---------- 시작 화면 ---------- */
 .landing{text-align:center;padding:34px 10px 0}
@@ -329,6 +331,85 @@ ul{margin:0;padding:0;list-style:none}
   border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px;
 }
 .landing .demo b{font-size:15px;color:var(--muted)}
+
+/* ---------- 약포지 번호(01/60) ---------- */
+.pouch-hero{
+  margin:0 0 12px;padding:14px 16px 16px;border-radius:var(--radius);
+  background:linear-gradient(180deg,#0b7a43,#086034);color:#fff;text-align:center;
+  box-shadow:0 10px 24px rgba(8,96,52,.22);
+}
+.pouch-hero .ph-lab{font-size:16px;font-weight:800;letter-spacing:-.2px;color:#c9ecd9}
+.pouch-hero .ph-num{
+  font-size:62px;font-weight:900;line-height:1.02;letter-spacing:-2.5px;margin:2px 0 4px;
+  font-variant-numeric:tabular-nums;
+}
+.pouch-hero .ph-num .ph-sl{font-size:24px;font-weight:800;letter-spacing:-.5px;color:#c9ecd9;margin-left:6px}
+.pouch-hero .ph-sub{font-size:15px;font-weight:700;color:#dff3e7;line-height:1.4}
+.pouch-hero .ph-done{font-size:26px;font-weight:900;letter-spacing:-.5px;margin:6px 0 2px}
+.pouch-hero.empty{background:linear-gradient(180deg,#8a5a00,#6d4700);box-shadow:0 10px 24px rgba(109,71,0,.2)}
+.pouch-hero.empty .ph-lab,.pouch-hero.empty .ph-sub{color:#f6e6c8}
+
+.dose .dose-st .dp{font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+.dose.done .dose-st .dp{color:#fff}
+
+.pouch-card .pc-top{display:flex;align-items:baseline;gap:5px}
+.pouch-card .pc-top b{
+  font-size:46px;font-weight:900;letter-spacing:-2.5px;line-height:1;
+  font-variant-numeric:tabular-nums;color:var(--green-deep);
+}
+.pouch-card .pc-top span{font-size:20px;font-weight:800;color:var(--muted)}
+.pouch-card .pc-sub{font-size:15px;font-weight:700;color:var(--muted);margin:4px 0 8px;line-height:1.4}
+
+.pouch-preview{font-size:16px;font-weight:700;color:var(--muted);margin:-2px 0 8px}
+.pouch-preview b{font-size:20px;color:var(--green-deep);font-variant-numeric:tabular-nums}
+
+/* ---------- 어르신 초간단 화면 ---------- */
+.senior{
+  min-height:calc(100vh - 70px);
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+}
+.sr-head{width:100%;text-align:center;margin-bottom:6px}
+.sr-name{font-size:31px;font-weight:900;letter-spacing:-1px;line-height:1.2}
+.sr-name small{font-size:17px;font-weight:700;color:var(--muted);margin-left:3px;letter-spacing:0}
+.sr-date{font-size:17px;font-weight:700;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+.sr-badge{
+  margin:16px 0 4px;display:inline-flex;align-items:center;gap:8px;padding:11px 22px;border-radius:999px;
+  background:var(--green-soft);color:var(--green-deep);border:2px solid #bfe4cf;
+  font-size:24px;font-weight:900;letter-spacing:-.6px;line-height:1.2;
+}
+.sr-badge.late{background:var(--amber-soft);color:#8a5a00;border-color:#f0d9a8}
+.sr-badge.done{background:var(--green);color:#fff;border-color:var(--green-deep)}
+.sr-pouch{margin:6px 0 0;width:100%}
+.sr-pouch-lab{font-size:18px;font-weight:800;color:var(--muted)}
+.sr-pouch-num{
+  font-size:104px;font-weight:900;line-height:.98;letter-spacing:-6px;color:var(--ink);
+  font-variant-numeric:tabular-nums;margin:2px 0 2px;
+}
+.sr-pouch-num span{font-size:36px;font-weight:800;color:var(--muted);letter-spacing:-1px;margin-left:10px}
+.sr-pouch-hint{font-size:16px;font-weight:700;color:var(--muted);line-height:1.4}
+.sr-ico-big{font-size:104px;line-height:1;margin:26px 0 10px}
+.sr-empty{font-size:24px;font-weight:900;color:var(--amber);line-height:1.45;margin:26px 0 10px}
+.sr-btn{
+  width:100%;margin-top:auto;min-height:134px;border:0;border-radius:26px;
+  background:var(--green);color:#fff;font-size:40px;font-weight:900;letter-spacing:-1.2px;
+  box-shadow:0 7px 0 var(--green-deep);
+}
+.sr-btn:active{transform:translateY(3px);box-shadow:0 4px 0 var(--green-deep)}
+.sr-done-big{font-size:42px;font-weight:900;letter-spacing:-1.6px;line-height:1.18;margin-top:18px}
+.sr-done-time{
+  font-size:26px;font-weight:800;color:var(--green-deep);margin-top:6px;
+  font-variant-numeric:tabular-nums;
+}
+.sr-next{
+  margin-top:20px;padding:15px 18px;border-radius:18px;background:#f4f7fa;
+  border:2px dashed var(--line-strong);font-size:22px;font-weight:800;color:#2b3540;line-height:1.45;
+}
+.sr-next b{color:var(--green-deep);font-variant-numeric:tabular-nums;font-size:25px;letter-spacing:-.5px}
+.sr-undo{
+  margin-top:auto;min-height:58px;padding:0 16px;border:0;background:transparent;
+  font-size:16px;font-weight:700;color:#8b98a4;text-decoration:underline;
+}
+.sr-foot{margin-top:14px;font-size:13px;color:#a7b2bd;font-weight:600}
 
 /* ---------- 안내문 ---------- */
 .disclaimer{

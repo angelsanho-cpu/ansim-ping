@@ -71,7 +71,9 @@
       { id: 'gastritis', ico: '🛡️', label: '위염약', on: true },
       { id: 'constipation', ico: '🌿', label: '변비약', on: true }
     ],
-    caution: '변비약은 물 한 컵 이상과 함께 드세요.'
+    caution: '변비약은 물 한 컵 이상과 함께 드세요.',
+    /* 약포지 번호(01/60) 자동 매칭 — at: 이 설정으로 번호 세기를 새로 시작한 시각 */
+    pouch: { on: false, total: 60, start: 1, at: 0 }
   };
 
   var DISCLAIMER = '<b>안내</b> · 본 서비스는 가족과 돌봄 인력 간의 복약·일정 확인 기록용이며, 의학적 진단·처방을 대신하지 않습니다.';
@@ -115,6 +117,7 @@
       var c = Object.assign({}, st.cfg, v);
       c.slots = Object.assign({}, clone(DEFAULT_CONFIG.slots), v.slots || {});
       if (Array.isArray(v.prn)) c.prn = clone(v.prn);
+      c.pouch = Object.assign({}, DEFAULT_CONFIG.pouch, st.cfg.pouch || {}, v.pouch || {});
       st.cfg = c;
       return;
     }
@@ -130,7 +133,7 @@
     if (!op.date) return;
     var day = dayOf(st, op.date);
     if (k === 'slot') {
-      if (op.v) day.slots[op.slot] = { t: op.t };
+      if (op.v) day.slots[op.slot] = { t: op.t, p: (op.p == null ? null : op.p) };
       else delete day.slots[op.slot];
     } else if (k === 'prn') {
       var cur = day.prn[op.id] || { n: 0, t: null };
@@ -153,10 +156,104 @@
     for (var i = 0; i < SLOT_DEF.length; i++) if (SLOT_DEF[i].id === id) return SLOT_DEF[i].label;
     return id;
   }
+
+  /* ---------------- 약포지 번호(01/60) ---------------- */
+  var SLOT_HOUR = { am: 8, lunch: 12, dinner: 18, bed: 20 };
+
+  function clampInt(v, lo, hi, dflt) {
+    var n = parseInt(v, 10);
+    if (!isFinite(n)) return dflt;
+    return Math.max(lo, Math.min(hi, n));
+  }
+  function padTo(n, total) {
+    var w = String(total).length;
+    var s = String(n);
+    while (s.length < w) s = '0' + s;
+    return s;
+  }
+  function pouchNum(n, total) { return padTo(n, total) + ' / ' + total; }
+  function pouchShort(n, total) { return padTo(n, total) + '/' + total; }
+  function addDays(k, n) {
+    var d = parseDay(k);
+    d.setDate(d.getDate() + n);
+    return dayKey(d);
+  }
+  function fmtKo(k) {
+    var d = parseDay(k);
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + DOW[d.getDay()] + '요일';
+  }
+
+  function pouchCfg(st) {
+    var p = (st.cfg && st.cfg.pouch) || {};
+    var total = clampInt(p.total, 1, 999, 60);
+    return { on: !!p.on, total: total, start: clampInt(p.start, 1, total, 1), at: p.at || 0 };
+  }
+
+  /* 체크된 약포지 번호를 세어 '다음에 드실 번호'를 계산합니다. */
+  function pouchTrack(st) {
+    var p = pouchCfg(st);
+    var max = 0;
+    Object.keys(st.days).forEach(function (k) {
+      var slots = st.days[k].slots || {};
+      Object.keys(slots).forEach(function (sid) {
+        var r = slots[sid];
+        if (r && r.p && (r.t || 0) >= p.at) max = Math.max(max, r.p);
+      });
+    });
+    var next = max ? max + 1 : p.start;
+    var empty = next > p.total;
+    var remaining = empty ? 0 : Math.max(0, p.total - next + 1);
+    var perDay = SLOT_DEF.filter(function (s) {
+      return st.cfg.slots && st.cfg.slots[s.id] && st.cfg.slots[s.id].on;
+    }).length || 1;
+    return {
+      cfg: p, max: max, next: next, empty: empty, remaining: remaining,
+      perDay: perDay, daysLeft: Math.ceil(remaining / perDay)
+    };
+  }
+
+  /* 지금 시간대에 해당하는 복약 칸 */
+  function pickWindowSlot(enabled) {
+    if (!enabled.length) return null;
+    var now = new Date();
+    var min = now.getHours() * 60 + now.getMinutes();
+    var best = null;
+    enabled.forEach(function (s) {
+      if (SLOT_HOUR[s.id] * 60 <= min) best = s;
+    });
+    return best || enabled[0];
+  }
+
+  /* 어르신 초간단 화면의 상태 */
+  function seniorView(st) {
+    var today = dayKey();
+    var d = st.days[today] || emptyDay();
+    var cfg = st.cfg;
+    var enabled = SLOT_DEF.filter(function (s) { return cfg.slots[s.id] && cfg.slots[s.id].on; });
+    var tr = pouchTrack(st);
+    var win = pickWindowSlot(enabled);
+    var pending = enabled.filter(function (s) { return !d.slots[s.id]; });
+    var due = pending[0] || null;
+    var winTaken = !!(win && d.slots[win.id]);
+    var v = { day: d, enabled: enabled, win: win, tr: tr, take: null, missed: false, already: null, next: null, allDone: false };
+
+    if (due && (!win || winTaken || SLOT_HOUR[due.id] < SLOT_HOUR[win.id])) {
+      v.take = due;
+      v.missed = !!(win && SLOT_HOUR[due.id] < SLOT_HOUR[win.id]);
+    } else if (due) {
+      v.already = win;
+      v.next = due;
+    } else {
+      v.allDone = true;
+    }
+    return v;
+  }
   function schedIco(t) { return t === 'bath' ? '🛁' : t === 'hospital' ? '🏥' : '📌'; }
 
   function eventLabel(op, st) {
-    if (op.k === 'slot') return slotLabel(op.slot) + ' 약 ' + (op.v ? '복용 완료' : '체크 취소');
+    if (op.k === 'slot') {
+      return slotLabel(op.slot) + ' 약 ' + (op.v ? '복용 완료' + (op.p ? ' (' + pouchShort(op.p, pouchCfg(st).total) + ')' : '') : '체크 취소');
+    }
     if (op.k === 'prn') {
       var nm = '필요시 약';
       (st.cfg.prn || []).forEach(function (p) { if (p.id === op.id) nm = p.label; });
@@ -451,7 +548,8 @@
     }
     var active = document.activeElement;
     var keep = active && active.id ? { id: active.id, val: active.value, pos: active.selectionStart } : null;
-    $('#app').innerHTML = App.mode === 'family' ? renderFamily(st) : renderCaregiver(st);
+    $('#app').innerHTML = App.mode === 'senior' ? renderSenior(st)
+      : App.mode === 'family' ? renderFamily(st) : renderCaregiver(st);
     updateSyncChip();
     if (keep) {
       var el = document.getElementById(keep.id);
@@ -510,6 +608,23 @@
   }
 
   /* ---- 요양보호사 화면 ---- */
+  function pouchHero(st) {
+    var tr = pouchTrack(st);
+    var p = tr.cfg;
+    if (tr.empty) {
+      return '<div class="pouch-hero empty">' +
+        '<div class="ph-lab">약포지</div>' +
+        '<div class="ph-done">남은 약포지가 없어요</div>' +
+        '<div class="ph-sub">새 처방을 받으시면 약국에 문의해 주세요</div>' +
+      '</div>';
+    }
+    return '<div class="pouch-hero">' +
+      '<div class="ph-lab">지금 드실 약포지</div>' +
+      '<div class="ph-num">' + padTo(tr.next, p.total) + '<span class="ph-sl">/ ' + p.total + '</span></div>' +
+      '<div class="ph-sub">약포지에 인쇄된 번호와 같은 번호입니다</div>' +
+    '</div>';
+  }
+
   function renderCaregiver(st) {
     var today = dayKey();
     var d = st.days[today] || emptyDay();
@@ -520,6 +635,7 @@
     var todayTasks = st.sched.filter(function (s) { return s.date === today; });
 
     var html = topbar() + elderHead(st, '요양보호사 기록');
+    var pc = pouchCfg(st);
 
     /* 복약 */
     html += '<section class="sec">' +
@@ -527,6 +643,7 @@
     if (!slots.length) {
       html += '<div class="card"><div class="empty">자녀 화면의 [약 설정]에서 복약 시간을 켜 주세요.</div></div>';
     } else {
+      if (pc.on) html += pouchHero(st);
       html += '<div class="grid2">';
       slots.forEach(function (s) {
         var rec = d.slots[s.id];
@@ -535,7 +652,7 @@
           '<span class="dose-ico">' + s.ico + '</span>' +
           '<span class="dose-lab">' + s.label + '</span>' +
           (s.meal && meal ? '<span class="meal">' + esc(meal) + '</span>' : '') +
-          '<span class="dose-st">' + (rec ? fmtHM(rec.t) + ' 완료' : '체크 전') + '</span>' +
+          '<span class="dose-st">' + (rec ? (rec.p ? '<span class="dp">' + pouchShort(rec.p, pc.total) + '</span> · ' : '') + fmtHM(rec.t) + ' 완료' : '체크 전') + '</span>' +
         '</button>';
       });
       html += '</div>';
@@ -601,6 +718,73 @@
     return html;
   }
 
+  /* ---- 어르신 초간단 화면 (mode=senior) ---- */
+  function renderSenior(st) {
+    var v = seniorView(st);
+    var tr = v.tr;
+    var p = tr.cfg;
+    var d = v.day;
+
+    var html = '<div class="senior">';
+
+    html += '<div class="sr-head">' +
+      '<div class="sr-name">' + esc(st.cfg.elder) + '<small>어르신</small></div>' +
+      '<div class="sr-date">' + fmtKo(dayKey()) + '</div>' +
+    '</div>';
+
+    if (!v.enabled.length) {
+      html += '<div class="sr-badge late">약 시간이 아직 설정되지 않았어요</div>' +
+        '<div class="sr-empty">가족이 안심핑 [약 설정]에서<br>약 시간을 정해 주세요</div>';
+      html += '<div class="sr-foot">안심핑 · ' + esc(st.cfg.elder) + ' 어르신</div>';
+      return html + '</div>';
+    }
+
+    if (v.take) {
+      var s = v.take;
+      var meal = st.cfg.slots[s.id] && st.cfg.slots[s.id].meal;
+      html += '<div class="sr-badge' + (v.missed ? ' late' : '') + '">' + s.ico + ' ' +
+        (v.missed ? s.label + '약 아직 안 드셨어요' : '지금 드실 ' + s.label + '약') + '</div>';
+
+      if (p.on) {
+        if (tr.empty) {
+          html += '<div class="sr-pouch"><div class="sr-pouch-lab">약포지</div>' +
+            '<div class="sr-empty">남은 약포지가 없어요<br>약국에 문의해 주세요</div></div>';
+        } else {
+          html += '<div class="sr-pouch">' +
+            '<div class="sr-pouch-lab">약포지 번호' + (meal ? ' · ' + esc(meal) : '') + '</div>' +
+            '<div class="sr-pouch-num">' + padTo(tr.next, p.total) + '<span>/ ' + p.total + '</span></div>' +
+            '<div class="sr-pouch-hint">약포지에 인쇄된 번호와 같으면 드세요</div>' +
+          '</div>';
+        }
+      } else {
+        html += '<div class="sr-ico-big">' + s.ico + '</div>';
+      }
+      html += '<button class="sr-btn" data-a="sr-take">약 먹었어요</button>';
+    } else if (v.already) {
+      var w = v.already;
+      var rec = d.slots[w.id];
+      html += '<div class="sr-badge done">✓ 이미 드셨어요</div>' +
+        '<div class="sr-done-big">' + w.ico + ' ' + w.label + '약 드셨어요</div>' +
+        '<div class="sr-done-time">' + fmtHM(rec.t) + '</div>';
+      if (v.next) {
+        html += '<div class="sr-next">다음은 ' + v.next.ico + ' ' + v.next.label + ' ' +
+          (p.on && !tr.empty ? '<b>' + pouchNum(tr.next, p.total) + '</b> 번이에요' : '약이에요') + '</div>';
+      }
+      html += '<button class="sr-undo" data-a="sr-undo" data-v="' + w.id + '">방금 잘못 눌렀어요 · 되돌리기</button>';
+    } else {
+      html += '<div class="sr-badge done">✓ 오늘 약 다 드셨어요</div>' +
+        '<div class="sr-done-big">수고하셨어요</div>';
+      if (p.on && !tr.empty && v.enabled.length) {
+        html += '<div class="sr-next">내일 ' + v.enabled[0].ico + ' ' + v.enabled[0].label + ' <b>' +
+          pouchNum(tr.next, p.total) + '</b> 번이에요</div>';
+      }
+    }
+
+    html += '<div class="sr-foot">안심핑 · ' + esc(st.cfg.elder) + ' 어르신</div>';
+    html += '</div>';
+    return html;
+  }
+
   /* ---- 자녀 화면 ---- */
   function renderFamily(st) {
     var html = topbar() + elderHead(st, '자녀 보기');
@@ -622,6 +806,22 @@
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
     html += '<div class="footnote">' + esc(st.cfg.elder) + ' 어르신 · 방 ' + esc(Sync.room) + '</div>';
     return html;
+  }
+
+  function pouchCard(st) {
+    var tr = pouchTrack(st);
+    var p = tr.cfg;
+    if (!p.on) return '';
+    if (tr.empty) {
+      return '<div class="card pouch-card"><h3>🔢 약포지 번호<span class="side">' + p.total + '포</span></h3>' +
+        '<div class="empty">약포지 ' + p.total + '포를 모두 드셨어요. 새 처방이 나오면 [약 설정]에서 시작 번호를 바꿔 주세요.</div></div>';
+    }
+    return '<div class="card pouch-card"><h3>🔢 약포지 번호<span class="side">' + p.total + '포</span></h3>' +
+      '<div class="pc-top"><b>' + padTo(tr.next, p.total) + '</b><span>/ ' + p.total + '</span></div>' +
+      '<div class="pc-sub">' + (tr.max ? '지금 드실 차례' : '시작 번호') + ' · 약포지에 인쇄된 번호와 맞춰 드세요</div>' +
+      '<div class="kv"><span class="k">남은 약</span><span class="v">' + tr.remaining + '포 · 하루 ' + tr.perDay + '회 기준 약 ' + tr.daysLeft + '일분</span></div>' +
+      '<div class="kv"><span class="k">예상 소진일</span><span class="v">' + fmtDay(addDays(dayKey(), Math.max(0, tr.daysLeft - 1))) + '</span></div>' +
+    '</div>';
   }
 
   function familySummary(st) {
@@ -652,10 +852,12 @@
         '<span class="s-ico">' + s.ico + '</span>' +
         '<span class="s-name">' + s.label + '</span>' +
         (s.meal && meal ? '<span class="s-badge">' + esc(meal) + '</span>' : '') +
-        '<span class="s-time">' + (rec ? fmtHM(rec.t) + ' 완료' : '아직') + '</span>' +
+        '<span class="s-time">' + (rec ? (rec.p ? pouchShort(rec.p, pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료' : '아직') + '</span>' +
       '</div>';
     });
     html += '</div>';
+
+    html += pouchCard(st);
 
     /* 필요시 약 */
     if (prns.length) {
@@ -717,6 +919,26 @@
         '<button type="button" class="switch' + (c.on ? ' on' : '') + '" data-a="toggle-slot" data-v="' + s.id + '" aria-pressed="' + (c.on ? 'true' : 'false') + '" aria-label="' + s.label + ' 복약 ' + (c.on ? '끄기' : '켜기') + '"></button>' +
       '</div>';
     });
+    html += '</div>';
+
+    html += '<div class="card"><h3>🔢 약포지 번호<span class="side">01/60 자동 매칭</span></h3>';
+    var pk = Object.assign({}, DEFAULT_CONFIG.pouch, cfg.pouch || {});
+    html += '<div class="row-line">' +
+      '<span class="r-lab">약포지 번호 표시</span>' +
+      '<button type="button" class="switch' + (pk.on ? ' on' : '') + '" data-a="toggle-pouch" aria-pressed="' + (pk.on ? 'true' : 'false') + '" aria-label="약포지 번호 표시 ' + (pk.on ? '끄기' : '켜기') + '"></button>' +
+    '</div>';
+    if (pk.on) {
+      var tot0 = clampInt(pk.total, 1, 999, 60);
+      var st0 = clampInt(pk.start, 1, tot0, 1);
+      html += '<label class="field"><span class="lab">총 포수</span>' +
+        '<input id="pouchTotal" type="number" inputmode="numeric" min="1" max="999" step="1" value="' + tot0 + '"></label>' +
+        '<label class="field"><span class="lab">지금 먹을 번호 (시작 번호)</span>' +
+        '<input id="pouchStart" type="number" inputmode="numeric" min="1" max="999" step="1" value="' + st0 + '"></label>' +
+        '<div class="pouch-preview">화면에 <b id="pouchPreview">' + pouchNum(st0, tot0) + '</b> 처럼 보입니다</div>' +
+        '<div class="footnote" style="text-align:left">저장한 뒤 약을 체크하면 번호가 1씩 올라가고, 체크를 취소하면 되돌아갑니다.</div>';
+    } else {
+      html += '<div class="footnote" style="text-align:left">약포지에 <b>01/60</b>처럼 번호가 인쇄되어 나오면 켜 주세요. 어르신·요양보호사 화면에 지금 드실 번호가 크게 뜹니다.</div>';
+    }
     html += '</div>';
 
     html += '<div class="card"><h3>💧 필요시 약</h3>';
@@ -799,9 +1021,14 @@
           '<div class="lb-lab">👨‍👩‍👧 자녀 링크 <span style="font-weight:600">(확인·설정하는 화면)</span></div>' +
           '<div class="link-row"><input id="linkFam" readonly value="' + esc(linkFor('family')) + '"><button data-a="copy" data-v="family">복사</button></div>' +
         '</div>' +
-        '<div class="sheet-actions">' +
-          '<button class="btn-ghost" data-a="mode" data-v="caregiver">요양보호사 화면</button>' +
-          '<button class="btn-ghost" data-a="mode" data-v="family">자녀 화면</button>' +
+        '<div class="link-box">' +
+          '<div class="lb-lab">👴 어르신 폰용 링크 <span style="font-weight:600">(딱 1개 버튼)</span></div>' +
+          '<div class="link-row"><input id="linkSenior" readonly value="' + esc(linkFor('senior')) + '"><button data-a="copy" data-v="senior">복사</button></div>' +
+        '</div>' +
+        '<div class="sheet-actions three">' +
+          '<button class="btn-ghost" data-a="mode" data-v="caregiver">요양보호사</button>' +
+          '<button class="btn-ghost" data-a="mode" data-v="family">자녀</button>' +
+          '<button class="btn-ghost" data-a="mode" data-v="senior">어르신</button>' +
         '</div>' +
         '<div class="footnote">방 번호 ' + esc(Sync.room) + ' · 이 방을 아는 사람만 볼 수 있습니다</div>' +
       '</div>';
@@ -872,7 +1099,7 @@
       t.textContent = ok ? '복사됨' : '실패';
       t.classList.add('done');
       setTimeout(function () { t.textContent = '복사'; t.classList.remove('done'); }, 1600);
-      if (ok) toast(v === 'caregiver' ? '요양보호사 링크를 복사했어요' : '자녀 링크를 복사했어요');
+      if (ok) toast(v === 'caregiver' ? '요양보호사 링크를 복사했어요' : v === 'senior' ? '어르신 폰용 링크를 복사했어요' : '자녀 링크를 복사했어요');
       return;
     }
     if (a === 'tab') {
@@ -884,8 +1111,29 @@
     }
     if (a === 'slot') {
       var rec = d.slots[v];
-      Sync.send({ k: 'slot', date: today(), slot: v, v: !rec });
-      if (!rec) toast(slotLabel(v) + ' 복용 체크');
+      if (rec) {
+        Sync.send({ k: 'slot', date: today(), slot: v, v: false });
+        return;
+      }
+      var pc0 = pouchCfg(st);
+      var tr0 = pouchTrack(st);
+      var pn = (pc0.on && !tr0.empty) ? tr0.next : null;
+      Sync.send({ k: 'slot', date: today(), slot: v, v: true, p: pn });
+      toast(slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : ''));
+      return;
+    }
+    if (a === 'sr-take') {
+      var sv = seniorView(st);
+      if (!sv.take) return;
+      var pn2 = (sv.tr.cfg.on && !sv.tr.empty) ? sv.tr.next : null;
+      Sync.send({ k: 'slot', date: today(), slot: sv.take.id, v: true, p: pn2 });
+      toast(sv.take.label + '약 복용 확인' + (pn2 ? ' · ' + pouchShort(pn2, sv.tr.cfg.total) : ''));
+      return;
+    }
+    if (a === 'sr-undo') {
+      if (!window.confirm('방금 누른 기록을 취소할까요?')) return;
+      Sync.send({ k: 'slot', date: today(), slot: v, v: false });
+      toast('기록을 취소했어요');
       return;
     }
     if (a === 'prn') {
@@ -921,6 +1169,12 @@
       render();
       return;
     }
+    if (a === 'toggle-pouch') {
+      cfg.pouch = Object.assign({}, DEFAULT_CONFIG.pouch, cfg.pouch || {});
+      cfg.pouch.on = !cfg.pouch.on;
+      render();
+      return;
+    }
     if (a === 'meal') {
       var sid = t.dataset.slot;
       cfg.slots[sid] = cfg.slots[sid] || { on: true, meal: '식후' };
@@ -952,6 +1206,18 @@
       if (ca) cfg.caution = ca.value;
       var nm = document.getElementById('elderName');
       if (nm && nm.value.trim()) cfg.elder = nm.value.trim();
+
+      /* 약포지 번호 */
+      cfg.pouch = Object.assign({}, DEFAULT_CONFIG.pouch, cfg.pouch || {});
+      var ptEl = document.getElementById('pouchTotal');
+      var psEl = document.getElementById('pouchStart');
+      cfg.pouch.total = clampInt(ptEl ? ptEl.value : cfg.pouch.total, 1, 999, 60);
+      cfg.pouch.start = clampInt(psEl ? psEl.value : cfg.pouch.start, 1, cfg.pouch.total, 1);
+      var prevP = pouchCfg(st);
+      if (cfg.pouch.on && (!prevP.on || cfg.pouch.start !== prevP.start)) {
+        cfg.pouch.at = Date.now();  /* 번호 세기를 새로 시작 */
+      }
+
       Sync.send({ k: 'config', v: clone(cfg) });
       toast('약 설정을 저장했어요');
       return;
@@ -1029,6 +1295,15 @@
     var el = e.target;
     if (!el || !el.id) return;
     if (el.id === 'caution' && App.cfgDraft) App.cfgDraft.caution = el.value;
+    if ((el.id === 'pouchTotal' || el.id === 'pouchStart') && App.cfgDraft) {
+      App.cfgDraft.pouch = Object.assign({}, DEFAULT_CONFIG.pouch, App.cfgDraft.pouch || {});
+      if (el.id === 'pouchTotal') App.cfgDraft.pouch.total = el.value;
+      else App.cfgDraft.pouch.start = el.value;
+      var tot = clampInt(App.cfgDraft.pouch.total, 1, 999, 60);
+      var stv = clampInt(App.cfgDraft.pouch.start, 1, tot, 1);
+      var pv = document.getElementById('pouchPreview');
+      if (pv) pv.textContent = pouchNum(stv, tot);
+    }
   });
 
   document.addEventListener('keydown', function (e) {
@@ -1040,10 +1315,14 @@
   function boot() {
     var q = new URLSearchParams(location.search);
     App.room = (q.get('room') || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 20);
-    App.mode = q.get('mode') === 'family' ? 'family' : 'caregiver';
+    App.mode = (q.get('mode') === 'family' || q.get('mode') === 'senior') ? q.get('mode') : 'caregiver';
     if (App.form.date === '') App.form.date = dayKey();
     if (!App.room) { render(); return; }
     Sync.start(App.room);
+    /* 어르신 화면은 시간대가 바뀌면 '지금 드실 약'이 바뀌어야 합니다 */
+    setInterval(function () {
+      if (App.mode === 'senior' && document.visibilityState === 'visible' && App.room) render();
+    }, 60000);
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState !== 'visible') return;
       if (Date.now() - (Sync.lastRecv || 0) > 25000 && Sync._ctrl) {
