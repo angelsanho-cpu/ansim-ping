@@ -956,6 +956,8 @@
       var date = ($('#sfDate') || {}).value || '';
       var time = ($('#sfTime') || {}).value || '';
       if (!title) title = type === 'bath' ? '방문목욕' : type === 'hospital' ? '병원 방문' : '일정';
+      if (type === 'bath' && /병원|의원|치과|내과|외과|한의원|검진|진료|재입원/.test(title)) type = 'hospital';
+      if (type === 'hospital' && /목욕|이·미용|미용|간호|재활|운동|산책/.test(title)) type = 'bath';
       if (!date) { toast('날짜를 골라 주세요'); return; }
       var list = st.sched.slice();
       if (a === 'sched-save' && App.editSched) {
