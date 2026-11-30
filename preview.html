@@ -20,16 +20,33 @@
 <body>
 <h1>안심핑 화면 미리보기</h1>
 <p>같은 방(<code id="room"></code>)을 요양보호사 화면과 자녀 화면으로 동시에 열었습니다. 한쪽에서 버튼을 누르면 다른 쪽에 바로 반영됩니다.</p>
-<div class="frames">
-  <div class="frame"><b>👩‍⚕️ 요양보호사 화면</b><div class="phone"><iframe id="f1" title="요양보호사 화면"></iframe></div></div>
-  <div class="frame"><b>👨‍👩‍👧 자녀 화면</b><div class="phone"><iframe id="f2" title="자녀 화면"></iframe></div></div>
+<div class="frames" id="frames">
+  <div class="frame" id="frame1"><b>👩‍⚕️ 요양보호사 화면</b><div class="phone"><iframe id="f1" title="요양보호사 화면"></iframe></div></div>
+  <div class="frame" id="frame2"><b>👨‍👩‍👧 자녀 화면</b><div class="phone"><iframe id="f2" title="자녀 화면"></iframe></div></div>
 </div>
 <script>
-  var room = new URLSearchParams(location.search).get('room') || 'preview01';
+  var q = new URLSearchParams(location.search);
+  var room = q.get('room') || 'preview01';
+  var only = q.get('only');
   var cb = '&cb=' + Date.now();
   document.getElementById('room').textContent = room;
-  document.getElementById('f1').src = './?room=' + encodeURIComponent(room) + '&mode=caregiver' + cb;
-  document.getElementById('f2').src = './?room=' + encodeURIComponent(room) + '&mode=family' + cb;
+  if (only === 'caregiver' || only === 'family') {
+    document.querySelector('h1').style.display = 'none';
+    document.querySelector('p').style.display = 'none';
+    document.body.style.padding = '0';
+    document.getElementById('frames').style.display = 'block';
+    document.querySelector('.phone').style.border = '0';
+    document.querySelector('.phone').style.borderRadius = '0';
+    document.querySelector('.phone').style.boxShadow = 'none';
+    var drop = only === 'caregiver' ? 'frame2' : 'frame1';
+    document.getElementById(drop).style.display = 'none';
+    document.querySelector('.frame b').style.display = 'none';
+    document.getElementById('f1').src = './?room=' + encodeURIComponent(room) + '&mode=caregiver' + cb;
+    document.getElementById('f2').src = './?room=' + encodeURIComponent(room) + '&mode=family' + cb;
+  } else {
+    document.getElementById('f1').src = './?room=' + encodeURIComponent(room) + '&mode=caregiver' + cb;
+    document.getElementById('f2').src = './?room=' + encodeURIComponent(room) + '&mode=family' + cb;
+  }
 </script>
 </body>
 </html>
