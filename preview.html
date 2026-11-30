@@ -26,9 +26,10 @@
 </div>
 <script>
   var room = new URLSearchParams(location.search).get('room') || 'preview01';
+  var cb = '&cb=' + Date.now();
   document.getElementById('room').textContent = room;
-  document.getElementById('f1').src = './?room=' + encodeURIComponent(room) + '&mode=caregiver';
-  document.getElementById('f2').src = './?room=' + encodeURIComponent(room) + '&mode=family';
+  document.getElementById('f1').src = './?room=' + encodeURIComponent(room) + '&mode=caregiver' + cb;
+  document.getElementById('f2').src = './?room=' + encodeURIComponent(room) + '&mode=family' + cb;
 </script>
 </body>
 </html>
