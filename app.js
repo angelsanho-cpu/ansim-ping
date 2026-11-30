@@ -784,6 +784,10 @@
           pouchNum(tr.next, p.total) + '</b> 번이에요</div>';
       }
       html += '</div>';
+      var lastS = v.enabled.length ? v.enabled[v.enabled.length - 1] : null;
+      if (lastS && d.slots[lastS.id]) {
+        html += '<button class="sr-undo" data-a="sr-undo" data-v="' + lastS.id + '">방금 잘못 눌렀어요 · 되돌리기</button>';
+      }
     }
 
     html += '<div class="sr-foot">안심핑 · ' + esc(st.cfg.elder) + ' 어르신</div>';
