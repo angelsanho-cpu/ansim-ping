@@ -51,6 +51,7 @@ app.js          상태 계산 · 화면 · 동기화
 preview.html    두 화면을 폰 크기(390px)로 나란히 보는 검수용 페이지 (?only=caregiver|family 로 한 화면만)
 manifest.webmanifest, icon-*.png   홈 화면 추가용
 supabase/ansim_ping_rooms.sql      Supabase 테이블·정책·권한 SQL
+preview_both.png                     두 화면 나란히 (390px)
 preview_caregiver.png / preview_caregiver_bottom.png
 preview_family.png / preview_family_bottom.png
 ```
