@@ -784,8 +784,8 @@
         '<div class="sr-done-big">' + w.ico + ' ' + w.label + '약 드셨어요</div>' +
         '<div class="sr-done-time">' + (rec.t ? fmtHM(rec.t) : '') + '</div>';
       if (v.next) {
-        html += '<div class="sr-next">다음은 ' + v.next.ico + ' ' + v.next.label + ' ' +
-          (p.on && !tr.empty ? '<b>' + pouchNum(tr.next, p.total) + '</b> 번이에요' : '약이에요') + '</div>';
+        html += '<div class="sr-next">다음은 ' + v.next.ico + ' ' + v.next.label +
+          (p.on && !tr.empty ? ' <b>' + pouchNum(tr.next, p.total) + '</b> 번이에요' : '약이에요') + '</div>';
       }
       html += '</div>';
       html += '<button class="sr-undo" data-a="sr-undo" data-v="' + w.id + '">방금 잘못 눌렀어요 · 되돌리기</button>';
