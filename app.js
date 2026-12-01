@@ -1351,7 +1351,7 @@
     var pts = mode === 'month' ? vtMonthPts(list, conv) : vtDayPts(list, conv);
     var sys = pts.map(function (p) { return p.a; }), dia = pts.map(function (p) { return p.b; });
     var lo = Math.min(70, Math.min.apply(null, dia) - 6);
-    var hi = Math.max(140, Math.max.apply(null, sys) + 8);
+    var hi = Math.max(140, Math.max.apply(null, sys) + 12);
     var showVal = mode === 'month' || pts.length <= 6;
     var svg = vtSvg({
       n: pts.length, lo: lo, hi: hi,
