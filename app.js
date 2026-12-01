@@ -44,6 +44,21 @@
     });
   }
 
+  /* ---------------- v3.3 날짜 이동 ---------------- */
+  /* 오늘 체크 탭에서 지금 보고 있는 날짜 (기본: 오늘) */
+  function curDay() { return (App && App.viewDay) || dayKey(); }
+  function dayStamp(k, hh, mm) {
+    var d = parseDay(k), now = new Date();
+    d.setHours(hh == null ? now.getHours() : hh, mm == null ? now.getMinutes() : mm, 0, 0);
+    return d.getTime();
+  }
+  /* 과거 날짜를 보완 기록할 때는 그 날짜 안의 시각으로 남깁니다 (복약은 해당 시간대) */
+  function opStamp(k, slotId) {
+    if (k === dayKey()) return Date.now();
+    var h = slotId && SLOT_HOUR[slotId] != null ? SLOT_HOUR[slotId] : null;
+    return dayStamp(k, h, h == null ? null : 0);
+  }
+
   /* 폰 사진을 가로 480px·JPEG 0.72로 줄여 저장 (수십 KB) */
   function compressImage(file, cb) {
     var reader = new FileReader();
@@ -199,7 +214,7 @@
       if (op.del) {
         st.vitals = st.vitals.filter(function (x) { return x.id !== op.ref; });
       } else {
-        st.vitals.push({ id: op.id, t: op.t, kind: op.kind, sys: op.sys, dia: op.dia, val: op.val, when: op.when });
+        st.vitals.push({ id: op.id, t: op.t, kind: op.kind, sys: op.sys, dia: op.dia, val: op.val, when: op.when, bf: !!op.bf });
       }
       return;
     }
@@ -215,7 +230,7 @@
     if (!op.date) return;
     var day = dayOf(st, op.date);
     if (k === 'slot') {
-      if (op.v) day.slots[op.slot] = { t: op.t, p: (op.p == null ? null : op.p) };
+      if (op.v) day.slots[op.slot] = { t: op.t, p: (op.p == null ? null : op.p), bf: !!op.bf };
       else delete day.slots[op.slot];
     } else if (k === 'prn') {
       var cur = day.prn[op.id] || { n: 0, t: null };
@@ -303,9 +318,9 @@
     for (var i = 0; i < st.meds.length; i++) if (st.meds[i].mid === mid) return st.meds[i];
     return null;
   }
-  function medStats(st, mid) {
+  function medStats(st, mid, day) {
     var list = st.medTakes[mid] || [];
-    var today = dayKey();
+    var dk = day || dayKey();
     var now = Date.now();
     var mk = monthKeyOf(now);
     var pm = new Date();
@@ -315,7 +330,7 @@
     var cut = now - 30 * 864e5;
     var s = { today: 0, month: 0, prev: 0, d30: 0, total: list.length, last: 0 };
     list.forEach(function (ts) {
-      if (dayKey(new Date(ts)) === today) s.today++;
+      if (dayKey(new Date(ts)) === dk) s.today++;
       var k = monthKeyOf(ts);
       if (k === mk) s.month++; else if (k === pk) s.prev++;
       if (ts >= cut) s.d30++;
@@ -401,7 +416,22 @@
     }
     return v;
   }
-  function schedIco(t) { return t === 'bath' ? '🛁' : t === 'hospital' ? '🏥' : '📌'; }
+  function schedIco(t) {
+    return t === 'bath' ? '🛁' : t === 'hospital' ? '🏥'
+      : t === 'family' ? '👨‍👩‍👧‍👦' : t === 'birthday' ? '🎂' : '📌';
+  }
+  /* 일정 종류 — 선택 목록·기본 이름 (v3.3: 가족모임·생일행사 추가) */
+  var SCHED_TYPES = [
+    { v: 'bath', label: '🛁 방문목욕', title: '방문목욕' },
+    { v: 'hospital', label: '🏥 병원 방문', title: '병원 방문' },
+    { v: 'family', label: '👨‍👩‍👧‍👦 가족모임', title: '가족모임' },
+    { v: 'birthday', label: '🎂 생일·행사', title: '생일·행사' },
+    { v: 'etc', label: '📌 기타', title: '일정' }
+  ];
+  function schedTypeInfo(t) {
+    for (var i = 0; i < SCHED_TYPES.length; i++) if (SCHED_TYPES[i].v === t) return SCHED_TYPES[i];
+    return SCHED_TYPES[SCHED_TYPES.length - 1];
+  }
 
   function eventLabel(op, st) {
     if (op.k === 'slot') {
@@ -733,13 +763,25 @@
     setTimeout(function () {
       if (Sync.room !== DEMO_ROOM) return;
       var st = derive(Array.from(Sync.ops.values()));
-      if (st.sched.some(function (s) { return s.id === 'v32-hosp'; })) return;
+      var add = [];
+      if (!st.sched.some(function (s) { return s.id === 'v32-hosp'; })) add.push({ id: 'v32-hosp', type: 'hospital', title: '내과 방문', date: demoHospDate(), time: '10:30', memo: '', alarm: { on: true, when: '1h' } });
+      /* v3.3: 이번 주 토요일 가족모임 — 전날 저녁 알림 */
+      if (!st.sched.some(function (s) { return s.id === 'v33-family'; })) add.push({ id: 'v33-family', type: 'family', title: '가족모임', date: demoFamilyDate(), time: '12:30', memo: '아들네 집에서 점심', alarm: { on: true, when: 'prev' } });
+      if (!add.length) return;
       var list = st.sched.filter(function (s) {
-        return s.id !== 'v32-hosp' && !(s.title === '내과 방문' && !s.alarm);
+        return s.id !== 'v32-hosp' && s.id !== 'v33-family' && !(s.title === '내과 방문' && !s.alarm);
       });
-      list.push({ id: 'v32-hosp', type: 'hospital', title: '내과 방문', date: demoHospDate(), time: '10:30', memo: '', alarm: { on: true, when: '1h' } });
-      Sync.send({ id: 'v32-demo-sched', k: 'sched', v: list });
+      Sync.send({ id: 'v33-demo-' + add.map(function (x) { return x.id; }).join('-'), k: 'sched', v: list.concat(add) });
     }, 1800);
+  }
+
+  /* v3.3 데모: 가족모임은 이번 주 토요일 (오늘이 토·일이면 다음 주 토요일) */
+  function demoFamilyDate() {
+    var d = new Date();
+    var add2 = (6 - d.getDay() + 7) % 7;
+    if (!add2) add2 = 7;
+    d.setDate(d.getDate() + add2);
+    return dayKey(d);
   }
 
   /* ---------------- Sync ---------------- */
@@ -1001,7 +1043,8 @@
     sr: null,
     vd: { sys: '', dia: '', val: '' },
     gluWhen: '공복',
-    vtrend: 'day'   /* v3.1 혈압·혈당 추이: day | month */
+    vtrend: 'day',   /* v3.1 혈압·혈당 추이: day | month */
+    viewDay: ''      /* v3.3 오늘 체크 탭에서 보고 있는 날짜 (기본 오늘) */
   };
 
   /* ---------------- 렌더 ---------------- */
@@ -1047,19 +1090,22 @@
       '</div>';
   }
 
-  function elderHead(st, suffix) {
+  function elderHead(st, suffix, day) {
+    day = day || dayKey();
+    var isToday = day === dayKey();
     var html = '' +
       '<header class="elder-head">' +
         '<div class="elder-name">' + esc(st.cfg.elder) + '<small>어르신</small></div>' +
-        '<div class="elder-date">' + fmtLong(dayKey()) + ' · ' + suffix + '</div>';
-    var today = dayKey();
+        '<div class="elder-date">' + (isToday ? fmtLong(day) + ' · ' + suffix : fmtDay(day) + ' · ' + suffix + ' · 지난 날짜') + '</div>';
     var badges = [];
-    st.sched.filter(function (s) { return s.date === today; }).forEach(function (s) {
-      badges.push('<span class="badge today">' + schedIco(s.type) + ' 오늘 ' + esc(s.time || '') + ' ' + esc(s.title) + '</span>');
+    st.sched.filter(function (s) { return s.date === day; }).forEach(function (s) {
+      badges.push('<span class="badge today">' + schedIco(s.type) + ' ' + (isToday ? '오늘 ' : fmtShort(s.date) + ' ') + esc(s.time || '') + ' ' + esc(s.title) + '</span>');
     });
-    st.sched.filter(function (s) { return s.date > today; }).slice(0, 3).forEach(function (s) {
-      badges.push('<span class="badge soon">' + schedIco(s.type) + ' ' + fmtShort(s.date) + ' ' + esc(s.time || '') + ' ' + esc(s.title) + '</span>');
-    });
+    if (isToday) {
+      st.sched.filter(function (s) { return s.date > day; }).slice(0, 3).forEach(function (s) {
+        badges.push('<span class="badge soon">' + schedIco(s.type) + ' ' + fmtShort(s.date) + ' ' + esc(s.time || '') + ' ' + esc(s.title) + '</span>');
+      });
+    }
     if (badges.length) html += '<div class="badges">' + badges.join('') + '</div>';
     html += '</header>';
     return html;
@@ -1115,6 +1161,38 @@
     return html + '</nav>';
   }
 
+  /* v3.3: 오늘 체크 탭 날짜 이동 — < 이전 날 | 오늘(12/02) | 다음 날 > */
+  function relDay(k) {
+    var diff = Math.round((parseDay(dayKey()).getTime() - parseDay(k).getTime()) / 864e5);
+    if (diff === 0) return '오늘';
+    if (diff === 1) return '어제';
+    if (diff === 2) return '그저께';
+    return diff > 0 ? diff + '일 전' : '오늘 이후';
+  }
+  function dayNav() {
+    var day = curDay();
+    var isToday = day === dayKey();
+    var label = isToday ? '오늘 (' + fmtShort(day) + ')' : fmtShort(day) + ' (' + DOW[parseDay(day).getDay()] + ')';
+    var html = '<div class="daynav">' +
+      '<button class="dn-arr" data-a="day-move" data-v="-1" aria-label="이전 날 보기">‹</button>' +
+      '<div class="dn-mid">' +
+        '<span class="dn-day' + (isToday ? ' today' : '') + '">' + label + '</span>' +
+        '<span class="dn-sub">' + (isToday ? '오늘 기록' : relDay(day) + ' · 보완 입력 가능') + '</span>' +
+      '</div>' +
+      '<button class="dn-arr" data-a="day-move" data-v="1" aria-label="다음 날 보기"' + (isToday ? ' disabled' : '') + '>›</button>' +
+    '</div>';
+    var quick = '';
+    if (isToday) {
+      [1, 2].forEach(function (n) {
+        var k = addDays(day, -n);
+        quick += '<button class="dn-chip" data-a="day-go" data-v="' + k + '">' + relDay(k) + ' ' + fmtShort(k) + '</button>';
+      });
+    } else {
+      quick = '<button class="dn-today" data-a="day-go" data-v="' + dayKey() + '">↩ 오늘로 돌아가기 (' + fmtShort(dayKey()) + ')</button>';
+    }
+    return html + '<div class="dn-quick">' + quick + '</div>';
+  }
+
   function nextSched(st) {
     var today = dayKey();
     var list = (st.sched || []).filter(function (s) { return s.date >= today; })
@@ -1122,18 +1200,25 @@
     return list[0] || null;
   }
 
-  /* 오늘 상태 요약 — 복약 진행률 · 약포지 · 최근 혈압/혈당 · 다음 일정 */
-  function todayStrip(st) {
-    var today = dayKey();
-    var d = st.days[today] || emptyDay();
+  /* 상태 요약 — 복약 진행률 · 약포지 · 최근 혈압/혈당 · 다음 일정 (v3.3: 날짜 지정) */
+  function todayStrip(st, day) {
+    day = day || dayKey();
+    var isToday = day === dayKey();
+    var d = st.days[day] || emptyDay();
     var slots = SLOT_DEF.filter(function (s) { return st.cfg.slots[s.id] && st.cfg.slots[s.id].on; });
     var doneN = slots.filter(function (s) { return d.slots[s.id]; }).length;
     var tr = pouchTrack(st);
-    var lastV = vitalsSorted(st)[0];
+    var lastV = null;
+    if (isToday) lastV = vitalsSorted(st)[0];
+    else {
+      var end = dayStamp(day, 23, 59);
+      lastV = vitalsSorted(st).filter(function (x) { return (x.t || 0) <= end; })[0] || null;
+    }
     var nx = nextSched(st);
     var mood = null;
     MOODS.forEach(function (m) { if (d.mood && m.v === d.mood.v) mood = m; });
-    var html = '<div class="card tsum"><h3>오늘 상태<span class="side">' + fmtDay(today) + '</span></h3>';
+    var html = '<div class="card tsum' + (isToday ? '' : ' pastday') + '"><h3>' + (isToday ? '오늘 상태' : fmtDay(day) + ' 기록') +
+      '<span class="side">' + (isToday ? fmtDay(day) : relDay(day)) + '</span></h3>';
     html += '<div class="tsum-top"><span class="tsum-num">' + doneN + '<small>/' + slots.length + '</small></span>' +
       '<span class="tsum-lab">' + (slots.length && doneN === slots.length ? '약 모두 드셨어요' : '정규 복약 완료') + '</span>';
     if (mood) html += '<span class="mood-pill ' + mood.v + '">' + mood.ico + ' ' + mood.label + '</span>';
@@ -1145,27 +1230,29 @@
       html += '<div class="seg" style="flex:1"></div>';
     }
     html += '</div>';
-    if (tr.cfg.on && !tr.empty) {
+    if (tr.cfg.on && !tr.empty && isToday) {
       html += '<div class="kv"><span class="k">약포지</span><span class="v"><b class="tsum-pouch">' + padTo(tr.next, tr.cfg.total) + '</b> / ' + tr.cfg.total + ' 번</span></div>';
     }
     if (lastV) {
       html += '<div class="kv"><span class="k">' + (lastV.kind === 'bp' ? '최근 혈압' : '최근 혈당') + '</span><span class="v">' + vitalText(lastV) +
         ' <span class="vsub" style="display:inline">' + fmtShort(dayKey(new Date(lastV.t))) + ' ' + fmtHM(lastV.t) + '</span></span></div>';
     }
-    if (nx) {
+    if (nx && isToday) {
       html += '<div class="kv"><span class="k">다음 일정</span><span class="v">' + schedIco(nx.type) + ' ' + esc(nx.title) + ' ' +
         esc(fmtShort(nx.date)) + ' ' + esc(nx.time || '') + (schedAlarmOn(nx) ? ' <span class="al-on">🔔</span>' : '') + '</span></div>';
     }
     return html + '</div>';
   }
 
-  /* 혈압·혈당 1줄 빠른 입력 (일지를 켰을 때만) */
-  function quickVitals(st) {
+  /* 혈압·혈당 1줄 빠른 입력 (일지를 켰을 때만, v3.3: 보고 있는 날짜에 기록) */
+  function quickVitals(st, day) {
+    day = day || dayKey();
+    var isToday = day === dayKey();
     var v = Object.assign({}, DEFAULT_CONFIG.vitals, st.cfg.vitals || {});
     if (!v.on) return '';
     var vd = App.vd || { sys: '', dia: '', val: '' };
     var when = App.gluWhen || '공복';
-    return '<section class="sec"><h2 class="sec-title">🩺 오늘 혈압·혈당<span class="count">1줄 입력</span></h2>' +
+    return '<section class="sec"><h2 class="sec-title">🩺 ' + (isToday ? '오늘 혈압·혈당' : fmtShort(day) + ' 혈압·혈당') + '<span class="count">1줄 입력</span></h2>' +
       '<div class="card qv">' +
         '<div class="qrow">' +
           '<input id="qBpSys" class="vnum" inputmode="numeric" maxlength="3" placeholder="120" value="' + esc(vd.sys) + '" aria-label="수축기 혈압">' +
@@ -1185,7 +1272,9 @@
   }
 
   /* 사진으로 찾는 약 — 오늘 체크용 (먹었어요 버튼) */
-  function medTakeSection(st) {
+  function medTakeSection(st, day) {
+    day = day || dayKey();
+    var isToday = day === dayKey();
     var html = '<section class="sec"><h2 class="sec-title">📷 다른 약 먹었어요?<span class="count">' + st.meds.length + '개</span></h2>';
     if (!st.meds.length) {
       html += '<div class="card"><div class="empty">[⚙️ 설정]에서 약 사진을 추가하면, 사진을 보고 눌러 복용을 남길 수 있어요.</div></div></section>';
@@ -1193,13 +1282,13 @@
     }
     html += '<div class="card"><div class="med-list">';
     st.meds.forEach(function (m) {
-      var s2 = medStats(st, m.mid);
+      var s2 = medStats(st, m.mid, day);
       html += '<div class="med-row">' +
         '<button class="med-open" data-a="med-edit" data-v="' + esc(m.mid) + '" aria-label="' + esc(m.label) + ' 사진 보기">' +
           '<img class="med-thumb" src="' + esc(m.photo) + '" alt="' + esc(m.label) + '">' +
           '<span class="med-txt">' +
             '<span class="med-label">' + esc(m.label) + '</span>' +
-            '<span class="med-cnt">오늘 ' + s2.today + '회 · 이번 달 ' + s2.month + '회</span>' +
+            '<span class="med-cnt">' + (isToday ? '오늘 ' : fmtShort(day) + ' ') + s2.today + '회 · 이번 달 ' + s2.month + '회</span>' +
           '</span>' +
         '</button>' +
         '<button class="med-take" data-a="med-take" data-v="' + esc(m.mid) + '">+ 먹었어요</button>' +
@@ -1210,53 +1299,58 @@
   }
 
   function renderCaregiver(st) {
-    var html = topbar() + elderHead(st, '요양보호사 기록') + tabsBar();
+    var day = App.tab === 'today' ? curDay() : dayKey();
+    var html = topbar() + elderHead(st, '요양보호사 기록', day) + tabsBar();
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
-    else html += caregiverToday(st);
+    else html += dayNav() + caregiverToday(st);
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
     html += '<div class="footnote">' + esc(st.cfg.elder) + ' 어르신 · 방 ' + esc(Sync.room) + '</div>';
     return html;
   }
 
-  /* 요양보호사: 오늘 체크 탭 */
+  /* 요양보호사: 오늘 체크 탭 (v3.3: 날짜 이동·과거 보완 입력) */
   function caregiverToday(st) {
-    var today = dayKey();
-    var d = st.days[today] || emptyDay();
+    var day = curDay();
+    var isToday = day === dayKey();
+    var d = st.days[day] || emptyDay();
     var cfg = st.cfg;
     var slots = SLOT_DEF.filter(function (s) { return cfg.slots[s.id] && cfg.slots[s.id].on; });
     var doneN = slots.filter(function (s) { return d.slots[s.id]; }).length;
     var prns = (cfg.prn || []).filter(function (p) { return p.on; });
-    var todayTasks = st.sched.filter(function (s) { return s.date === today; });
+    var dayTasks = st.sched.filter(function (s) { return s.date === day; });
     var pc = pouchCfg(st);
 
-    var html = todayStrip(st);
+    var html = todayStrip(st, day);
 
     /* 정규 복약 — 큰 버튼 */
     html += '<section class="sec">' +
-      '<h2 class="sec-title">오늘 약 드셨어요?<span class="count">' + doneN + '/' + slots.length + '</span></h2>';
+      '<h2 class="sec-title">' + (isToday ? '오늘 약 드셨어요?' : fmtShort(day) + ' 약 드셨어요?') + '<span class="count">' + doneN + '/' + slots.length + '</span></h2>';
     if (!slots.length) {
       html += '<div class="card"><div class="empty">[⚙️ 설정]에서 복약 시간을 켜 주세요.</div></div>';
     } else {
-      if (pc.on) html += pouchHero(st);
+      if (pc.on && isToday) html += pouchHero(st);
       html += '<div class="grid2">';
       slots.forEach(function (s) {
         var rec = d.slots[s.id];
         var meal = cfg.slots[s.id].meal;
-        html += '<button class="dose' + (rec ? ' done' : '') + '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '">' +
+        html += '<button class="dose' + (rec ? ' done' : '') + (rec && rec.bf ? ' bf' : '') + '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '">' +
           '<span class="dose-ico">' + s.ico + '</span>' +
           '<span class="dose-lab">' + s.label + '</span>' +
           (s.meal && meal ? '<span class="meal">' + esc(meal) + '</span>' : '') +
-          '<span class="dose-st">' + (rec ? (rec.p ? '<span class="dp">' + pouchShort(rec.p, pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료') : '체크 전') + '</span>' +
+          '<span class="dose-st">' + (rec
+            ? (rec.bf ? '보완 기록' : (rec.p ? '<span class="dp">' + pouchShort(rec.p, pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료'))
+            : (isToday ? '체크 전' : '눌러서 보완')) + '</span>' +
         '</button>';
       });
       html += '</div>';
+      if (!isToday) html += '<div class="footnote" style="text-align:left">' + fmtDay(day) + ' 기록을 보완 중이에요. 눌러서 체크·취소할 수 있습니다.</div>';
     }
     html += '</section>';
 
-    html += quickVitals(st);
-    html += medTakeSection(st);
+    html += quickVitals(st, day);
+    html += medTakeSection(st, day);
 
     if (prns.length) {
       html += '<section class="sec"><h2 class="sec-title">필요할 때만 드시는 약</h2>';
@@ -1265,7 +1359,7 @@
         html += '<div class="prn-row">' +
           '<button class="prn' + (rec.n ? ' has' : '') + '" data-a="prn" data-v="' + esc(p.id) + '">' +
             '<span class="prn-lab">' + esc(p.ico || '💊') + ' ' + esc(p.label) + '</span>' +
-            '<span class="prn-n">' + (rec.n ? '오늘 ' + rec.n + '회 · ' + fmtHM(rec.t) : '오늘 0회') + '</span>' +
+            '<span class="prn-n">' + (rec.n ? (isToday ? '오늘 ' : fmtShort(day) + ' ') + rec.n + '회 · ' + fmtHM(rec.t) : (isToday ? '오늘' : fmtShort(day)) + ' 0회') + '</span>' +
           '</button>' +
           (rec.n ? '<button class="prn-undo" data-a="prnundo" data-v="' + esc(p.id) + '" aria-label="' + esc(p.label) + ' 기록 취소">↺</button>' : '') +
         '</div>';
@@ -1280,7 +1374,7 @@
     /* 컨디션 */
     var moodV = d.mood ? d.mood.v : '';
     html += '<section class="sec">' +
-      '<h2 class="sec-title">오늘 컨디션</h2>' +
+      '<h2 class="sec-title">' + (isToday ? '오늘 컨디션' : fmtShort(day) + ' 컨디션') + '</h2>' +
       '<div class="grid3">';
     MOODS.forEach(function (m) {
       html += '<button class="mood' + (moodV === m.v ? ' on' : '') + '" data-a="mood" data-v="' + m.v + '" aria-pressed="' + (moodV === m.v ? 'true' : 'false') + '">' +
@@ -1296,10 +1390,10 @@
     html += '<input class="memo" id="memo" type="text" maxlength="80" placeholder="한 줄 메모 (선택)" value="' + esc(d.memo || '') + '">';
     html += '</section>';
 
-    /* 오늘 일정 완료 체크 */
-    if (todayTasks.length) {
-      html += '<section class="sec"><h2 class="sec-title">오늘 일정</h2>';
-      todayTasks.forEach(function (s) {
+    /* 일정 완료 체크 */
+    if (dayTasks.length) {
+      html += '<section class="sec"><h2 class="sec-title">' + (isToday ? '오늘 일정' : fmtShort(day) + ' 일정') + '</h2>';
+      dayTasks.forEach(function (s) {
         var done = !!d.tasks[s.id];
         html += '<button class="task' + (done ? ' done' : '') + '" data-a="task" data-v="' + esc(s.id) + '" aria-pressed="' + (done ? 'true' : 'false') + '">' +
           '<span>' + schedIco(s.type) + ' ' + esc(s.title) + ' ' + (done ? '완료' : '완료 체크') + '</span>' +
@@ -1443,46 +1537,55 @@
     return html;
   }
 
-  /* ---- 자녀 화면 (v3.2: 탭 4개) ---- */
+  /* ---- 자녀 화면 (v3.2: 탭 4개 / v3.3: 날짜 이동) ---- */
   function renderFamily(st) {
-    var html = topbar() + elderHead(st, '자녀 보기') + tabsBar();
+    var day = App.tab === 'today' ? curDay() : dayKey();
+    var html = topbar() + elderHead(st, '자녀 보기', day) + tabsBar();
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
-    else html += familyToday(st);
+    else html += dayNav() + familyToday(st);
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
     html += '<div class="footnote">' + esc(st.cfg.elder) + ' 어르신 · 방 ' + esc(Sync.room) + '</div>';
     return html;
   }
 
-  /* 자녀: 오늘 체크 탭 */
+  /* 자녀: 오늘 체크 탭 (v3.3: 지난 날짜는 보완 체크) */
   function familyToday(st) {
-    var today = dayKey();
-    var d = st.days[today] || emptyDay();
+    var day = curDay();
+    var isToday = day === dayKey();
+    var d = st.days[day] || emptyDay();
     var cfg = st.cfg;
     var slots = SLOT_DEF.filter(function (s) { return cfg.slots[s.id] && cfg.slots[s.id].on; });
     var prns = (cfg.prn || []).filter(function (p) { return p.on; });
 
-    var html = todayStrip(st);
+    var html = todayStrip(st, day);
 
-    /* 정규 복약 — 확인 */
-    html += '<div class="card"><h3>💊 오늘 정규 복약<span class="side">' + fmtDay(today) + '</span></h3>';
+    /* 정규 복약 — 확인 (지난 날짜는 눌러서 보완) */
+    html += '<div class="card"><h3>💊 ' + (isToday ? '오늘 정규 복약' : fmtShort(day) + ' 정규 복약') +
+      '<span class="side">' + (isToday ? fmtDay(day) : relDay(day)) + '</span></h3>';
     if (!slots.length) html += '<div class="empty">[⚙️ 설정]에서 복약 시간을 켜 주세요.</div>';
     slots.forEach(function (s) {
       var rec = d.slots[s.id];
       var meal = cfg.slots[s.id].meal;
-      html += '<div class="slot-line' + (rec ? ' done' : '') + '">' +
+      var tag = rec
+        ? (rec.bf ? '보완 기록' : (rec.p ? pouchShort(rec.p, pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료')
+        : (isToday ? '아직' : '눌러서 보완');
+      html += '<div class="slot-line' + (rec ? ' done' : '') + (isToday ? '' : ' tap') + '"' +
+        (isToday ? '' : ' data-a="slot" data-v="' + s.id + '" role="button" tabindex="0"') + '>' +
         '<span class="s-ico">' + s.ico + '</span>' +
         '<span class="s-name">' + s.label + '</span>' +
         (s.meal && meal ? '<span class="s-badge">' + esc(meal) + '</span>' : '') +
-        '<span class="s-time">' + (rec ? (rec.p ? pouchShort(rec.p, pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료' : '아직') + '</span>' +
+        '<span class="s-time">' + tag + '</span>' +
       '</div>';
     });
-    if (slots.length) html += '<div class="footnote" style="text-align:left">체크는 요양보호사·어르신 화면에서 합니다.</div>';
+    if (slots.length) html += '<div class="footnote" style="text-align:left">' + (isToday
+      ? '체크는 요양보호사·어르신 화면에서 합니다.'
+      : '지난 날짜는 여기서 눌러 보완 체크할 수 있어요.') + '</div>';
     html += '</div>';
 
-    html += quickVitals(st);
-    html += medTakeSection(st);
+    html += quickVitals(st, day);
+    html += medTakeSection(st, day);
 
     /* 필요시 약 */
     if (prns.length) {
@@ -1490,7 +1593,7 @@
       prns.forEach(function (p) {
         var rec = d.prn[p.id] || { n: 0, t: null };
         html += '<div class="kv"><span class="k">' + esc(p.ico || '💊') + ' ' + esc(p.label) + '</span>' +
-          '<span class="v">' + (rec.n ? '오늘 ' + rec.n + '회 · ' + fmtHM(rec.t) : '복용 없음') + '</span></div>';
+          '<span class="v">' + (rec.n ? (isToday ? '오늘 ' : fmtShort(day) + ' ') + rec.n + '회 · ' + fmtHM(rec.t) : '복용 없음') + '</span></div>';
       });
       html += '</div>';
     }
@@ -1498,20 +1601,20 @@
     /* 컨디션 */
     var mood = null;
     MOODS.forEach(function (m) { if (d.mood && m.v === d.mood.v) mood = m; });
-    html += '<div class="card"><h3>🙂 오늘 컨디션</h3>';
+    html += '<div class="card"><h3>🙂 ' + (isToday ? '오늘 컨디션' : fmtShort(day) + ' 컨디션') + '</h3>';
     if (mood || (d.chips && d.chips.length) || d.memo) {
       if (mood) html += '<div class="kv"><span class="k">상태</span><span class="v"><span class="mood-pill ' + mood.v + '">' + mood.ico + ' ' + mood.label + '</span> ' + fmtHM(d.mood.t) + '</span></div>';
       if (d.chips && d.chips.length) html += '<div class="kv"><span class="k">메모</span><span class="v">' + d.chips.map(esc).join(' · ') + '</span></div>';
       if (d.memo) html += '<div class="kv"><span class="k">한 줄</span><span class="v">' + esc(d.memo) + '</span></div>';
     } else {
-      html += '<div class="empty">아직 오늘 기록이 없어요.</div>';
+      html += '<div class="empty">' + (isToday ? '아직 오늘 기록이 없어요.' : '이 날 기록이 없어요.') + '</div>';
     }
     html += '</div>';
 
-    /* 오늘 기록 */
-    var ev = st.events.filter(function (o) { return o.date === today; })
+    /* 그날 기록 */
+    var ev = st.events.filter(function (o) { return o.date === day; })
       .sort(function (a, b) { return (b.t || 0) - (a.t || 0); }).slice(0, 10);
-    html += '<div class="card"><h3>🕒 오늘 기록<span class="side">최근 ' + ev.length + '건</span></h3>';
+    html += '<div class="card"><h3>🕒 ' + (isToday ? '오늘 기록' : fmtShort(day) + ' 기록') + '<span class="side">최근 ' + ev.length + '건</span></h3>';
     if (!ev.length) html += '<div class="empty">아직 기록이 없어요.</div>';
     else {
       html += '<ul class="timeline">';
@@ -1608,7 +1711,7 @@
     list.forEach(function (x) {
       html += '<div class="vitem">' +
         '<b>' + vitalText(x) + '</b>' +
-        '<span class="vl">' + esc(vitalUnit(x)) + '</span>' +
+        '<span class="vl">' + esc(vitalUnit(x)) + (x.bf ? ' · 보완' : '') + '</span>' +
         '<span class="vt">' + fmtShort(dayKey(new Date(x.t))) + ' ' + fmtHM(x.t) + '</span>' +
         '<button type="button" class="vx" data-a="vital-del" data-v="' + esc(x.id) + '" aria-label="기록 지우기">✕</button>' +
       '</div>';
@@ -2114,9 +2217,9 @@
     var editing = App.editSched;
     return '<div class="card"><h3>' + (editing ? '✏️ 일정 수정' : '➕ 일정 추가') + '</h3>' +
       '<label class="field"><span class="lab">종류</span><select id="sfType">' +
-        '<option value="bath"' + (f.type === 'bath' ? ' selected' : '') + '>🛁 방문목욕</option>' +
-        '<option value="hospital"' + (f.type === 'hospital' ? ' selected' : '') + '>🏥 병원 방문</option>' +
-        '<option value="etc"' + (f.type === 'etc' ? ' selected' : '') + '>📌 기타</option>' +
+        SCHED_TYPES.map(function (t) {
+          return '<option value="' + t.v + '"' + (f.type === t.v ? ' selected' : '') + '>' + t.label + '</option>';
+        }).join('') +
       '</select></label>' +
       '<label class="field"><span class="lab">이름</span><input id="sfTitle" type="text" placeholder="예: 내과 방문" value="' + esc(f.title) + '"></label>' +
       '<label class="field"><span class="lab">날짜</span><input id="sfDate" type="date" value="' + esc(f.date) + '"></label>' +
@@ -2282,6 +2385,8 @@
       return el ? String(el.value).replace(/[^0-9]/g, '') : '';
     };
     var s = get('bpSys'), dd = get('bpDia'), gv = get('gluVal');
+    var day = curDay();
+    var bf = day !== dayKey();
     var sent = 0;
     if (s || dd) {
       var sn = parseInt(s, 10), dn = parseInt(dd, 10);
@@ -2289,13 +2394,13 @@
         toast('혈압을 두 칸 다 적어 주세요 (예: 128 / 82)');
         return;
       }
-      Sync.send({ k: 'vital', date: today(), kind: 'bp', sys: sn, dia: dn });
+      Sync.send({ k: 'vital', date: day, t: opStamp(day), bf: bf, kind: 'bp', sys: sn, dia: dn });
       sent++;
     }
     if (gv) {
       var gn = parseInt(gv, 10);
       if (!(gn >= 30 && gn <= 600)) { toast('혈당을 30~600 사이로 적어 주세요'); return; }
-      Sync.send({ k: 'vital', date: today(), kind: 'glu', val: gn, when: App.gluWhen });
+      Sync.send({ k: 'vital', date: day, t: opStamp(day), bf: bf, kind: 'glu', val: gn, when: App.gluWhen });
       sent++;
     }
     if (!sent) { toast('혈압이나 혈당을 먼저 적어 주세요'); return; }
@@ -2341,7 +2446,7 @@
     var a = t.dataset.a;
     var v = t.dataset.v;
     var st = App.st || derive(Array.from(Sync.ops.values()));
-    var d = st.days[today()] || emptyDay();
+    var d = st.days[curDay()] || emptyDay();
 
     if (a === 'newroom') {
       var id = Math.random().toString(36).slice(2, 8);
@@ -2353,6 +2458,7 @@
     if (a === 'mode') {
       App.mode = v;
       App.tab = 'today';
+      App.viewDay = dayKey();
       App.cfgDraft = null;
       App.sr = null;
       history.replaceState(null, '', '?room=' + encodeURIComponent(Sync.room) + '&mode=' + v);
@@ -2378,6 +2484,22 @@
     if (a === 'vtrend-mode') {
       App.vtrend = v === 'month' ? 'month' : 'day';
       render();
+      return;
+    }
+
+    /* v3.3 날짜 이동 */
+    if (a === 'day-move') {
+      var nk = addDays(curDay(), Number(v) || 0);
+      if (nk > dayKey()) return;   /* 오늘까지만 */
+      App.viewDay = nk;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (a === 'day-go') {
+      App.viewDay = (v && v <= dayKey()) ? v : dayKey();
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -2414,24 +2536,26 @@
 
     /* v3.2 혈압·혈당 1줄 빠른 입력 */
     if (a === 'qvital-save') {
+      var qday = curDay();
+      var qbf = qday !== dayKey();
       var gval = function (id) { var el = document.getElementById(id); return el ? String(el.value).replace(/[^0-9]/g, '') : ''; };
       var qs = gval('qBpSys'), qd = gval('qBpDia'), qg = gval('qGlu');
       var qsent = 0;
       if (qs || qd) {
         var qsn = parseInt(qs, 10), qdn = parseInt(qd, 10);
         if (!(qsn >= 60 && qsn <= 260) || !(qdn >= 30 && qdn <= 160)) { toast('혈압을 두 칸 다 적어 주세요 (예: 128 / 82)'); return; }
-        Sync.send({ k: 'vital', date: today(), kind: 'bp', sys: qsn, dia: qdn });
+        Sync.send({ k: 'vital', date: qday, t: opStamp(qday), bf: qbf, kind: 'bp', sys: qsn, dia: qdn });
         qsent++;
       }
       if (qg) {
         var qgn = parseInt(qg, 10);
         if (!(qgn >= 30 && qgn <= 600)) { toast('혈당을 30~600 사이로 적어 주세요'); return; }
-        Sync.send({ k: 'vital', date: today(), kind: 'glu', val: qgn, when: App.gluWhen });
+        Sync.send({ k: 'vital', date: qday, t: opStamp(qday), bf: qbf, kind: 'glu', val: qgn, when: App.gluWhen });
         qsent++;
       }
       if (!qsent) { toast('혈압이나 혈당을 먼저 적어 주세요'); return; }
       App.vd = { sys: '', dia: '', val: '' };
-      toast('혈압·혈당을 기록했어요');
+      toast(qbf ? fmtShort(qday) + ' 혈압·혈당을 보완 기록했어요' : '혈압·혈당을 기록했어요');
       return;
     }
 
@@ -2457,8 +2581,9 @@
     }
     if (a === 'med-take') {
       var mt = findMed(st, v);
-      Sync.send({ k: 'medtake', date: today(), mid: v, delta: 1 });
-      toast((mt ? mt.label : '약') + ' 복용을 기록했어요');
+      var mday = curDay();
+      Sync.send({ k: 'medtake', date: mday, t: opStamp(mday), bf: mday !== dayKey(), mid: v, delta: 1 });
+      toast((mt ? mt.label : '약') + (mday !== dayKey() ? ' ' + fmtShort(mday) : '') + ' 복용을 기록했어요');
       return;
     }
 
@@ -2481,7 +2606,7 @@
     if (a === 'glu-when') { App.gluWhen = v; render(); return; }
     if (a === 'vital-save') { saveVital(); return; }
     if (a === 'vital-del') {
-      if (window.confirm('이 혈압·혈당 기록을 지울까요?')) Sync.send({ k: 'vital', del: true, ref: v, date: today() });
+      if (window.confirm('이 혈압·혈당 기록을 지울까요?')) Sync.send({ k: 'vital', del: true, ref: v, date: curDay() });
       return;
     }
 
@@ -2500,16 +2625,19 @@
       return;
     }
     if (a === 'slot') {
+      var vday = curDay();
+      var vis = vday === dayKey();
       var rec = d.slots[v];
       if (rec) {
-        Sync.send({ k: 'slot', date: today(), slot: v, v: false });
+        Sync.send({ k: 'slot', date: vday, slot: v, v: false });
+        toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 체크를 취소했어요');
         return;
       }
       var pc0 = pouchCfg(st);
       var tr0 = pouchTrack(st);
-      var pn = (pc0.on && !tr0.empty) ? tr0.next : null;
-      Sync.send({ k: 'slot', date: today(), slot: v, v: true, p: pn });
-      toast(slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : ''));
+      var pn = (vis && pc0.on && !tr0.empty) ? tr0.next : null;
+      Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: pn, t: opStamp(vday, v), bf: !vis });
+      toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : '') + (vis ? '' : ' (보완)'));
       return;
     }
     if (a === 'sr-take') {
@@ -2527,26 +2655,27 @@
       return;
     }
     if (a === 'prn') {
-      Sync.send({ k: 'prn', date: today(), id: v, delta: 1 });
+      var pday = curDay();
+      Sync.send({ k: 'prn', date: pday, t: opStamp(pday), id: v, delta: 1 });
       return;
     }
     if (a === 'prnundo') {
-      Sync.send({ k: 'prn', date: today(), id: v, delta: -1 });
+      Sync.send({ k: 'prn', date: curDay(), id: v, delta: -1 });
       return;
     }
     if (a === 'mood') {
-      Sync.send({ k: 'mood', date: today(), v: d.mood && d.mood.v === v ? null : v });
+      Sync.send({ k: 'mood', date: curDay(), t: opStamp(curDay()), v: d.mood && d.mood.v === v ? null : v });
       return;
     }
     if (a === 'chip') {
       var arr = (d.chips || []).slice();
       var i = arr.indexOf(v);
       if (i >= 0) arr.splice(i, 1); else arr.push(v);
-      Sync.send({ k: 'chips', date: today(), v: arr });
+      Sync.send({ k: 'chips', date: curDay(), t: opStamp(curDay()), v: arr });
       return;
     }
     if (a === 'task') {
-      Sync.send({ k: 'task', date: today(), id: v, v: !d.tasks[v] });
+      Sync.send({ k: 'task', date: curDay(), t: opStamp(curDay()), id: v, v: !d.tasks[v] });
       return;
     }
 
@@ -2639,9 +2768,11 @@
       var title = (($('#sfTitle') || {}).value || '').trim();
       var date = ($('#sfDate') || {}).value || '';
       var time = ($('#sfTime') || {}).value || '';
-      if (!title) title = type === 'bath' ? '방문목욕' : type === 'hospital' ? '병원 방문' : '일정';
+      if (!title) title = schedTypeInfo(type).title;
       if (type === 'bath' && /병원|의원|치과|내과|외과|한의원|검진|진료|재입원/.test(title)) type = 'hospital';
       if (type === 'hospital' && /목욕|이·미용|미용|간호|재활|운동|산책/.test(title)) type = 'bath';
+      if (/생일|생신|돌잔치|환갑|회갑|칠순|팔순|구순|기념일|행사/.test(title)) type = 'birthday';
+      else if (/가족|모임|외식|식사|점심|저녁|명절|집들이/.test(title)) type = 'family';
       if (!date) { toast('날짜를 골라 주세요'); return; }
       var list = st.sched.slice();
       if (a === 'sched-save' && App.editSched) {
@@ -2701,7 +2832,7 @@
       return;
     }
     if (el.id === 'memo') {
-      Sync.send({ k: 'memo', date: today(), v: el.value.trim() });
+      Sync.send({ k: 'memo', date: curDay(), t: opStamp(curDay()), v: el.value.trim() });
       return;
     }
     if (el.id === 'caution' && App.cfgDraft) {

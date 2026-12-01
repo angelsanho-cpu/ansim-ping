@@ -686,3 +686,44 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}
 .dg-h span{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted)}
 .daygrp .timeline li{padding:7px 0;font-size:15px}
 .daygrp .timeline .tt{min-width:46px;font-size:14px}
+
+/* =========================================================
+   v3.3 — 오늘 체크 날짜 이동 · 지난 날짜 보완 · 일정 종류 확장
+   ========================================================= */
+.daynav{
+  display:flex;align-items:stretch;gap:6px;margin:0 0 8px;
+  background:var(--surface);border:1px solid var(--line);border-radius:15px;
+  padding:6px;box-shadow:var(--shadow);
+}
+.dn-arr{
+  width:50px;min-height:50px;flex:0 0 auto;display:grid;place-items:center;
+  border:1px solid var(--line);border-radius:11px;background:#f4f8fa;
+  color:var(--ink);font-size:26px;font-weight:800;line-height:1;padding:0 0 3px;
+}
+.dn-arr:active{background:#e7eef3}
+.dn-arr:disabled{opacity:.3;background:#f8fafb}
+.dn-mid{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.dn-day{font-size:18px;font-weight:900;letter-spacing:-.6px;line-height:1.2;white-space:nowrap}
+.dn-day.today{color:var(--green-deep)}
+.dn-sub{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:-.1px;line-height:1.2;white-space:nowrap}
+.dn-quick{display:flex;gap:7px;margin:0 0 12px}
+.dn-chip{
+  flex:1;min-height:42px;padding:0 8px;border:1px solid var(--line);border-radius:11px;
+  background:var(--surface);font-size:14px;font-weight:800;color:#43505c;letter-spacing:-.3px;
+}
+.dn-chip:active{background:#eef2f5}
+.dn-today{
+  flex:1;min-height:46px;border:0;border-radius:12px;background:var(--green-soft);
+  color:var(--green-deep);font-size:16px;font-weight:900;letter-spacing:-.4px;
+}
+.dn-today:active{background:#d9f0e3}
+
+/* 지난 날짜 — 보완 입력 안내와 눌러서 체크 */
+.tsum.pastday{border-color:#cfe0ec;background:#f8fbfd}
+.dose.bf{background:var(--green-soft);border-style:dashed;border-color:var(--green);color:var(--green-deep)}
+.dose.bf .meal{background:#fff;color:var(--green-deep)}
+.dose.bf .dose-st{color:var(--green-deep)}
+.dose.bf .dose-st::before{content:""}
+.slot-line.tap{min-height:56px;border-radius:10px;padding-left:8px;padding-right:8px;cursor:pointer}
+.slot-line.tap:active{background:#f0f5f8}
+.slot-line.tap .s-time{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
