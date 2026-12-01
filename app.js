@@ -1269,15 +1269,16 @@
     var s = '<svg class="vt-svg" viewBox="0 0 ' + VG.w + ' ' + VG.h + '" role="img" aria-label="' + esc(o.alt) + '">';
     vtTicks(lo, hi).forEach(function (t) {
       var y = vtY(t, lo, hi);
+      var ref = (o.refs || []).some(function (r) { return r.v === t; });
       s += '<line x1="' + VG.l + '" y1="' + y.toFixed(1) + '" x2="' + (VG.w - VG.r) + '" y2="' + y.toFixed(1) + '" stroke="#e8eef3" stroke-width="1"/>' +
-        '<text class="vt-ax" x="' + (VG.l - 5) + '" y="' + (y + 3.4).toFixed(1) + '" text-anchor="end">' + t + '</text>';
+        '<text class="vt-ax' + (ref ? ' vt-ax-on' : '') + '" x="' + (VG.l - 5) + '" y="' + (y + 3.4).toFixed(1) + '" text-anchor="end">' + t + '</text>';
     });
     s += '<line x1="' + VG.l + '" y1="' + (VG.h - VG.b) + '" x2="' + (VG.w - VG.r) + '" y2="' + (VG.h - VG.b) + '" stroke="#dfe7ed" stroke-width="1"/>';
     (o.refs || []).forEach(function (r) {
       var y = vtY(r.v, lo, hi);
       if (y < VG.t - 0.5 || y > VG.h - VG.b + 0.5) return;
-      s += '<line x1="' + VG.l + '" y1="' + y.toFixed(1) + '" x2="' + (VG.w - VG.r) + '" y2="' + y.toFixed(1) + '" stroke="#8a96a2" stroke-width="1.3" stroke-dasharray="5 4" opacity=".7"/>' +
-        '<text class="vt-rf" x="' + (VG.w - VG.r - 1) + '" y="' + (y - 4).toFixed(1) + '" text-anchor="end">' + r.label + '</text>';
+      /* 기준선 — 눈금(축 라벨)과 같은 값이라 선만 긋고 수치는 범례에 적습니다 */
+      s += '<line x1="' + VG.l + '" y1="' + y.toFixed(1) + '" x2="' + (VG.w - VG.r) + '" y2="' + y.toFixed(1) + '" stroke="#8a96a2" stroke-width="1.3" stroke-dasharray="5 4" opacity=".7"/>';
     });
     o.lines.forEach(function (L) {
       var pts = L.pts.filter(function (p) { return p.v != null && isFinite(p.v); });

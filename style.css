@@ -549,7 +549,7 @@ ul{margin:0;padding:0;list-style:none}
 .vt-svg{display:block;width:100%;height:auto;overflow:visible}
 .vt-svg text{font-family:inherit}
 .vt-ax{font-size:10px;font-weight:700;fill:#7b8894}
-.vt-rf{font-size:10px;font-weight:800;fill:#7b8894;paint-order:stroke;stroke:#fff;stroke-width:3;stroke-linejoin:round}
+.vt-ax-on{fill:#54616d;font-weight:900}
 .vt-vl{font-size:11px;font-weight:900;letter-spacing:-.2px;paint-order:stroke;stroke:#fff;stroke-width:3.2;stroke-linejoin:round}
 
 /* 어르신: 보조 버튼 + 다른 약 화면 */
