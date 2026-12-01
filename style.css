@@ -461,7 +461,12 @@ ul{margin:0;padding:0;list-style:none}
   width:62px;height:62px;object-fit:cover;border-radius:10px;background:#eef2f5;flex:0 0 auto;
   border:1px solid #e2e8ee;
 }
-.med-thumb.sm{width:34px;height:34px;border-radius:8px;vertical-align:-9px;margin-right:4px}
+.med-thumb.sm{width:38px;height:38px;border-radius:9px;flex:0 0 auto}
+.msrow{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid #edf1f4}
+.msrow:first-of-type{border-top:0}
+.msname{font-size:17px;font-weight:800;min-width:0;flex:0 1 auto}
+.msnum{margin-left:auto;text-align:right;font-size:18px;font-weight:900;color:var(--green-deep);letter-spacing:-.3px}
+.msnum .vsub{font-size:13px;font-weight:700;color:var(--muted);letter-spacing:0}
 .med-txt{display:flex;flex-direction:column;min-width:0}
 .med-label{font-size:20px;font-weight:900;letter-spacing:-.4px;line-height:1.25}
 .med-name{font-size:14px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

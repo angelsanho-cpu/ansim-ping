@@ -1374,8 +1374,11 @@
     } else {
       st.meds.forEach(function (m) {
         var s2 = medStats(st, m.mid);
-        html += '<div class="kv"><span class="k"><img class="med-thumb sm" src="' + esc(m.photo) + '" alt=""> ' + esc(m.label) + '</span>' +
-          '<span class="v">이번 달 ' + s2.month + '회<br><span class="vsub">최근 30일 ' + s2.d30 + '회 · 지난달 ' + s2.prev + '회 · 총 ' + s2.total + '회</span></span></div>';
+        html += '<div class="msrow">' +
+          '<img class="med-thumb sm" src="' + esc(m.photo) + '" alt="">' +
+          '<span class="msname">' + esc(m.label) + '</span>' +
+          '<span class="msnum">이번 달 ' + s2.month + '회<span class="vsub">최근 30일 ' + s2.d30 + '회 · 지난달 ' + s2.prev + '회 · 총 ' + s2.total + '회</span></span>' +
+        '</div>';
       });
       html += '<div class="kv"><span class="k">정규 복약</span><span class="v">이번 달 ' + slotMonthCount(st) + '회</span></div>';
     }
