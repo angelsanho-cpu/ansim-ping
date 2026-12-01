@@ -440,6 +440,133 @@ ul{margin:0;padding:0;list-style:none}
 .caution b{font-size:15px;font-weight:900;color:#8a5a00;letter-spacing:-.2px}
 .caution span{font-size:17px;font-weight:700;color:#5c4200;line-height:1.45}
 
+/* =========================================================
+   v3 — 사진으로 찾는 약 · 월간 복용 횟수 · 혈압·혈당 일지
+   ========================================================= */
+.vsub{display:block;font-size:14px;font-weight:700;color:var(--muted);margin-top:2px}
+
+/* 요양보호사·자녀: 사진 약 */
+.med-sum{
+  font-size:17px;font-weight:800;color:var(--green-deep);
+  background:var(--green-soft);border-radius:12px;padding:11px 14px;margin-bottom:10px;
+}
+.med-list{display:flex;flex-direction:column;gap:9px;margin-bottom:10px}
+.med-row{display:grid;grid-template-columns:1fr 106px;gap:8px}
+.med-open{
+  display:flex;align-items:center;gap:11px;min-width:0;padding:8px;
+  border:2px solid var(--line-strong);border-radius:14px;background:var(--surface);text-align:left;
+}
+.med-open:active{background:#eef2f5}
+.med-thumb{
+  width:62px;height:62px;object-fit:cover;border-radius:10px;background:#eef2f5;flex:0 0 auto;
+  border:1px solid #e2e8ee;
+}
+.med-thumb.sm{width:34px;height:34px;border-radius:8px;vertical-align:-9px;margin-right:4px}
+.med-txt{display:flex;flex-direction:column;min-width:0}
+.med-label{font-size:20px;font-weight:900;letter-spacing:-.4px;line-height:1.25}
+.med-name{font-size:14px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.med-cnt{font-size:14px;font-weight:800;color:var(--green-deep)}
+.med-take{
+  min-height:62px;border:0;border-radius:14px;background:var(--blue);color:#fff;
+  font-size:16px;font-weight:900;letter-spacing:-.3px;
+}
+.med-take:active{background:#0a4f94}
+.med-add{width:100%}
+.med-foot{display:flex;align-items:center;gap:10px}
+.med-foot .med-add{flex:1}
+.med-slot{font-size:14px;font-weight:800;color:var(--muted);white-space:nowrap}
+
+/* 약 사진 등록 시트 */
+.mphoto{
+  display:grid;place-items:center;height:180px;margin-bottom:10px;
+  border:2px dashed var(--line-strong);border-radius:16px;background:#f7f9fb;
+  color:var(--muted);font-size:16px;font-weight:700;overflow:hidden;
+}
+.mphoto.has{border-style:solid;border-color:var(--line);background:#0f1519}
+.mphoto img{width:100%;height:100%;object-fit:contain;display:block}
+.mup{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.mup-btn{display:grid;place-items:center;min-height:56px;cursor:pointer}
+.med-chips{margin-bottom:14px}
+.med-chips .chipbtn{min-height:44px;font-size:16px;padding:0 12px}
+
+/* 혈압·혈당 일지 */
+.vitals .r-lab{font-size:18px}
+.vform{margin-bottom:6px}
+.vlab{font-size:15px;font-weight:800;color:var(--muted);margin:10px 0 5px}
+.vrow{display:flex;align-items:center;gap:8px}
+.vnum{
+  width:92px;min-height:56px;padding:0 6px;text-align:center;
+  border:2px solid var(--line-strong);border-radius:12px;background:#fff;color:var(--ink);
+  font-family:inherit;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;
+}
+.vnum::placeholder{color:#a7b2bd;font-weight:700}
+.vsep{font-size:24px;font-weight:900;color:var(--muted)}
+.vunit{font-size:15px;font-weight:800;color:var(--muted)}
+.vrow .segsel{margin-left:auto}
+.vitals .segsel button{min-height:38px;font-size:14px}
+.vitem{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #edf1f4;font-size:16px}
+.vitem b{font-size:20px;font-weight:900;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.vitem .vl{font-size:13px;font-weight:700;color:var(--muted)}
+.vitem .vt{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}
+.vx{width:38px;height:38px;flex:0 0 auto;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--muted);font-size:14px}
+
+/* 자녀 탭 4개 */
+.tabs.four .tab{font-size:16px;padding:0 4px}
+
+/* 어르신: 보조 버튼 + 다른 약 화면 */
+.sr-actions{width:100%;display:flex;flex-direction:column;gap:9px;margin:12px 0 2px}
+.sr-other{
+  width:100%;min-height:68px;border:3px solid var(--line-strong);border-radius:18px;
+  background:var(--surface);color:#2b3540;font-size:24px;font-weight:900;letter-spacing:-.6px;
+}
+.sr-other:active{background:#eef2f5}
+
+.srm{
+  position:fixed;inset:0;z-index:60;background:var(--surface);overflow:auto;
+  display:flex;flex-direction:column;padding:14px 14px calc(20px + env(safe-area-inset-bottom));
+}
+.srm-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.srm-head b{font-size:30px;font-weight:900;letter-spacing:-1.2px;line-height:1.2}
+.srm-x{
+  width:62px;height:62px;flex:0 0 auto;border:2px solid var(--line-strong);border-radius:16px;
+  background:#fff;color:var(--muted);font-size:26px;line-height:1;
+}
+.srm-list{display:flex;flex-direction:column;gap:12px}
+.srm-card{
+  display:flex;align-items:center;gap:14px;padding:12px;text-align:left;
+  border:3px solid var(--line-strong);border-radius:22px;background:#fff;
+}
+.srm-card:active{transform:scale(.985);background:#f4f7fa}
+.srm-card img{width:108px;height:108px;object-fit:cover;border-radius:16px;background:#eef2f5;flex:0 0 auto}
+.srm-txt{display:flex;flex-direction:column;min-width:0}
+.srm-lab{font-size:38px;font-weight:900;letter-spacing:-1.6px;line-height:1.15;color:var(--ink)}
+.srm-name{font-size:16px;font-weight:700;color:var(--muted);margin-top:4px}
+.srm-empty{font-size:22px;font-weight:800;color:var(--muted);line-height:1.5;padding:30px 6px;text-align:center}
+.srm-back{
+  min-height:60px;margin-top:10px;border:0;background:transparent;
+  color:var(--muted);font-size:19px;font-weight:800;text-decoration:underline;
+}
+.srm-hero{
+  width:100%;height:230px;object-fit:cover;border-radius:22px;background:#eef2f5;
+  border:1px solid var(--line);
+}
+.srm-q{font-size:27px;font-weight:900;letter-spacing:-.8px;text-align:center;margin:16px 0 12px;color:var(--ink)}
+.srm .sr-btn{min-height:120px;font-size:36px;letter-spacing:-1px}
+.srm-done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
+.srm-check{
+  width:150px;height:150px;display:grid;place-items:center;border-radius:50%;
+  background:var(--green-soft);color:var(--green);font-size:96px;font-weight:900;line-height:1;
+}
+.srm-done-lab{font-size:40px;font-weight:900;letter-spacing:-1.4px;margin-top:10px}
+.srm-done-time{font-size:28px;font-weight:800;color:var(--green-deep);font-variant-numeric:tabular-nums}
+.svf{display:flex;flex-direction:column;gap:2px}
+.svf .vlab{font-size:22px;font-weight:900;color:var(--ink);margin:12px 0 8px}
+.svf .vnum{width:132px;min-height:86px;font-size:40px;border-width:3px;border-radius:16px}
+.svf .vsep{font-size:40px}
+.svf .vunit{font-size:19px}
+.svf .vrow{gap:10px;flex-wrap:wrap}
+.svf .btn-primary{margin-top:18px;min-height:88px;font-size:28px}
+
 /* 휴대폰 화면처럼: 스크롤바는 숨기고 스크롤은 그대로 */
 html{scrollbar-width:none;-ms-overflow-style:none}
 html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}

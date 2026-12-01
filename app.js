@@ -44,6 +44,35 @@
     });
   }
 
+  /* 폰 사진을 가로 480px·JPEG 0.72로 줄여 저장 (수십 KB) */
+  function compressImage(file, cb) {
+    var reader = new FileReader();
+    reader.onerror = function () { cb(null); };
+    reader.onload = function () {
+      var img = new Image();
+      img.onerror = function () { cb(null); };
+      img.onload = function () {
+        try {
+          var MAXW = 480, MAXH = 480;
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) { cb(null); return; }
+          var sc = Math.min(1, MAXW / w, MAXH / h);
+          var cw = Math.max(1, Math.round(w * sc)), ch = Math.max(1, Math.round(h * sc));
+          var cv = document.createElement('canvas');
+          cv.width = cw;
+          cv.height = ch;
+          var ctx = cv.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          cb(cv.toDataURL('image/jpeg', 0.72));
+        } catch (e) { cb(null); }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   /* ---------------- 정의 ---------------- */
   var SLOT_DEF = [
     { id: 'am', ico: '🌅', label: '아침', meal: true },
@@ -73,8 +102,13 @@
     ],
     caution: '변비약은 물 한 컵 이상과 함께 드세요.',
     /* 약포지 번호(01/60) 자동 매칭 — at: 이 설정으로 번호 세기를 새로 시작한 시각 */
-    pouch: { on: false, total: 60, start: 1, at: 0 }
+    pouch: { on: false, total: 60, start: 1, at: 0 },
+    /* 혈압·혈당 일지 — 기본은 꺼짐. seniorBtn: 어르신 화면에 버튼까지 보일지 */
+    vitals: { on: false, seniorBtn: false }
   };
+
+  /* 사진으로 찾는 약 — 효능 이름 빠른 칩 */
+  var MED_CHIPS = ['변비약', '진통제', '위염약', '소화제', '감기약', '혈압약', '당뇨약', '수면제', '알레르기약', '연고'];
 
   var DISCLAIMER = '<b>안내</b> · 본 서비스는 가족과 돌봄 인력 간의 복약·일정 확인 기록용이며, 의학적 진단·처방을 대신하지 않습니다.';
 
@@ -93,14 +127,14 @@
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   function derive(opsArr) {
-    var st = { cfg: clone(DEFAULT_CONFIG), days: {}, sched: [], events: [] };
+    var st = { cfg: clone(DEFAULT_CONFIG), days: {}, sched: [], events: [], meds: [], medTakes: {}, vitals: [] };
     var list = opsArr.slice().sort(function (a, b) {
       return ((a.t || 0) - (b.t || 0)) || (String(a.id) < String(b.id) ? -1 : 1);
     });
     for (var i = 0; i < list.length; i++) {
       var op = list[i];
       try { applyOp(st, op); } catch (e) { /* 손상된 항목은 건너뜀 */ }
-      if (op.date && op.k !== 'config' && op.k !== 'sched') st.events.push(op);
+      if (op.date && op.k !== 'config' && op.k !== 'sched' && !op.del) st.events.push(op);
     }
     return st;
   }
@@ -115,10 +149,40 @@
     if (k === 'config') {
       var v = op.v || {};
       var c = Object.assign({}, st.cfg, v);
-      c.slots = Object.assign({}, clone(DEFAULT_CONFIG.slots), v.slots || {});
+      if (v.slots) c.slots = Object.assign({}, clone(DEFAULT_CONFIG.slots), v.slots);
       if (Array.isArray(v.prn)) c.prn = clone(v.prn);
       c.pouch = Object.assign({}, DEFAULT_CONFIG.pouch, st.cfg.pouch || {}, v.pouch || {});
+      c.vitals = Object.assign({}, DEFAULT_CONFIG.vitals, st.cfg.vitals || {}, v.vitals || {});
       st.cfg = c;
+      return;
+    }
+    /* 사진으로 찾는 약: 정의/수정/삭제(mid 유지) */
+    if (k === 'med') {
+      var mx = -1;
+      for (var mi = 0; mi < st.meds.length; mi++) if (st.meds[mi].mid === op.mid) mx = mi;
+      if (op.v) {
+        var mrec = Object.assign({ mid: op.mid, t: op.t }, op.v);
+        if (mx >= 0) st.meds[mx] = mrec; else st.meds.push(mrec);
+      } else if (mx >= 0) {
+        st.meds.splice(mx, 1);
+      }
+      return;
+    }
+    /* 사진 약 복용 기록: delta +1 쌓기 / -1 되돌리기 */
+    if (k === 'medtake') {
+      var mk0 = st.medTakes[op.mid] || [];
+      if ((op.delta || 0) > 0) mk0.push(op.t || Date.now());
+      else mk0.pop();
+      st.medTakes[op.mid] = mk0;
+      return;
+    }
+    /* 혈압·혈당 기록 */
+    if (k === 'vital') {
+      if (op.del) {
+        st.vitals = st.vitals.filter(function (x) { return x.id !== op.ref; });
+      } else {
+        st.vitals.push({ id: op.id, t: op.t, kind: op.kind, sys: op.sys, dia: op.dia, val: op.val, when: op.when });
+      }
       return;
     }
     if (k === 'sched') {
@@ -212,6 +276,63 @@
     };
   }
 
+  /* ---------------- 사진으로 찾는 약 · 월간 복용 횟수 ---------------- */
+  function monthKeyOf(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1);
+  }
+  function findMed(st, mid) {
+    for (var i = 0; i < st.meds.length; i++) if (st.meds[i].mid === mid) return st.meds[i];
+    return null;
+  }
+  function medStats(st, mid) {
+    var list = st.medTakes[mid] || [];
+    var today = dayKey();
+    var now = Date.now();
+    var mk = monthKeyOf(now);
+    var pm = new Date();
+    pm.setDate(1);
+    pm.setMonth(pm.getMonth() - 1);
+    var pk = monthKeyOf(pm.getTime());
+    var cut = now - 30 * 864e5;
+    var s = { today: 0, month: 0, prev: 0, d30: 0, total: list.length, last: 0 };
+    list.forEach(function (ts) {
+      if (dayKey(new Date(ts)) === today) s.today++;
+      var k = monthKeyOf(ts);
+      if (k === mk) s.month++; else if (k === pk) s.prev++;
+      if (ts >= cut) s.d30++;
+      if (ts > s.last) s.last = ts;
+    });
+    return s;
+  }
+  /* 이번 달 정규 복약(아침·점심·저녁·취침전) 체크 횟수 */
+  function slotMonthCount(st) {
+    var mk = monthKeyOf(Date.now());
+    var n = 0;
+    Object.keys(st.days).forEach(function (k) {
+      if (k.slice(0, 7) !== mk) return;
+      n += Object.keys(st.days[k].slots || {}).length;
+    });
+    return n;
+  }
+  function monthSummary(st) {
+    var out = [];
+    st.meds.forEach(function (m) {
+      var s = medStats(st, m.mid);
+      if (s.month) out.push(esc(m.label) + ' ' + s.month + '회');
+    });
+    return out.join(' · ');
+  }
+  function vitalsSorted(st) {
+    return st.vitals.slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+  }
+  function vitalText(x) {
+    return x.kind === 'bp' ? x.sys + ' / ' + x.dia : String(x.val);
+  }
+  function vitalUnit(x) {
+    return x.kind === 'bp' ? 'mmHg · 혈압' : 'mg/dL · 혈당' + (x.when ? ' (' + x.when + ')' : '');
+  }
+
   /* 지금 시간대에 해당하는 복약 칸 */
   function pickWindowSlot(enabled) {
     if (!enabled.length) return null;
@@ -280,12 +401,86 @@
     }
     if (op.k === 'chips') return '메모 표시: ' + (op.v || []).join(', ');
     if (op.k === 'memo') return '메모: ' + (op.v || '');
+    if (op.k === 'medtake') {
+      var mv = findMed(st, op.mid);
+      return (mv ? mv.label : '약') + (op.delta > 0 ? ' 복용 기록' : ' 복용 기록 취소');
+    }
+    if (op.k === 'vital') {
+      if (op.kind === 'bp') return '혈압 ' + op.sys + '/' + op.dia + ' 기록';
+      return '혈당 ' + op.val + ' 기록' + (op.when ? ' (' + op.when + ')' : '');
+    }
     if (op.k === 'task') {
       var title = '일정';
       (st.sched || []).forEach(function (s) { if (s.id === op.id) title = s.title; });
       return title + ' ' + (op.v ? '완료 체크' : '체크 취소');
     }
     return '기록';
+  }
+
+  /* ---------------- 데모 방(pouchdemo77) 체험 데이터 ---------------- */
+  var DEMO_ROOM = 'pouchdemo77';
+  function demoAt(daysAgo, h, m) {
+    var d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    d.setHours(h, m, 0, 0);
+    return d.getTime();
+  }
+  function demoPhoto(kind) {
+    var svg;
+    var font = '-apple-system,Segoe UI,sans-serif';
+    if (kind === 'pain') {
+      svg = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360">' +
+        '<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7efe2"/><stop offset="1" stop-color="#eadcc4"/></linearGradient>' +
+        '<linearGradient id="c1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9e2d2"/></linearGradient>' +
+        '<linearGradient id="c2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe1f2"/><stop offset="1" stop-color="#a9c6e0"/></linearGradient></defs>' +
+        '<rect width="480" height="360" fill="url(#b)"/>' +
+        '<ellipse cx="240" cy="238" rx="150" ry="26" fill="#c9b89b" opacity=".45"/>' +
+        '<g transform="rotate(-20 240 175)">' +
+          '<rect x="112" y="131" width="256" height="88" rx="44" fill="url(#c1)" stroke="#c8bda8" stroke-width="3"/>' +
+          '<path d="M112 175a44 44 0 0 1 44-44h52v88h-52a44 44 0 0 1-44-44z" fill="url(#c2)" stroke="#9bb9d4" stroke-width="3"/>' +
+        '</g>' +
+        '<text x="240" y="330" text-anchor="middle" font-family="' + font + '" font-size="30" font-weight="700" fill="#6d6050">쎄레브렉스 · 예시</text>' +
+        '</svg>';
+    } else {
+      svg = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360">' +
+        '<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eaf2fa"/><stop offset="1" stop-color="#d5e3f0"/></linearGradient>' +
+        '<radialGradient id="t" cx="36%" cy="30%" r="72%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe2e9"/></radialGradient></defs>' +
+        '<rect width="480" height="360" fill="url(#b)"/>' +
+        '<ellipse cx="240" cy="232" rx="120" ry="26" fill="#a8bccd" opacity=".5"/>' +
+        '<circle cx="240" cy="160" r="92" fill="url(#t)" stroke="#c2ccd6" stroke-width="3"/>' +
+        '<line x1="240" y1="78" x2="240" y2="242" stroke="#ccd6df" stroke-width="5"/>' +
+        '<text x="240" y="330" text-anchor="middle" font-family="' + font + '" font-size="30" font-weight="700" fill="#5d6d7c">마그밀정 · 예시</text>' +
+        '</svg>';
+    }
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  function seedDemo() {
+    if (Sync.room !== DEMO_ROOM) return;
+    var t0 = Date.now();
+    var list = [
+      { id: 'v3-med-const', t: t0 - 4000, k: 'med', mid: 'demo-const', v: { label: '변비약', name: '마그밀정 (예시)', photo: demoPhoto('const') } },
+      { id: 'v3-med-pain', t: t0 - 3999, k: 'med', mid: 'demo-pain', v: { label: '진통제', name: '쎄레브렉스 (예시)', photo: demoPhoto('pain') } },
+      { id: 'v3-cfg-vitals', t: t0 - 3998, k: 'config', v: { vitals: { on: true, seniorBtn: false } } }
+    ];
+    [
+      ['v3-take-c1', 'demo-const', demoAt(0, 0, 10)],
+      ['v3-take-c2', 'demo-const', demoAt(1, 9, 10)],
+      ['v3-take-c3', 'demo-const', demoAt(1, 21, 5)],
+      ['v3-take-c4', 'demo-const', demoAt(4, 10, 0)],
+      ['v3-take-c5', 'demo-const', demoAt(8, 10, 15)],
+      ['v3-take-p1', 'demo-pain', demoAt(1, 14, 20)],
+      ['v3-take-p2', 'demo-pain', demoAt(4, 11, 0)],
+      ['v3-take-p3', 'demo-pain', demoAt(9, 16, 30)]
+    ].forEach(function (x) {
+      list.push({ id: x[0], t: x[2], k: 'medtake', date: dayKey(new Date(x[2])), mid: x[1], delta: 1 });
+    });
+    [
+      ['v3-bp-1', demoAt(1, 9, 12), { kind: 'bp', sys: 128, dia: 82 }],
+      ['v3-glu-1', demoAt(1, 7, 40), { kind: 'glu', val: 112, when: '공복' }]
+    ].forEach(function (x) {
+      list.push(Object.assign({ id: x[0], t: x[1], k: 'vital', date: dayKey(new Date(x[1])) }, x[2]));
+    });
+    list.forEach(function (op) { if (!Sync.ops.has(op.id)) Sync.send(op); });
   }
 
   /* ---------------- Sync ---------------- */
@@ -337,7 +532,7 @@
         }
       } catch (e) {}
       render();
-      this.startCloud().then(function () { Sync.seedIfEmpty(); });
+      this.startCloud().then(function () { Sync.seedIfEmpty(); seedDemo(); });
     },
 
     startCloud: async function () {
@@ -541,7 +736,11 @@
     cfgDraft: null,
     editSched: null,
     form: { type: 'bath', title: '', date: '', time: '', memo: '' },
-    st: null
+    st: null,
+    medForm: null,
+    sr: null,
+    vd: { sys: '', dia: '', val: '' },
+    gluWhen: '공복'
   };
 
   /* ---------------- 렌더 ---------------- */
@@ -694,6 +893,9 @@
       html += '</section>';
     }
 
+    /* 사진으로 찾는 약 */
+    html += medsSection(st);
+
     /* 컨디션 */
     var moodV = d.mood ? d.mood.v : '';
     html += '<section class="sec">' +
@@ -726,6 +928,8 @@
       });
       html += '</section>';
     }
+
+    html += vitalsSection(st);
 
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
     html += '<div class="footnote">' + esc(cfg.elder) + ' 어르신 · 방 ' + esc(Sync.room) + '</div>';
@@ -804,7 +1008,62 @@
       }
     }
 
+    /* 보조 버튼 — 사진 약 찾기 / (설정을 켰을 때만) 혈압·혈당 */
+    var showVital = !!(st.cfg.vitals && st.cfg.vitals.on && st.cfg.vitals.seniorBtn);
+    if (st.meds.length || showVital) {
+      html += '<div class="sr-actions">';
+      if (st.meds.length) html += '<button class="sr-other" data-a="sr-other">🔍 다른 약 찾기</button>';
+      if (showVital) html += '<button class="sr-other" data-a="sr-vitals">🩺 혈압·혈당 적기</button>';
+      html += '</div>';
+    }
+    if (App.sr) html += seniorOverlay(st);
+
     html += '<div class="sr-foot">안심핑 · ' + esc(st.cfg.elder) + ' 어르신</div>';
+    html += '</div>';
+    return html;
+  }
+
+  /* ---- 어르신: 다른 약 찾기 / 혈압·혈당 ---- */
+  function seniorOverlay(st) {
+    var s = App.sr;
+    if (!s) return '';
+    var html = '<div class="srm" role="dialog" aria-modal="true">';
+    if (s.v === 'list') {
+      html += '<div class="srm-head"><b>다른 약</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
+      if (!st.meds.length) {
+        html += '<div class="srm-empty">등록된 약이 없어요.<br>가족에게 약 사진을 올려 달라고 해 주세요.</div>';
+      } else {
+        html += '<div class="srm-list">';
+        st.meds.forEach(function (m) {
+          html += '<button class="srm-card" data-a="sr-med" data-v="' + esc(m.mid) + '">' +
+            '<img src="' + esc(m.photo) + '" alt="' + esc(m.label) + '">' +
+            '<span class="srm-txt"><span class="srm-lab">' + esc(m.label) + '</span>' +
+            (m.name ? '<span class="srm-name">' + esc(m.name) + '</span>' : '') + '</span>' +
+          '</button>';
+        });
+        html += '</div>';
+      }
+      html += '<button class="srm-back" data-a="sr-close">닫기</button>';
+    } else if (s.v === 'take') {
+      var m = findMed(st, s.mid);
+      if (!m) return '';
+      html += '<div class="srm-head"><b>' + esc(m.label) + '</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
+      html += '<img class="srm-hero" src="' + esc(m.photo) + '" alt="' + esc(m.label) + '">';
+      html += '<div class="srm-q">이 약을 드셨어요?</div>';
+      html += '<button class="sr-btn" data-a="sr-med-take" data-v="' + esc(m.mid) + '">바로 먹었어요</button>';
+      html += '<button class="srm-back" data-a="sr-list">← 다른 약 보기</button>';
+    } else if (s.v === 'done') {
+      var m2 = findMed(st, s.mid);
+      html += '<div class="srm-done">' +
+        '<div class="srm-check">✓</div>' +
+        '<div class="srm-done-lab">' + esc(m2 ? m2.label : '약') + ' 드셨어요</div>' +
+        '<div class="srm-done-time">' + fmtHM(s.t) + '</div>' +
+      '</div>';
+      html += '<button class="sr-btn" data-a="sr-close">확인</button>';
+    } else if (s.v === 'vitals') {
+      html += '<div class="srm-head"><b>혈압·혈당</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
+      html += '<div class="svf">' + vitalForm() + '</div>';
+    }
     html += '</div>';
     return html;
   }
@@ -815,15 +1074,17 @@
     var tabs = [
       { v: 'sum', label: '요약' },
       { v: 'med', label: '약 설정' },
+      { v: 'health', label: '건강' },
       { v: 'sched', label: '일정' }
     ];
-    html += '<nav class="tabs">';
+    html += '<nav class="tabs four">';
     tabs.forEach(function (t) {
       html += '<button class="tab' + (App.tab === t.v ? ' on' : '') + '" data-a="tab" data-v="' + t.v + '">' + t.label + '</button>';
     });
     html += '</nav>';
 
     if (App.tab === 'med') html += familyMed(st);
+    else if (App.tab === 'health') html += familyHealth(st);
     else if (App.tab === 'sched') html += familySched(st);
     else html += familySummary(st);
 
@@ -846,6 +1107,102 @@
       '<div class="kv"><span class="k">남은 약</span><span class="v">' + tr.remaining + '포 · 하루 ' + tr.perDay + '회 기준 약 ' + tr.daysLeft + '일분</span></div>' +
       '<div class="kv"><span class="k">예상 소진일</span><span class="v">' + fmtDay(addDays(dayKey(), Math.max(0, tr.daysLeft - 1))) + '</span></div>' +
     '</div>';
+  }
+
+  /* ---- 사진으로 찾는 약 (요양보호사·자녀 공통) ---- */
+  function medsSection(st, full) {
+    var html = '<section class="sec"><h2 class="sec-title">📷 사진으로 찾는 약<span class="count">' + st.meds.length + '개</span></h2>';
+    if (!st.meds.length) {
+      html += '<div class="card"><div class="empty">약봉투나 약통을 찍어 두면, 어르신 화면에 큰 사진으로 떠서 글씨를 읽지 않아도 찾을 수 있어요.</div>' +
+        '<button class="btn-ghost med-add" data-a="med-add">+ 약 사진 추가</button></div></section>';
+      return html;
+    }
+    html += '<div class="med-sum">이번 달 ' + (monthSummary(st) || '아직 복용 기록이 없어요') + '</div>';
+    html += '<div class="med-list">';
+    st.meds.forEach(function (m) {
+      var s2 = medStats(st, m.mid);
+      html += '<div class="med-row">' +
+        '<button class="med-open" data-a="med-edit" data-v="' + esc(m.mid) + '" aria-label="' + esc(m.label) + ' 사진 수정">' +
+          '<img class="med-thumb" src="' + esc(m.photo) + '" alt="' + esc(m.label) + '">' +
+          '<span class="med-txt">' +
+            '<span class="med-label">' + esc(m.label) + '</span>' +
+            (m.name ? '<span class="med-name">' + esc(m.name) + '</span>' : '') +
+            '<span class="med-cnt">' + (full
+              ? '이번 달 ' + s2.month + '회 · 최근 30일 ' + s2.d30 + '회 · 지난달 ' + s2.prev + '회'
+              : '이번 달 ' + s2.month + '회 · 오늘 ' + s2.today + '회') + '</span>' +
+          '</span>' +
+        '</button>' +
+        '<button class="med-take" data-a="med-take" data-v="' + esc(m.mid) + '">+ 먹었어요</button>' +
+      '</div>';
+    });
+    html += '</div>';
+    html += '<div class="med-foot">' +
+      '<button class="btn-ghost med-add" data-a="med-add">+ 약 사진 추가</button>' +
+      (slotMonthCount(st) ? '<span class="med-slot">정규 복약 이번 달 ' + slotMonthCount(st) + '회</span>' : '') +
+    '</div>';
+    html += '</section>';
+    return html;
+  }
+
+  /* ---- 혈압·혈당 일지 ---- */
+  function vitalForm() {
+    var vd = App.vd || (App.vd = { sys: '', dia: '', val: '' });
+    var when = App.gluWhen || '공복';
+    return '<div class="vform">' +
+      '<div class="vlab">혈압</div>' +
+      '<div class="vrow">' +
+        '<input id="bpSys" class="vnum" inputmode="numeric" maxlength="3" placeholder="120" value="' + esc(vd.sys) + '" aria-label="수수기 혈압">' +
+        '<span class="vsep">/</span>' +
+        '<input id="bpDia" class="vnum" inputmode="numeric" maxlength="3" placeholder="80" value="' + esc(vd.dia) + '" aria-label="이완기 혈압">' +
+        '<span class="vunit">mmHg</span>' +
+      '</div>' +
+      '<div class="vlab">혈당</div>' +
+      '<div class="vrow">' +
+        '<input id="gluVal" class="vnum" inputmode="numeric" maxlength="3" placeholder="110" value="' + esc(vd.val) + '" aria-label="혈당">' +
+        '<span class="vunit">mg/dL</span>' +
+        '<span class="segsel">' +
+          ['공복', '식후'].map(function (w) {
+            return '<button type="button" data-a="glu-when" data-v="' + w + '" aria-pressed="' + (when === w ? 'true' : 'false') + '" class="' + (when === w ? 'on' : '') + '">' + w + '</button>';
+          }).join('') +
+        '</span>' +
+      '</div>' +
+      '<button class="btn-primary" data-a="vital-save" style="margin-top:12px">기록 저장</button>' +
+    '</div>';
+  }
+
+  function vitalList(st) {
+    var list = vitalsSorted(st).slice(0, 8);
+    if (!list.length) return '<div class="empty" style="padding-top:10px">아직 기록이 없어요.</div>';
+    var html = '';
+    list.forEach(function (x) {
+      html += '<div class="vitem">' +
+        '<b>' + vitalText(x) + '</b>' +
+        '<span class="vl">' + esc(vitalUnit(x)) + '</span>' +
+        '<span class="vt">' + fmtShort(dayKey(new Date(x.t))) + ' ' + fmtHM(x.t) + '</span>' +
+        '<button type="button" class="vx" data-a="vital-del" data-v="' + esc(x.id) + '" aria-label="기록 지우기">✕</button>' +
+      '</div>';
+    });
+    return html;
+  }
+
+  function vitalsSection(st) {
+    var v = Object.assign({}, DEFAULT_CONFIG.vitals, st.cfg.vitals || {});
+    var html = '<section class="sec"><h2 class="sec-title">🩺 혈압·혈당 일지<span class="count">' + (v.on ? '켜짐' : '꺼짐') + '</span></h2>' +
+      '<div class="card vitals">' +
+        '<div class="row-line" style="margin-top:-8px">' +
+          '<span class="r-lab">일지 쓰기</span>' +
+          '<button type="button" class="switch' + (v.on ? ' on' : '') + '" data-a="toggle-vitals" aria-pressed="' + (v.on ? 'true' : 'false') + '" aria-label="혈압·혈당 일지 ' + (v.on ? '끄기' : '켜기') + '"></button>' +
+        '</div>';
+    if (!v.on) {
+      html += '<div class="footnote" style="text-align:left">필요한 분만 켜서 씁니다. 켜면 혈압·혈당을 숫자로 적어 두고 자녀와 함께 볼 수 있어요. (어르신 화면에는 나타나지 않습니다)</div>';
+    } else {
+      html += vitalForm();
+      html += '<div class="row-line"><span class="r-lab" style="font-size:16px">어르신 화면에도 버튼 표시</span>' +
+        '<button type="button" class="switch' + (v.seniorBtn ? ' on' : '') + '" data-a="toggle-senior-vitals" aria-pressed="' + (v.seniorBtn ? 'true' : 'false') + '" aria-label="어르신 화면 혈압·혈당 버튼 ' + (v.seniorBtn ? '끄기' : '켜기') + '"></button></div>';
+      html += vitalList(st);
+    }
+    html += '</div></section>';
+    return html;
   }
 
   function familySummary(st) {
@@ -882,6 +1239,28 @@
     html += '</div>';
 
     html += pouchCard(st);
+
+    /* 사진으로 찾는 약 — 이번 달 복용 횟수 */
+    if (st.meds.length) {
+      html += '<div class="card"><h3>📷 사진으로 찾는 약<span class="side">이번 달</span></h3>';
+      html += '<div class="med-sum" style="margin-bottom:8px">' + (monthSummary(st) || '이번 달 복용 기록이 아직 없어요') + '</div>';
+      st.meds.forEach(function (m) {
+        var s2 = medStats(st, m.mid);
+        html += '<div class="kv"><span class="k">' + esc(m.label) + '</span><span class="v">이번 달 ' + s2.month + '회 · 최근 30일 ' + s2.d30 + '회 · 지난달 ' + s2.prev + '회</span></div>';
+      });
+      html += '<div class="kv"><span class="k">정규 복약</span><span class="v">이번 달 ' + slotMonthCount(st) + '회</span></div>';
+      html += '</div>';
+    }
+
+    /* 최근 혈압·혈당 (일지를 켰을 때만) */
+    if (st.cfg.vitals && st.cfg.vitals.on && st.vitals.length) {
+      html += '<div class="card"><h3>🩺 최근 혈압·혈당</h3>';
+      vitalsSorted(st).slice(0, 3).forEach(function (x) {
+        html += '<div class="kv"><span class="k">' + (x.kind === 'bp' ? '혈압' : '혈당') + '</span>' +
+          '<span class="v">' + vitalText(x) + ' <span class="vsub">' + esc(vitalUnit(x)) + ' · ' + fmtShort(dayKey(new Date(x.t))) + ' ' + fmtHM(x.t) + '</span></span></div>';
+      });
+      html += '</div>';
+    }
 
     /* 필요시 약 */
     if (prns.length) {
@@ -987,6 +1366,24 @@
     return html;
   }
 
+  function familyHealth(st) {
+    var html = '<div class="card"><h3>📷 사진으로 찾는 약<span class="side">이번 달 기준</span></h3>' +
+      '<div class="footnote" style="text-align:left;margin:-4px 0 10px">약봉투·약통을 찍고 쉬운 이름을 붙여 두면, 어르신이 사진을 보고 눌러 복용을 기록합니다.</div>';
+    if (!st.meds.length) {
+      html += '<div class="empty">아직 등록한 약이 없어요.</div>';
+    } else {
+      st.meds.forEach(function (m) {
+        var s2 = medStats(st, m.mid);
+        html += '<div class="kv"><span class="k"><img class="med-thumb sm" src="' + esc(m.photo) + '" alt=""> ' + esc(m.label) + '</span>' +
+          '<span class="v">이번 달 ' + s2.month + '회<br><span class="vsub">최근 30일 ' + s2.d30 + '회 · 지난달 ' + s2.prev + '회 · 총 ' + s2.total + '회</span></span></div>';
+      });
+      html += '<div class="kv"><span class="k">정규 복약</span><span class="v">이번 달 ' + slotMonthCount(st) + '회</span></div>';
+    }
+    html += '<button class="btn-ghost med-add" data-a="med-add">+ 약 사진 추가</button></div>';
+    html += vitalsSection(st);
+    return html;
+  }
+
   function familySched(st) {
     var today = dayKey();
     var html = '<div class="card"><h3>📅 다가오는 일정</h3>';
@@ -1064,6 +1461,102 @@
     sheet.innerHTML = '';
   }
 
+  /* ---- 약 사진 등록·수정 ---- */
+  function openMedSheet(mid) {
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    var m = mid ? findMed(st, mid) : null;
+    App.medForm = m
+      ? { mid: m.mid, label: m.label || '', name: m.name || '', photo: m.photo || '' }
+      : { mid: 'm_' + uid(), label: '', name: '', photo: '' };
+    renderMedSheet();
+    document.getElementById('sheet').hidden = false;
+  }
+
+  function collectMedForm() {
+    if (!App.medForm) return;
+    var l = document.getElementById('medLabel');
+    var n = document.getElementById('medName');
+    if (l) App.medForm.label = l.value;
+    if (n) App.medForm.name = n.value;
+  }
+
+  function renderMedSheet() {
+    var f = App.medForm;
+    if (!f) return;
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    var isEdit = !!findMed(st, f.mid);
+    var sheet = document.getElementById('sheet');
+    sheet.innerHTML = '' +
+      '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner">' +
+        '<div class="sheet-head"><h2>' + (isEdit ? '✏️ 약 사진 수정' : '📷 약 사진 등록') + '</h2>' +
+          '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+        '<div class="sheet-sub">약봉투나 약통을 찍고, 어르신이 알아들을 쉬운 이름을 붙여 주세요.</div>' +
+        '<div class="mphoto' + (f.photo ? ' has' : '') + '">' +
+          (f.photo ? '<img src="' + esc(f.photo) + '" alt="약 사진">' : '<span>아직 사진이 없어요</span>') +
+        '</div>' +
+        '<div class="mup">' +
+          '<label class="btn-ghost mup-btn">📷 사진 찍기<input id="medCam" type="file" accept="image/*" capture="environment" hidden></label>' +
+          '<label class="btn-ghost mup-btn">🖼 앨범에서<input id="medPhoto" type="file" accept="image/*" hidden></label>' +
+        '</div>' +
+        '<div class="field"><span class="lab">쉬운 이름 (어르신 화면에 크게 뜸)</span>' +
+          '<input id="medLabel" type="text" maxlength="12" placeholder="예: 변비약" value="' + esc(f.label) + '">' +
+        '</div>' +
+        '<div class="chips med-chips">' + MED_CHIPS.map(function (c) {
+          return '<button type="button" class="chipbtn' + (f.label === c ? ' on' : '') + '" data-a="med-chip" data-v="' + esc(c) + '" aria-pressed="' + (f.label === c ? 'true' : 'false') + '">' + esc(c) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="field"><span class="lab">실제 약 이름 (선택)</span>' +
+          '<input id="medName" type="text" maxlength="24" placeholder="예: 마그밀정 2정" value="' + esc(f.name) + '">' +
+        '</div>' +
+        '<button class="btn-primary" data-a="med-save">저장</button>' +
+        (isEdit ? '<button class="btn-danger" style="width:100%;margin-top:10px;min-height:52px" data-a="med-del" data-v="' + esc(f.mid) + '">이 약 지우기</button>' : '') +
+        '<div class="footnote">사진은 폰에서 가로 480px로 줄여 저장합니다 (수십 KB).</div>' +
+      '</div>';
+  }
+
+  function saveMed() {
+    collectMedForm();
+    var f = App.medForm;
+    if (!f) return;
+    var label = (f.label || '').trim();
+    if (!label) { toast('쉬운 이름을 적어 주세요 (예: 변비약)'); return; }
+    if (!f.photo) { toast('약 사진을 먼저 찍어 주세요'); return; }
+    Sync.send({ k: 'med', mid: f.mid, v: { label: label, name: (f.name || '').trim(), photo: f.photo } });
+    App.medForm = null;
+    closeSheet();
+    toast('약 사진을 저장했어요');
+  }
+
+  /* ---- 혈압·혈당 저장 ---- */
+  function saveVital() {
+    var get = function (id) {
+      var el = document.getElementById(id);
+      return el ? String(el.value).replace(/[^0-9]/g, '') : '';
+    };
+    var s = get('bpSys'), dd = get('bpDia'), gv = get('gluVal');
+    var sent = 0;
+    if (s || dd) {
+      var sn = parseInt(s, 10), dn = parseInt(dd, 10);
+      if (!(sn >= 60 && sn <= 260) || !(dn >= 30 && dn <= 160)) {
+        toast('혈압을 두 칸 다 적어 주세요 (예: 128 / 82)');
+        return;
+      }
+      Sync.send({ k: 'vital', date: today(), kind: 'bp', sys: sn, dia: dn });
+      sent++;
+    }
+    if (gv) {
+      var gn = parseInt(gv, 10);
+      if (!(gn >= 30 && gn <= 600)) { toast('혈당을 30~600 사이로 적어 주세요'); return; }
+      Sync.send({ k: 'vital', date: today(), kind: 'glu', val: gn, when: App.gluWhen });
+      sent++;
+    }
+    if (!sent) { toast('혈압이나 혈당을 먼저 적어 주세요'); return; }
+    App.vd = { sys: '', dia: '', val: '' };
+    App.sr = null;
+    render();
+    toast('혈압·혈당을 기록했어요');
+  }
+
   function toast(msg) {
     var el = document.getElementById('toast');
     el.textContent = msg;
@@ -1113,6 +1606,7 @@
       App.mode = v;
       App.tab = 'sum';
       App.cfgDraft = null;
+      App.sr = null;
       history.replaceState(null, '', '?room=' + encodeURIComponent(Sync.room) + '&mode=' + v);
       closeSheet();
       render();
@@ -1131,6 +1625,72 @@
       if (v === 'med') App.cfgDraft = clone(st.cfg);
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    /* 사진으로 찾는 약 */
+    if (a === 'med-add') { openMedSheet(null); return; }
+    if (a === 'med-edit') { openMedSheet(v); return; }
+    if (a === 'med-chip') {
+      collectMedForm();
+      if (App.medForm) App.medForm.label = v;
+      renderMedSheet();
+      return;
+    }
+    if (a === 'med-save') { saveMed(); return; }
+    if (a === 'med-del') {
+      var md = findMed(st, v);
+      if (md && window.confirm('"' + md.label + '" 약 사진을 지울까요? (지금까지의 복용 기록은 남습니다)')) {
+        Sync.send({ k: 'med', mid: v, v: null });
+        App.medForm = null;
+        closeSheet();
+        toast('약 사진을 지웠어요');
+      }
+      return;
+    }
+    if (a === 'med-take') {
+      var mt = findMed(st, v);
+      Sync.send({ k: 'medtake', date: today(), mid: v, delta: 1 });
+      toast((mt ? mt.label : '약') + ' 복용을 기록했어요');
+      return;
+    }
+
+    /* 혈압·혈당 일지 */
+    if (a === 'toggle-vitals') {
+      var cv = clone(st.cfg);
+      cv.vitals = Object.assign({}, DEFAULT_CONFIG.vitals, cv.vitals || {});
+      cv.vitals.on = !cv.vitals.on;
+      Sync.send({ k: 'config', v: cv });
+      toast(cv.vitals.on ? '혈압·혈당 일지를 켰어요' : '혈압·혈당 일지를 껐어요');
+      return;
+    }
+    if (a === 'toggle-senior-vitals') {
+      var cv2 = clone(st.cfg);
+      cv2.vitals = Object.assign({}, DEFAULT_CONFIG.vitals, cv2.vitals || {});
+      cv2.vitals.seniorBtn = !cv2.vitals.seniorBtn;
+      Sync.send({ k: 'config', v: cv2 });
+      toast(cv2.vitals.seniorBtn ? '어르신 화면에 버튼을 보이게 했어요' : '어르신 화면 버튼을 숨췄어요');
+      return;
+    }
+    if (a === 'glu-when') { App.gluWhen = v; render(); return; }
+    if (a === 'vital-save') { saveVital(); return; }
+    if (a === 'vital-del') {
+      if (window.confirm('이 혈압·혈당 기록을 지울까요?')) Sync.send({ k: 'vital', del: true, ref: v, date: today() });
+      return;
+    }
+
+    /* 어르신 화면 보조 버튼 */
+    if (a === 'sr-other') { App.sr = { v: 'list' }; render(); return; }
+    if (a === 'sr-vitals') { App.sr = { v: 'vitals' }; render(); return; }
+    if (a === 'sr-close') { App.sr = null; render(); return; }
+    if (a === 'sr-list') { App.sr = { v: 'list' }; render(); return; }
+    if (a === 'sr-med') { App.sr = { v: 'take', mid: v }; render(); return; }
+    if (a === 'sr-med-take') {
+      var sm = findMed(st, v);
+      if (!sm) return;
+      Sync.send({ k: 'medtake', date: today(), mid: v, delta: 1 });
+      App.sr = { v: 'done', mid: v, t: Date.now() };
+      render();
       return;
     }
     if (a === 'slot') {
@@ -1298,6 +1858,22 @@
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (!el || !el.id) return;
+    if (el.id === 'medPhoto' || el.id === 'medCam') {
+      var file = el.files && el.files[0];
+      el.value = '';
+      if (!file) return;
+      if (!/^image\//.test(file.type || '')) { toast('사진 파일을 골라 주세요'); return; }
+      collectMedForm();
+      toast('사진을 줄이는 중…');
+      compressImage(file, function (url) {
+        if (!App.medForm) return;
+        if (!url) { toast('사진을 읽지 못했어요'); return; }
+        App.medForm.photo = url;
+        renderMedSheet();
+        toast('사진을 넣었어요');
+      });
+      return;
+    }
     if (el.id === 'memo') {
       Sync.send({ k: 'memo', date: today(), v: el.value.trim() });
       return;
@@ -1318,6 +1894,13 @@
   document.addEventListener('input', function (e) {
     var el = e.target;
     if (!el || !el.id) return;
+    if (el.id === 'bpSys' || el.id === 'bpDia' || el.id === 'gluVal') {
+      App.vd = App.vd || { sys: '', dia: '', val: '' };
+      if (el.id === 'bpSys') App.vd.sys = el.value;
+      else if (el.id === 'bpDia') App.vd.dia = el.value;
+      else App.vd.val = el.value;
+      return;
+    }
     if (el.id === 'caution' && App.cfgDraft) App.cfgDraft.caution = el.value;
     if ((el.id === 'pouchTotal' || el.id === 'pouchStart') && App.cfgDraft) {
       App.cfgDraft.pouch = Object.assign({}, DEFAULT_CONFIG.pouch, App.cfgDraft.pouch || {});
@@ -1331,7 +1914,10 @@
   });
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeSheet();
+    if (e.key === 'Escape') {
+      closeSheet();
+      if (App.sr) { App.sr = null; render(); }
+    }
     if (e.key === 'Enter' && e.target && e.target.id === 'memo') e.target.blur();
   });
 
