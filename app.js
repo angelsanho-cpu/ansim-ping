@@ -1050,7 +1050,7 @@
       html += '<div class="srm-head"><b>' + esc(m.label) + '</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
       html += '<img class="srm-hero" src="' + esc(m.photo) + '" alt="' + esc(m.label) + '">';
       html += '<div class="srm-q">이 약을 드셨어요?</div>';
-      html += '<button class="sr-btn" data-a="sr-med-take" data-v="' + esc(m.mid) + '">바로 먹었어요</button>';
+      html += '<button class="sr-btn" data-a="sr-med-take" data-v="' + esc(m.mid) + '">방금 먹었어요</button>';
       html += '<button class="srm-back" data-a="sr-list">← 다른 약 보기</button>';
     } else if (s.v === 'done') {
       var m2 = findMed(st, s.mid);
