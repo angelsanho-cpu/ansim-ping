@@ -518,6 +518,40 @@ ul{margin:0;padding:0;list-style:none}
 /* 자녀 탭 4개 */
 .tabs.four .tab{font-size:16px;padding:0 4px}
 
+/* ---------- v3.1 — 혈압·혈당 추이 그래프 ---------- */
+.vtrend h3{margin-bottom:10px}
+.vt-seg{display:flex;gap:4px;background:#eef2f5;padding:3px;border-radius:12px;margin-bottom:12px}
+.vt-seg button{
+  flex:1;min-height:42px;border:0;border-radius:9px;background:transparent;
+  color:var(--muted);font-size:15px;font-weight:800;letter-spacing:-.2px;
+}
+.vt-seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.13)}
+.vt-badges{display:flex;flex-direction:column;gap:7px;margin-bottom:6px}
+.vt-badge{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  background:#f5f8fa;border:1px solid #e6ecf1;border-radius:11px;padding:8px 11px;
+  font-size:15px;font-weight:700;color:var(--muted);letter-spacing:-.2px;
+}
+.vt-badge b{font-size:19px;font-weight:900;color:var(--ink);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.vt-nm{font-weight:800;color:var(--muted)}
+.vt-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.vt-when{font-size:12px;font-weight:800;color:var(--muted);background:#e8eef3;border-radius:6px;padding:1px 6px}
+.vt-sub{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}
+.vt-sub b{font-size:14px;font-weight:900;color:var(--green-deep)}
+.vt-block{margin-top:14px;padding-top:12px;border-top:1px solid #edf1f4}
+.vt-block-h{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}
+.vt-block-h b{font-size:16px;font-weight:900;letter-spacing:-.3px}
+.vt-leg{margin-left:auto;display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;color:var(--muted)}
+.vt-leg span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.vt-sw{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}
+.vt-sw.sq{border-radius:2px}
+.vt-refnote{color:#7b8894}
+.vt-svg{display:block;width:100%;height:auto;overflow:visible}
+.vt-svg text{font-family:inherit}
+.vt-ax{font-size:10px;font-weight:700;fill:#7b8894}
+.vt-rf{font-size:10px;font-weight:800;fill:#7b8894;paint-order:stroke;stroke:#fff;stroke-width:3;stroke-linejoin:round}
+.vt-vl{font-size:11px;font-weight:900;letter-spacing:-.2px;paint-order:stroke;stroke:#fff;stroke-width:3.2;stroke-linejoin:round}
+
 /* 어르신: 보조 버튼 + 다른 약 화면 */
 .sr-actions{width:100%;display:flex;flex-direction:column;gap:9px;margin:12px 0 2px}
 .sr-other{

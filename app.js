@@ -425,6 +425,14 @@
     d.setHours(h, m, 0, 0);
     return d.getTime();
   }
+  /* n개월 전의 특정 날짜(그 달에 없는 날은 말일로) — 그래프 체험용 시드 */
+  function demoMonthAt(monthsBack, day, h, m) {
+    var now = new Date();
+    var d = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1, h, m, 0, 0);
+    var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(monthsBack === 0 ? Math.min(day, now.getDate()) : Math.min(day, last));
+    return d.getTime();
+  }
   function demoPhoto(kind) {
     var svg;
     var font = '-apple-system,Segoe UI,sans-serif';
@@ -476,7 +484,14 @@
     });
     [
       ['v3-bp-1', demoAt(1, 9, 12), { kind: 'bp', sys: 128, dia: 82 }],
-      ['v3-glu-1', demoAt(1, 7, 40), { kind: 'glu', val: 112, when: '공복' }]
+      ['v3-glu-1', demoAt(1, 7, 40), { kind: 'glu', val: 112, when: '공복' }],
+      /* v3.1 그래프 체험용 — 10월·11월·12월 초 고정 샘플 6건 */
+      ['v3-bp-2', demoMonthAt(2, 9, 9, 20), { kind: 'bp', sys: 138, dia: 88 }],
+      ['v3-glu-2', demoMonthAt(2, 21, 19, 40), { kind: 'glu', val: 128, when: '식후' }],
+      ['v3-bp-3', demoMonthAt(1, 6, 8, 50), { kind: 'bp', sys: 132, dia: 85 }],
+      ['v3-glu-3', demoMonthAt(1, 17, 7, 35), { kind: 'glu', val: 121, when: '공복' }],
+      ['v3-bp-4', demoMonthAt(1, 27, 9, 30), { kind: 'bp', sys: 129, dia: 83 }],
+      ['v3-bp-5', demoMonthAt(0, 2, 0, 45), { kind: 'bp', sys: 126, dia: 81 }]
     ].forEach(function (x) {
       list.push(Object.assign({ id: x[0], t: x[1], k: 'vital', date: dayKey(new Date(x[1])) }, x[2]));
     });
@@ -740,7 +755,8 @@
     medForm: null,
     sr: null,
     vd: { sys: '', dia: '', val: '' },
-    gluWhen: '공복'
+    gluWhen: '공복',
+    vtrend: 'day'   /* v3.1 혈압·혈당 추이: day | month */
   };
 
   /* ---------------- 렌더 ---------------- */
@@ -1185,9 +1201,225 @@
     return html;
   }
 
+  /* ---- v3.1: 혈압·혈당 추이 그래프 (자녀 건강 탭) ---- */
+  var VG = { w: 328, h: 172, l: 32, r: 10, t: 16, b: 26 };
+  var VCOL = { sys: '#b3261e', dia: '#0b5cad', glu: '#0b7a43', after: '#a85a00' };
+
+  function vtPlotW() { return VG.w - VG.l - VG.r; }
+  function vtPlotH() { return VG.h - VG.t - VG.b; }
+  function vtX(i, n) {
+    var w = vtPlotW();
+    return n <= 1 ? VG.l + w / 2 : VG.l + (i * w) / (n - 1);
+  }
+  function vtY(v, lo, hi) {
+    var t = (v - lo) / ((hi - lo) || 1);
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    return VG.t + vtPlotH() * (1 - t);
+  }
+  function vtTicks(lo, hi) {
+    var steps = [5, 10, 20, 25, 50, 100, 200];
+    var target = (hi - lo) / 4;
+    var step = steps[steps.length - 1];
+    for (var i = 0; i < steps.length; i++) if (steps[i] >= target) { step = steps[i]; break; }
+    var out = [];
+    for (var v = Math.ceil(lo / step) * step; v <= hi + 0.001; v += step) out.push(Math.round(v));
+    return out;
+  }
+  function vtAvgOf(arr, f) {
+    if (!arr.length) return 0;
+    var s = 0;
+    arr.forEach(function (x) { s += f(x); });
+    return s / arr.length;
+  }
+  /* 날짜별(최근 10일) / 월별(최근 6개월) 묶음 */
+  function vtGroup(list, keyFn, conv, limit, fmtLabel) {
+    var map = {};
+    list.forEach(function (x) {
+      var k = keyFn(x.t);
+      (map[k] = map[k] || []).push(x);
+    });
+    var keys = Object.keys(map).sort().slice(-limit);
+    return keys.map(function (k, i) {
+      var o = conv(map[k], k);
+      o.i = i;
+      o.label = fmtLabel(k);
+      return o;
+    });
+  }
+  function vtDayPts(list, conv) {
+    return vtGroup(list, function (t) { return dayKey(new Date(t)); }, conv, 10, fmtShort);
+  }
+  function vtMonthPts(list, conv) {
+    return vtGroup(list, monthKeyOf, conv, 6, function (k) { return Number(k.slice(5)) + '월'; });
+  }
+  function vtXLabels(pts, max) {
+    var n = pts.length;
+    if (n <= max) return pts.map(function (p) { return { i: p.i, text: p.label }; });
+    var out = [], seen = {};
+    for (var j = 0; j < max; j++) {
+      var i = Math.round((j * (n - 1)) / (max - 1));
+      if (!seen[i]) { seen[i] = 1; out.push({ i: i, text: pts[i].label }); }
+    }
+    return out;
+  }
+  /* 순수 SVG 라인 차트 — 외부 라이브러리 없이 직접 그림 */
+  function vtSvg(o) {
+    var n = o.n, lo = o.lo, hi = o.hi;
+    var s = '<svg class="vt-svg" viewBox="0 0 ' + VG.w + ' ' + VG.h + '" role="img" aria-label="' + esc(o.alt) + '">';
+    vtTicks(lo, hi).forEach(function (t) {
+      var y = vtY(t, lo, hi);
+      s += '<line x1="' + VG.l + '" y1="' + y.toFixed(1) + '" x2="' + (VG.w - VG.r) + '" y2="' + y.toFixed(1) + '" stroke="#e8eef3" stroke-width="1"/>' +
+        '<text class="vt-ax" x="' + (VG.l - 5) + '" y="' + (y + 3.4).toFixed(1) + '" text-anchor="end">' + t + '</text>';
+    });
+    s += '<line x1="' + VG.l + '" y1="' + (VG.h - VG.b) + '" x2="' + (VG.w - VG.r) + '" y2="' + (VG.h - VG.b) + '" stroke="#dfe7ed" stroke-width="1"/>';
+    (o.refs || []).forEach(function (r) {
+      var y = vtY(r.v, lo, hi);
+      if (y < VG.t - 0.5 || y > VG.h - VG.b + 0.5) return;
+      s += '<line x1="' + VG.l + '" y1="' + y.toFixed(1) + '" x2="' + (VG.w - VG.r) + '" y2="' + y.toFixed(1) + '" stroke="#8a96a2" stroke-width="1.3" stroke-dasharray="5 4" opacity=".7"/>' +
+        '<text class="vt-rf" x="' + (VG.w - VG.r - 1) + '" y="' + (y - 4).toFixed(1) + '" text-anchor="end">' + r.label + '</text>';
+    });
+    o.lines.forEach(function (L) {
+      var pts = L.pts.filter(function (p) { return p.v != null && isFinite(p.v); });
+      if (pts.length > 1) {
+        var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + vtX(p.i, n).toFixed(1) + ' ' + vtY(p.v, lo, hi).toFixed(1); }).join(' ');
+        s += '<path d="' + d + '" fill="none" stroke="' + L.color + '" stroke-width="' + (L.w || 2.4) + '" stroke-linecap="round" stroke-linejoin="round"/>';
+      }
+      pts.forEach(function (p) {
+        var x = vtX(p.i, n), y = vtY(p.v, lo, hi);
+        if ((p.shape || L.shape) === 'sq') {
+          s += '<rect x="' + (x - 3.1).toFixed(1) + '" y="' + (y - 3.1).toFixed(1) + '" width="6.2" height="6.2" rx="1.4" fill="' + (p.color || L.color) + '" stroke="#fff" stroke-width="1.2"/>';
+        } else {
+          s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.3" fill="' + L.color + '" stroke="#fff" stroke-width="1.4"/>';
+        }
+        if (!L.labelPos || L.labelPos === 'none') return;
+        var ly = L.labelPos === 'below' ? y + 13.5 : y - 7;
+        if (ly < VG.t + 9) ly = y + 13.5;
+        if (ly > VG.h - VG.b - 1) ly = y - 7;
+        var lx = x, an = 'middle';
+        if (n > 2 && x < VG.l + 12) { an = 'start'; lx = x - 3; }
+        else if (n > 2 && x > VG.w - VG.r - 12) { an = 'end'; lx = x + 3; }
+        s += '<text class="vt-vl" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + an + '" fill="' + L.color + '">' + p.v + '</text>';
+      });
+      if (pts.length === 1) {
+        var y1 = vtY(pts[0].v, lo, hi);
+        s += '<line x1="' + VG.l + '" y1="' + y1.toFixed(1) + '" x2="' + (VG.w - VG.r) + '" y2="' + y1.toFixed(1) + '" stroke="' + L.color + '" stroke-width="1.4" opacity=".3" stroke-dasharray="3 4"/>';
+      }
+    });
+    (o.xLabels || []).forEach(function (t) {
+      s += '<text class="vt-ax" x="' + vtX(t.i, n).toFixed(1) + '" y="' + (VG.h - 8) + '" text-anchor="middle">' + esc(t.text) + '</text>';
+    });
+    return s + '</svg>';
+  }
+
+  function vtBadges(recs) {
+    var thisM = monthKeyOf(Date.now());
+    var html = '<div class="vt-badges">';
+    if (recs.bp.length) {
+      var lastBp = recs.bp[recs.bp.length - 1];
+      var mk = monthKeyOf(lastBp.t);
+      var inM = recs.bp.filter(function (x) { return monthKeyOf(x.t) === mk; });
+      html += '<div class="vt-badge"><span class="vt-dot" style="background:' + VCOL.sys + '"></span><span class="vt-nm">혈압</span>' +
+        '<b>' + lastBp.sys + '/' + lastBp.dia + '</b>' +
+        '<span class="vt-sub">최근 · ' + (mk === thisM ? '이번 달' : Number(mk.slice(5)) + '월') + ' 평균 <b>' +
+        Math.round(vtAvgOf(inM, function (x) { return +x.sys; })) + '/' + Math.round(vtAvgOf(inM, function (x) { return +x.dia; })) + '</b></span></div>';
+    }
+    if (recs.glu.length) {
+      var lastG = recs.glu[recs.glu.length - 1];
+      var mk2 = monthKeyOf(lastG.t);
+      var inM2 = recs.glu.filter(function (x) { return monthKeyOf(x.t) === mk2; });
+      html += '<div class="vt-badge"><span class="vt-dot" style="background:' + VCOL.glu + '"></span><span class="vt-nm">혈당</span>' +
+        '<b>' + lastG.val + '</b>' + (lastG.when ? '<span class="vt-when">' + esc(lastG.when) + '</span>' : '') +
+        '<span class="vt-sub">최근 · ' + (mk2 === thisM ? '이번 달' : Number(mk2.slice(5)) + '월') + ' 평균 <b>' +
+        Math.round(vtAvgOf(inM2, function (x) { return +x.val; })) + '</b></span></div>';
+    }
+    return html + '</div>';
+  }
+
+  /* 혈압 그래프: 수축기(위) · 이완기(아래) 두 줄 + 120/80 기준선 */
+  function vtBpBlock(list, mode) {
+    var conv = function (arr) {
+      return {
+        a: Math.round(vtAvgOf(arr, function (x) { return +x.sys; })),
+        b: Math.round(vtAvgOf(arr, function (x) { return +x.dia; }))
+      };
+    };
+    var pts = mode === 'month' ? vtMonthPts(list, conv) : vtDayPts(list, conv);
+    var sys = pts.map(function (p) { return p.a; }), dia = pts.map(function (p) { return p.b; });
+    var lo = Math.min(70, Math.min.apply(null, dia) - 6);
+    var hi = Math.max(140, Math.max.apply(null, sys) + 8);
+    var showVal = mode === 'month' || pts.length <= 6;
+    var svg = vtSvg({
+      n: pts.length, lo: lo, hi: hi,
+      alt: '혈압 ' + (mode === 'month' ? '월별 평균' : '일별') + ' 추이 그래프 (수축기·이완기, 기준 120/80)',
+      refs: [{ v: 120, label: '120' }, { v: 80, label: '80' }],
+      lines: [
+        { color: VCOL.sys, labelPos: showVal ? 'above' : 'none', pts: pts.map(function (p) { return { i: p.i, v: p.a }; }) },
+        { color: VCOL.dia, labelPos: showVal ? 'below' : 'none', pts: pts.map(function (p) { return { i: p.i, v: p.b }; }) }
+      ],
+      xLabels: vtXLabels(pts, mode === 'month' ? 6 : 5)
+    });
+    return '<div class="vt-block"><div class="vt-block-h"><b>혈압</b><span class="vt-leg">' +
+      '<span><i class="vt-sw" style="background:' + VCOL.sys + '"></i>수축기</span>' +
+      '<span><i class="vt-sw" style="background:' + VCOL.dia + '"></i>이완기</span>' +
+      '<span class="vt-refnote">점선 120/80</span></span></div>' + svg + '</div>';
+  }
+
+  /* 혈당 그래프: 측정값 한 줄 + 공복(●)/식후(■) 구분 + 100/140 기준선 */
+  function vtGluBlock(list, mode) {
+    var conv = function (arr) {
+      var after = arr.some(function (x) { return x.when === '식후'; });
+      return { v: Math.round(vtAvgOf(arr, function (x) { return +x.val; })), shape: after ? 'sq' : 'circle', color: after ? VCOL.after : VCOL.glu };
+    };
+    var pts = mode === 'month' ? vtMonthPts(list, conv) : vtDayPts(list, conv);
+    var vals = pts.map(function (p) { return p.v; });
+    var lo = Math.min(90, Math.min.apply(null, vals) - 14);
+    var hi = Math.max(150, Math.max.apply(null, vals) + 16);
+    var showVal = mode === 'month' || pts.length <= 6;
+    var svg = vtSvg({
+      n: pts.length, lo: lo, hi: hi,
+      alt: '혈당 ' + (mode === 'month' ? '월별 평균' : '일별') + ' 추이 그래프 (공복·식후, 기준 100/140)',
+      refs: [{ v: 100, label: '100' }, { v: 140, label: '140' }],
+      lines: [{ color: VCOL.glu, labelPos: showVal ? 'above' : 'none', pts: pts.map(function (p) { return { i: p.i, v: p.v, shape: p.shape, color: p.color }; }) }],
+      xLabels: vtXLabels(pts, mode === 'month' ? 6 : 5)
+    });
+    return '<div class="vt-block"><div class="vt-block-h"><b>혈당</b><span class="vt-leg">' +
+      '<span><i class="vt-sw" style="background:' + VCOL.glu + '"></i>공복</span>' +
+      '<span><i class="vt-sw sq" style="background:' + VCOL.after + '"></i>식후</span>' +
+      '<span class="vt-refnote">점선 100/140</span></span></div>' + svg + '</div>';
+  }
+
+  function vtTrendCard(st) {
+    var v = Object.assign({}, DEFAULT_CONFIG.vitals, st.cfg.vitals || {});
+    var recs = { bp: [], glu: [] };
+    st.vitals.forEach(function (x) {
+      if (x.kind === 'bp' && isFinite(+x.sys) && isFinite(+x.dia)) recs.bp.push(x);
+      else if (x.kind === 'glu' && isFinite(+x.val)) recs.glu.push(x);
+    });
+    var byT = function (a, b) { return (a.t || 0) - (b.t || 0); };
+    recs.bp.sort(byT);
+    recs.glu.sort(byT);
+    if (!v.on && !recs.bp.length && !recs.glu.length) return '';
+    var mode = App.vtrend === 'month' ? 'month' : 'day';
+    var html = '<div class="card vtrend"><h3>📈 혈압·혈당 추이<span class="side">' + (mode === 'month' ? '최근 6개월' : '최근 10일') + '</span></h3>' +
+      '<div class="vt-seg" role="group" aria-label="추이 보기 전환">' +
+      [['day', '일별 추이'], ['month', '월별 평균']].map(function (x) {
+        return '<button type="button" data-a="vtrend-mode" data-v="' + x[0] + '" class="' + (mode === x[0] ? 'on' : '') + '" aria-pressed="' + (mode === x[0] ? 'true' : 'false') + '">' + x[1] + '</button>';
+      }).join('') + '</div>';
+    if (!recs.bp.length && !recs.glu.length) {
+      return html + '<div class="empty">기록이 쌓이면 여기에 추이가 그려져요.</div></div>';
+    }
+    html += vtBadges(recs);
+    if (recs.bp.length) html += vtBpBlock(recs.bp, mode);
+    if (recs.glu.length) html += vtGluBlock(recs.glu, mode);
+    html += '<div class="footnote" style="text-align:left;margin-top:10px">하루에 여러 번 적으면 그날 평균으로 표시합니다. 점선은 참고 기준일 뿐이니 진료 때 의료진과 함께 보세요.</div>';
+    return html + '</div>';
+  }
+
   function vitalsSection(st) {
     var v = Object.assign({}, DEFAULT_CONFIG.vitals, st.cfg.vitals || {});
     var html = '<section class="sec"><h2 class="sec-title">🩺 혈압·혈당 일지<span class="count">' + (v.on ? '켜짐' : '꺼짐') + '</span></h2>' +
+      vtTrendCard(st) +
       '<div class="card vitals">' +
         '<div class="row-line" style="margin-top:-8px">' +
           '<span class="r-lab">일지 쓰기</span>' +
@@ -1628,6 +1860,11 @@
       if (v === 'med') App.cfgDraft = clone(st.cfg);
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (a === 'vtrend-mode') {
+      App.vtrend = v === 'month' ? 'month' : 'day';
+      render();
       return;
     }
 
