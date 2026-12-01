@@ -658,10 +658,10 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}
 }
 .alarm-line.on{border-style:solid;border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
 .alarm-line .al-ico{font-size:16px}
-.alarm-line .al-tx{font-weight:900;white-space:nowrap}
-.alarm-line .al-at{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.alarm-line .al-tx{font-weight:900;white-space:nowrap;font-size:14px}
+.alarm-line .al-at{margin-left:auto;font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .alarm-line.on .al-at{color:var(--green-deep)}
-.alarm-line .al-go{font-size:13px;font-weight:800;padding:4px 9px;border-radius:8px;background:#eef2f5;margin-left:auto}
+.alarm-line .al-go{font-size:12px;font-weight:800;padding:4px 8px;border-radius:8px;background:#eef2f5;margin-left:auto;white-space:nowrap}
 .alarm-line.on .al-go{background:#fff;color:var(--green-deep);margin-left:6px}
 .sched-item.past{opacity:.62}
 
