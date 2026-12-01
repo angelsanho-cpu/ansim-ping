@@ -1151,7 +1151,7 @@
     return '<div class="vform">' +
       '<div class="vlab">혈압</div>' +
       '<div class="vrow">' +
-        '<input id="bpSys" class="vnum" inputmode="numeric" maxlength="3" placeholder="120" value="' + esc(vd.sys) + '" aria-label="수수기 혈압">' +
+        '<input id="bpSys" class="vnum" inputmode="numeric" maxlength="3" placeholder="120" value="' + esc(vd.sys) + '" aria-label="수축기 혈압">' +
         '<span class="vsep">/</span>' +
         '<input id="bpDia" class="vnum" inputmode="numeric" maxlength="3" placeholder="80" value="' + esc(vd.dia) + '" aria-label="이완기 혈압">' +
         '<span class="vunit">mmHg</span>' +
