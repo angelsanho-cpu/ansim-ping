@@ -36,8 +36,20 @@
   var q = new URLSearchParams(location.search);
   var room = q.get('room') || 'preview01';
   var only = q.get('only');
+  var tall = parseInt(q.get('tall') || '', 10);
   var cb = '&cb=' + Date.now();
   document.getElementById('room').textContent = room;
+  /* ?tall=3200 — 화면을 길게 펼쳐 한 장에 담을 때(검수용) */
+  if (tall > 0) {
+    document.querySelectorAll('.phone').forEach(function (p) {
+      p.style.height = 'auto';
+      p.style.borderWidth = '0';
+      p.style.borderRadius = '0';
+      p.style.boxShadow = 'none';
+    });
+    document.querySelectorAll('iframe').forEach(function (f) { f.style.height = tall + 'px'; });
+    document.body.style.paddingTop = '0';
+  }
   if (only === 'senior' || only === 'caregiver' || only === 'family') {
     document.body.className = 'only';
     ['frameSenior', 'frameCare', 'frameFam'].forEach(function (id) {
