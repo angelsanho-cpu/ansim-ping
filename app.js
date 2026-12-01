@@ -1298,8 +1298,8 @@
         if (ly < VG.t + 9) ly = y + 13.5;
         if (ly > VG.h - VG.b - 1) ly = y - 7;
         var lx = x, an = 'middle';
-        if (n > 2 && x < VG.l + 12) { an = 'start'; lx = x - 3; }
-        else if (n > 2 && x > VG.w - VG.r - 12) { an = 'end'; lx = x + 3; }
+        if (n > 1 && p.i === 0) { an = 'start'; lx = x; }
+        else if (n > 1 && p.i === n - 1) { an = 'end'; lx = x; }
         s += '<text class="vt-vl" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + an + '" fill="' + L.color + '">' + p.v + '</text>';
       });
       if (pts.length === 1) {
@@ -1359,7 +1359,7 @@
       refs: [{ v: 120, label: '120' }, { v: 80, label: '80' }],
       lines: [
         { color: VCOL.sys, labelPos: showVal ? 'above' : 'none', pts: pts.map(function (p) { return { i: p.i, v: p.a }; }) },
-        { color: VCOL.dia, labelPos: showVal ? 'below' : 'none', pts: pts.map(function (p) { return { i: p.i, v: p.b }; }) }
+        { color: VCOL.dia, labelPos: showVal ? 'above' : 'none', pts: pts.map(function (p) { return { i: p.i, v: p.b }; }) }
       ],
       xLabels: vtXLabels(pts, mode === 'month' ? 6 : 5)
     });
