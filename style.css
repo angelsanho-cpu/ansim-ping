@@ -452,6 +452,7 @@ ul{margin:0;padding:0;list-style:none}
 }
 .med-list{display:flex;flex-direction:column;gap:9px;margin-bottom:10px}
 .med-row{display:grid;grid-template-columns:1fr 106px;gap:8px}
+.med-list .med-row > .btn-ghost{align-self:center;min-height:52px;font-size:15px}
 .med-open{
   display:flex;align-items:center;gap:11px;min-width:0;padding:8px;
   border:2px solid var(--line-strong);border-radius:14px;background:var(--surface);text-align:left;
@@ -657,8 +658,8 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}
 }
 .alarm-line.on{border-style:solid;border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
 .alarm-line .al-ico{font-size:16px}
-.alarm-line .al-tx{font-weight:900}
-.alarm-line .al-at{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.alarm-line .al-tx{font-weight:900;white-space:nowrap}
+.alarm-line .al-at{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .alarm-line.on .al-at{color:var(--green-deep)}
 .alarm-line .al-go{font-size:13px;font-weight:800;padding:4px 9px;border-radius:8px;background:#eef2f5;margin-left:auto}
 .alarm-line.on .al-go{background:#fff;color:var(--green-deep);margin-left:6px}
