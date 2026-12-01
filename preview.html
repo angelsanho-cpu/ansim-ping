@@ -26,7 +26,7 @@
 </head>
 <body>
 <h1>안심핑 화면 미리보기</h1>
-<p>같은 방(<code id="room"></code>)을 <b>어르신 초간단 화면 · 요양보호사 화면 · 자녀 화면</b>으로 동시에 열었습니다. 한쪽에서 버튼을 누르면 나머지 화면에 바로 반영됩니다. · <code>?only=senior</code>처럼 하나만 크게 볼 수도 있습니다.</p>
+<p>같은 방(<code id="room"></code>)을 <b>어르신 초간단 화면 · 요양보호사 화면 · 자녀 화면</b>으로 동시에 열었습니다. 한쪽에서 버튼을 누르면 나머지 화면에 바로 반영됩니다. · <code>?only=senior</code>처럼 하나만 크게 볼 수도 있습니다. · <code>?only=family&tab=stats</code> 탭 지정 가능</p>
 <div class="frames" id="frames">
   <div class="frame" id="frameSenior"><b>👴 어르신 초간단 (딱 1개 버튼)</b><div class="phone"><iframe id="fs" title="어르신 화면"></iframe></div></div>
   <div class="frame" id="frameCare"><b>👩‍⚕️ 요양보호사 화면</b><div class="phone"><iframe id="fc" title="요양보호사 화면"></iframe></div></div>
@@ -37,7 +37,7 @@
   var room = q.get('room') || 'preview01';
   var only = q.get('only');
   var tall = parseInt(q.get('tall') || '', 10);
-  var cb = '&cb=' + Date.now();
+  var cb = '&cb=' + Date.now() + (q.get('tab') ? '&tab=' + encodeURIComponent(q.get('tab')) : '');
   document.getElementById('room').textContent = room;
   /* ?tall=3200 — 화면을 길게 펼쳐 한 장에 담을 때(검수용) */
   if (tall > 0) {
