@@ -765,20 +765,21 @@
       var st = derive(Array.from(Sync.ops.values()));
       var add = [];
       if (!st.sched.some(function (s) { return s.id === 'v32-hosp'; })) add.push({ id: 'v32-hosp', type: 'hospital', title: '내과 방문', date: demoHospDate(), time: '10:30', memo: '', alarm: { on: true, when: '1h' } });
-      /* v3.3: 이번 주 토요일 가족모임 — 전날 저녁 알림 */
-      if (!st.sched.some(function (s) { return s.id === 'v33-family'; })) add.push({ id: 'v33-family', type: 'family', title: '가족모임', date: demoFamilyDate(), time: '12:30', memo: '아들네 집에서 점심', alarm: { on: true, when: 'prev' } });
+      /* v3.3: 이번 주 일요일 가족모임 — 전날 저녁 알림 */
+      var famDay = demoFamilyDate();
+      if (!st.sched.some(function (s) { return s.id === 'v33-family' && s.date === famDay; })) add.push({ id: 'v33-family', type: 'family', title: '가족모임', date: famDay, time: '12:30', memo: '아들네 집에서 점심', alarm: { on: true, when: 'prev' } });
       if (!add.length) return;
       var list = st.sched.filter(function (s) {
         return s.id !== 'v32-hosp' && s.id !== 'v33-family' && !(s.title === '내과 방문' && !s.alarm);
       });
-      Sync.send({ id: 'v33-demo-' + add.map(function (x) { return x.id; }).join('-'), k: 'sched', v: list.concat(add) });
+      Sync.send({ id: 'v33-demo-' + add.map(function (x) { return x.id + x.date.replace(/-/g, ''); }).join('-'), k: 'sched', v: list.concat(add) });
     }, 1800);
   }
 
-  /* v3.3 데모: 가족모임은 이번 주 토요일 (오늘이 토·일이면 다음 주 토요일) */
+  /* v3.3 데모: 가족모임은 이번 주 일요일 (오늘이 일요일이면 다음 주 일요일) */
   function demoFamilyDate() {
     var d = new Date();
-    var add2 = (6 - d.getDay() + 7) % 7;
+    var add2 = (7 - d.getDay()) % 7;
     if (!add2) add2 = 7;
     d.setDate(d.getDate() + add2);
     return dayKey(d);
