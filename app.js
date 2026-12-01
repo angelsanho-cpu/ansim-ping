@@ -1308,7 +1308,10 @@
       }
     });
     (o.xLabels || []).forEach(function (t) {
-      s += '<text class="vt-ax" x="' + vtX(t.i, n).toFixed(1) + '" y="' + (VG.h - 8) + '" text-anchor="middle">' + esc(t.text) + '</text>';
+      var an = 'middle';
+      if (n > 1 && t.i === 0) an = 'start';
+      else if (n > 1 && t.i === n - 1) an = 'end';
+      s += '<text class="vt-ax" x="' + vtX(t.i, n).toFixed(1) + '" y="' + (VG.h - 8) + '" text-anchor="' + an + '">' + esc(t.text) + '</text>';
     });
     return s + '</svg>';
   }
