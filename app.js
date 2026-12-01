@@ -1221,7 +1221,7 @@
     var html = '<div class="card tsum' + (isToday ? '' : ' pastday') + '"><h3>' + (isToday ? '오늘 상태' : fmtDay(day) + ' 기록') +
       '<span class="side">' + (isToday ? fmtDay(day) : relDay(day)) + '</span></h3>';
     html += '<div class="tsum-top"><span class="tsum-num">' + doneN + '<small>/' + slots.length + '</small></span>' +
-      '<span class="tsum-lab">' + (slots.length && doneN === slots.length ? '약 모두 드셨어요' : '정규 복약 완료') + '</span>';
+      '<span class="tsum-lab">' + (slots.length && doneN === slots.length ? '약 모두 드셨어요' : doneN ? '복약 중' : '아직 체크 없음') + '</span>';
     if (mood) html += '<span class="mood-pill ' + mood.v + '">' + mood.ico + ' ' + mood.label + '</span>';
     html += '</div>';
     html += '<div class="segs">';
