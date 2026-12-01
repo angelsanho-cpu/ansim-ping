@@ -609,3 +609,79 @@ ul{margin:0;padding:0;list-style:none}
 /* 휴대폰 화면처럼: 스크롤바는 숨기고 스크롤은 그대로 */
 html{scrollbar-width:none;-ms-overflow-style:none}
 html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}
+
+/* =========================================================
+   v3.2 — 탭 4개 · 오늘 상태 · 복약/일정 알람
+   ========================================================= */
+.tabs.v32{margin-bottom:12px}
+.tabs.v32 .tab{font-size:15px;min-height:48px;padding:0 2px;letter-spacing:-.4px}
+
+.tsum h3{margin-bottom:8px}
+.tsum-top{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.tsum-num{font-size:34px;font-weight:900;letter-spacing:-1.6px;line-height:1;font-variant-numeric:tabular-nums}
+.tsum-num small{font-size:18px;font-weight:800;color:var(--muted);letter-spacing:-.4px}
+.tsum-lab{font-size:15px;font-weight:700;color:var(--muted)}
+.tsum-top .mood-pill{margin-left:auto;font-size:14px;padding:5px 10px}
+.tsum .segs{margin-bottom:4px}
+.tsum .kv{padding:8px 0;font-size:16px}
+.tsum-pouch{font-size:19px;font-weight:900;color:var(--green-deep);font-variant-numeric:tabular-nums}
+.al-on{font-size:14px}
+
+/* 혈압·혈당 1줄 입력 */
+.qv{padding:14px}
+.qrow{display:flex;align-items:center;gap:6px}
+.qrow .vnum{width:62px;min-height:54px;font-size:22px;padding:0 2px}
+.qrow .vsep{font-size:22px;font-weight:900;color:var(--muted)}
+.qsave{
+  min-height:54px;padding:0 13px;border:0;border-radius:12px;background:var(--green);
+  color:#fff;font-size:16px;font-weight:900;flex:0 0 auto;
+}
+.qfoot{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:12px;font-weight:700;color:var(--muted)}
+.qfoot .qsel{margin-left:auto}
+.qfoot .qsel button{min-height:32px;font-size:13px;padding:0 9px}
+
+/* 설정: 알람 시각 */
+.timeinp{
+  width:104px;min-height:46px;padding:0 8px;border:2px solid var(--line-strong);border-radius:10px;
+  background:#fff;color:var(--ink);font-family:inherit;font-size:16px;font-weight:800;
+  font-variant-numeric:tabular-nums;
+}
+.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.btn-row .btn-ghost{font-size:15px;padding:0 8px}
+
+/* 일정별 알람 줄 */
+.alarm-line{
+  width:100%;display:flex;align-items:center;gap:7px;margin-top:9px;min-height:48px;padding:0 12px;
+  border:2px dashed var(--line-strong);border-radius:12px;background:#fff;
+  font-size:15px;font-weight:800;color:var(--muted);text-align:left;
+}
+.alarm-line.on{border-style:solid;border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
+.alarm-line .al-ico{font-size:16px}
+.alarm-line .al-tx{font-weight:900}
+.alarm-line .al-at{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.alarm-line.on .al-at{color:var(--green-deep)}
+.alarm-line .al-go{font-size:13px;font-weight:800;padding:4px 9px;border-radius:8px;background:#eef2f5;margin-left:auto}
+.alarm-line.on .al-go{background:#fff;color:var(--green-deep);margin-left:6px}
+.sched-item.past{opacity:.62}
+
+/* 알람 설정 시트 */
+.al-pick{display:flex;gap:6px;margin-top:4px}
+.al-pick button{
+  flex:1;min-height:52px;padding:0 4px;border:2px solid var(--line-strong);border-radius:12px;background:#fff;
+  font-size:14px;font-weight:800;color:#43505c;letter-spacing:-.4px;
+}
+.al-pick button.on{border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
+.al-pick.off{opacity:.5}
+.al-preview{
+  margin-top:10px;padding:11px 13px;border-radius:11px;background:#f5f8fa;border:1px solid #e6ecf1;
+  font-size:16px;font-weight:800;color:#2b3540;
+}
+
+/* 날짜별 기록 내역 */
+.daygrp{padding:10px 0;border-top:1px solid #edf1f4}
+.daygrp:first-of-type{border-top:0}
+.dg-h{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+.dg-h b{font-size:16px;font-weight:900;letter-spacing:-.3px}
+.dg-h span{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted)}
+.daygrp .timeline li{padding:7px 0;font-size:15px}
+.daygrp .timeline .tt{min-width:46px;font-size:14px}
