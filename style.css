@@ -1441,3 +1441,14 @@ body.rep-open{overflow:hidden}
 }
 .sr-sched-add:active{background:var(--green-deep)}
 .sr-sched-tip{font-size:13px;font-weight:700;color:var(--muted);line-height:1.4;text-align:center}
+
+/* ---- v4.6 랜딩: 체험 버튼·역할별 가치·신뢰 문구 ---- */
+.land-demo{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;margin-top:10px;text-decoration:none;font-weight:900;font-size:17px;color:var(--green-deep)}
+.land-who{display:grid;gap:8px;margin:18px 0 6px;text-align:left}
+.land-who .lw{display:grid;grid-template-columns:34px 82px 1fr;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:15px;line-height:1.45}
+.land-who .lw-i{font-size:22px}
+.land-who .lw b{font-weight:900}
+.land-who .lw span:last-child{color:var(--muted);font-weight:600}
+.land-trust{margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--green-soft);color:var(--green-deep);font-size:15px;line-height:1.55;text-align:left;font-weight:600}
+.land-note{margin-top:10px;font-size:13px;color:var(--muted);font-weight:600}
+@media (max-width:360px){.land-who .lw{grid-template-columns:30px 1fr}.land-who .lw span:last-child{grid-column:2}}

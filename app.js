@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v4.5';
+  var BUILD = 'v4.6';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -26,6 +26,11 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  /* v4.6 성함을 아직 안 적은 방에서 ' 어르신'처럼 앞이 비어 보이지 않게 */
+  function whoOf(st) {
+    var n = String((st && st.cfg && st.cfg.elder) || '').trim();
+    return n ? n + ' 어르신' : '어르신';
+  }
 
   /* 화면(UA) 환경 감지 — 인앱 브라우저·아이폰·설치 여부 */
   function uaInfo() {
@@ -533,6 +538,7 @@
     } catch (e) {}
   }
   function pinNeeded(st) {
+    if (Sync.room === DEMO_ROOM) return false;   /* v4.6 데모는 잠그지 않음 */
     var p = pinCfg(st);
     if (!p.on) return false;
     if (App.mode === 'senior' && p.seniorFree) return false;
@@ -1185,7 +1191,7 @@
         var diff = now - at.getTime();
         if (diff < 0 || diff > 20 * 60 * 1000) return;
         var meal = (st.cfg.slots[s.id] && st.cfg.slots[s.id].meal) || '';
-        if (self.show('💊 ' + s.label + ' 약 드실 시간이에요', st.cfg.elder + ' 어르신 · ' + c.time + (meal ? ' · ' + meal : ''), key)) self.mark(key);
+        if (self.show('💊 ' + s.label + ' 약 드실 시간이에요', whoOf(st) + ' · ' + c.time + (meal ? ' · ' + meal : ''), key)) self.mark(key);
       });
       /* 2) 일정 알람 — 30분 안에 한 번 */
       (st.sched || []).forEach(function (s) {
@@ -1299,6 +1305,7 @@
 
   /* ---------------- 데모 방(pouchdemo77) 체험 데이터 ---------------- */
   var DEMO_ROOM = 'pouchdemo77';
+  var DEMO_LOCAL_MARK = 'ansim:demo-local:v46';
   function demoAt(daysAgo, h, m) {
     var d = new Date();
     d.setDate(d.getDate() - daysAgo);
@@ -1501,6 +1508,12 @@
 
     start: function (room) {
       this.room = room;
+      /* v4.6 데모 방은 서버와 주고받지 않는 '이 기기 체험 모드'입니다.
+         예전(서버 공유 시절)에 이 기기에 쌓인 데모 기록·대기 큐는 한 번 비웁니다. */
+      if (room === DEMO_ROOM && !lsGet(DEMO_LOCAL_MARK)) {
+        lsDel(this.storeKey()); lsDel(this.qKey()); lsDel(this.cKey());
+        lsSet(DEMO_LOCAL_MARK, '1');
+      }
       this.load();
       this.loadQueue();
       var cur = parseInt(lsGet(this.cKey()) || '0', 10);
@@ -1530,6 +1543,13 @@
 
     startCloud: async function () {
       this._lastTry = Date.now();
+      /* v4.6 데모 방: 서버에 쓰지 않음 → 방문자끼리 이름·PIN·기록이 섞이지 않고, DB 잠금 후에도 그대로 동작 */
+      if (this.room === DEMO_ROOM) {
+        this.adapter = 'demo';
+        this.setStatus('demo');
+        this.changed();
+        return;
+      }
       var ok = false;
       try { ok = await this.probeSupa(); } catch (e) { ok = false; }
       if (ok) {
@@ -1764,6 +1784,7 @@
     /* op 한 건 전송 — 실패하면 큐에 넣고 상태 칩을 바꿉니다 */
     push: async function (op) {
       if (!op || !op.id) return true;
+      if (this.adapter === 'demo') return true;   /* 체험 모드 — 이 기기에만 저장 */
       if (this.adapter === 'supabase') {
         try {
           if (await this.pushOne(op)) {
@@ -1789,6 +1810,7 @@
     /* 큐에 쌓인 op를 순서대로 다시 보냅니다 */
     flush: async function () {
       if (this._flushing || !this.queue.size) return;
+      if (this.adapter === 'demo') { this.queue.clear(); this.saveQueue(); return; }
       if (!navigator.onLine) { this.setStatus('offline'); return; }
       if (this.adapter === 'local') {
         if (Date.now() - (this._lastTry || 0) < 20000) return;   /* 20초에 한 번만 재연결 시도 */
@@ -1821,6 +1843,7 @@
       if (!op.id) op.id = uid();
       if (!op.t) op.t = Date.now();
       var fresh = this.add(op);
+      if (fresh && op.k === 'slot' && this.room !== DEMO_ROOM) track('check', true);
       this.persist();
       this.changed();
       if (this.bc) { try { this.bc.postMessage(op); } catch (e) {} }
@@ -2036,6 +2059,30 @@
     lsSet(CONSENT_KEY, at);
     if (room) lsSet(CONSENT_ROOM + room, at);
   }
+  /* v4.6 익명 집계 — 방 번호·이름·기기 정보 없이 '사건 이름'만 하루 단위로 셉니다.
+     (서비스가 실제로 쓰이는지 보는 최소 지표 · SQL v4.6 실행 전에는 조용히 실패) */
+  function track(ev, oncePerDay) {
+    try {
+      if (!/^[a-z_]{2,32}$/.test(ev)) return;
+      if (oncePerDay) {
+        var dk = 'ansim:tr:' + ev + ':' + dayKey();
+        if (lsGet(dk)) return;
+        lsSet(dk, '1');
+      }
+      fetch(SUPA.url + '/rest/v1/rpc/ansim_track', {
+        method: 'POST',
+        keepalive: true,
+        headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_event: ev })
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  /* v4.6 서버에 남기는 동의 기록 — 이름·기기 정보 없이 시각·역할·처리방침 판만 */
+  var POLICY_VER = '2026-12-03';
+  function consentOp(role) {
+    var t = Date.now();
+    return { id: 'consent-' + uid(), t: t, k: 'consent', v: { at: t, role: String(role || ''), ver: POLICY_VER, items: ['share', 'cloud', 'proxy'] } };
+  }
 
   /* 마지막으로 열었던 방 — 홈 화면 아이콘으로 열었을 때 랜딩으로 떨어지지 않게 */
   function saveLastRoom(room, k) {
@@ -2055,8 +2102,9 @@
     cfg.elder = '';
     cfg.caution = '';
     var op = { id: 'seed-config', t: Date.now(), k: 'config', v: cfg };
-    lsSet('ansimping:' + id, JSON.stringify([op]));
+    lsSet('ansimping:' + id, JSON.stringify([op, consentOp('family')]));
     setConsent(id);
+    track('room_created');
     saveLastRoom(id, tk.c);
     location.href = location.pathname + '?room=' + id + '#k=' + tk.c;
   }
@@ -2165,6 +2213,7 @@
     var cls = 'chip', txt = '● 연결 중';
     if (!navigator.onLine) { cls += ' local'; txt = '● 오프라인 저장'; }
     else if (q) { cls += ' wait'; txt = '◐ 저장 대기 ' + q; }
+    else if (Sync.status === 'demo') { cls += ' local'; txt = '● 체험 모드'; }
     else if (Sync.status === 'live') { txt = '● 실시간 공유'; }
     else if (Sync.status === 'pending') { cls += ' wait'; txt = '◐ 저장 대기'; }
     else if (Sync.status === 'local') { cls += ' local'; txt = '● 이 기기만 저장'; }
@@ -2184,8 +2233,9 @@
       '<p class="cs-lead">안심핑은 어르신의 <b>건강 정보</b>를 가족·요양보호사가 함께 보는 앱이에요. 아래 내용에 동의해 주셔야 기록을 남길 수 있어요.</p>' +
       '<label class="cs-chk' + (a ? ' on' : '') + '">' +
         '<input type="checkbox" id="csA" data-a="cs-a"' + (a ? ' checked' : '') + '>' +
-        '<span><b>(필수)</b> 어르신의 성함·복약 기록·복용 약 사진·혈압·혈당을 <b>가족과 요양보호사가 함께 보는 것</b>에 동의해요.' +
-        '<i>보유기간: 이용 중 또는 삭제를 요청할 때까지</i></span>' +
+        '<span><b>(필수)</b> 어르신의 성함·복약 기록·복용 약 사진·혈압·혈당을 <b>가족과 요양보호사가 함께 보는 것</b>에 동의해요. ' +
+          '저는 <b>어르신 본인</b>이거나, <b>어르신(또는 법정대리인)께 알리고 동의를 받은</b> 가족·요양보호사예요.' +
+        '<i>보유기간: 이용 중 또는 삭제를 요청할 때까지 · 마지막 사용 후 180일이 지나면 파기</i></span>' +
       '</label>' +
       '<label class="cs-chk' + (b ? ' on' : '') + '">' +
         '<input type="checkbox" id="csB" data-a="cs-b"' + (b ? ' checked' : '') + '>' +
@@ -2228,6 +2278,10 @@
     }
     /* 이 기기의 마지막 방 기억 — 홈 화면 아이콘·새로고침용 */
     saveLastRoom(Sync.room, App.k || storedToken());
+    if (!App._tracked) {
+      App._tracked = true;
+      track(Sync.room === DEMO_ROOM ? 'demo_open' : 'open_' + roleNow(st), true);
+    }
     var active = document.activeElement;
     var keep = active && active.id ? { id: active.id, val: active.value, pos: active.selectionStart } : null;
     $('#app').innerHTML = App.mode === 'senior' ? renderSenior(st)
@@ -2283,15 +2337,23 @@
       '<div class="landing">' +
         '<div class="logo">💊</div>' +
         '<h1>안심핑</h1>' +
-        '<p class="sub">어르신 복약과 돌봄 일정을<br>가족과 한 화면에서 함께 확인합니다.</p>' +
+        '<p class="sub">오늘 부모님 약, 드셨는지<br><b>멀리서도 한눈에</b> 확인하세요.</p>' +
         (last ? '<button class="btn-primary land-main" data-a="open-last">마지막으로 열었던 방 열기</button>' : '') +
-        '<button class="' + (last ? 'btn-ghost land-new' : 'btn-primary land-main') + '" data-a="newroom">새로 시작하기</button>' +
-        '<p class="hint">링크 하나만 보내면 요양보호사도<br>설치 없이 바로 씁니다.</p>' +
+        '<button class="' + (last ? 'btn-ghost land-new' : 'btn-primary land-main') + '" data-a="newroom">무료로 새로 시작하기</button>' +
+        '<a class="btn-ghost land-demo" href="?room=' + DEMO_ROOM + '&mode=family">👀 가입 없이 체험해 보기</a>' +
+        '<p class="hint">앱 설치·회원가입 없이 <b>카톡 링크 하나</b>로 열립니다.</p>' +
+        '<div class="land-who">' +
+          '<div class="lw"><span class="lw-i">👨‍👩‍👧</span><b>자녀</b><span>회사에서도 오늘 복약·혈압을 바로 확인</span></div>' +
+          '<div class="lw"><span class="lw-i">🧑‍⚕️</span><b>요양보호사</b><span>큰 버튼 한 번이면 기록 끝</span></div>' +
+          '<div class="lw"><span class="lw-i">👵</span><b>어르신</b><span>약포지 번호 하나만 크게 — 헷갈리지 않게</span></div>' +
+        '</div>' +
         '<div class="demo">' +
           '<b>이렇게 씁니다</b>' +
-          '<div style="font-size:16px;line-height:1.6">1. 요양보호사에게 <b>요양보호사 링크</b>를 보냅니다.<br>2. 어르신 약을 드시면 큰 버튼을 한 번 누릅니다.<br>3. 자녀는 <b>자녀 링크</b>에서 바로 확인합니다.</div>' +
+          '<div style="font-size:16px;line-height:1.6">1. [새로 시작하기]로 방을 만듭니다.<br>2. 요양보호사에게 <b>요양보호사 링크</b>를 카톡으로 보냅니다.<br>3. 약을 드시면 큰 버튼을 한 번 — 자녀 화면에 바로 보입니다.</div>' +
         '</div>' +
-        '<div class="land-links"><a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침 · 이용약관</a></div>' +
+        '<div class="land-trust">💊 약포지에 인쇄된 <b>순번(01/60)</b>과 맞춰 확인하도록, <b>현직 약사</b>가 약국 현장에서 만들었습니다.</div>' +
+        '<div class="land-note">복약·일정 기록 도구이며, 진단·처방을 대신하지 않습니다.</div>' +
+        '<div class="land-links"><a href="help.html">자주 묻는 질문</a> · <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침 · 이용약관</a></div>' +
         '<div class="land-ver">안심핑 ' + BUILD + ' · ' + BUILD_AT + '</div>' +
       '</div>';
   }
@@ -2565,7 +2627,7 @@
       '<div class="rep-head">' +
         '<div class="rep-kicker">안심핑 · 병원 진료용</div>' +
         '<h1 class="rep-title">한 달 복약·건강 요약</h1>' +
-        '<div class="rep-who">' + esc(st.cfg.elder) + ' 어르신</div>' +
+        '<div class="rep-who">' + esc(whoOf(st)) + '</div>' +
         '<div class="rep-period">' + fmtLong(rep.start) + ' ~ ' + fmtLong(rep.end) + ' · ' + (rep.limited ? '최근 30일' : '기록 시작부터') + '</div>' +
         '<div class="rep-asof">기록 시작 ' + rep.start.replace(/-/g, '.') + ' · 오늘은 ' + rep.asOf + ' 기준 (아직 오지 않은 시간대는 누락에서 뺐어요)</div>' +
         '<div class="rep-made">' + fmtLong(dayKey()) + ' ' + fmtHM(Date.now()) + ' 작성 · 안심핑 방 ' + esc(Sync.room) + '</div>' +
@@ -2648,7 +2710,7 @@
   function reportText(st, rep) {
     var L = [];
     L.push('[안심핑] 병원 진료용 한 달 요약');
-    L.push(st.cfg.elder + ' 어르신 · ' + rep.start.replace(/-/g, '.') + ' ~ ' + rep.end.replace(/-/g, '.') + (rep.limited ? ' (최근 30일)' : ' (기록 시작부터)'));
+    L.push(whoOf(st) + ' · ' + rep.start.replace(/-/g, '.') + ' ~ ' + rep.end.replace(/-/g, '.') + (rep.limited ? ' (최근 30일)' : ' (기록 시작부터)'));
     L.push('* 오늘은 ' + rep.asOf + ' 기준이며, 오늘 아직 오지 않은 복약 시간대는 누락에 넣지 않았습니다.');
     L.push('');
     L.push('1) 복약 순응도 ' + rep.pct + '% (' + rep.done + '/' + rep.expected + '회)');
@@ -3070,7 +3132,7 @@
     else if (App.tab === 'settings') html += settingsTab(st);
     else html += dayNav() + caregiverToday(st);
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
-    html += '<div class="footnote">' + (st.cfg.elder ? esc(st.cfg.elder) + ' 어르신 · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
+    html += '<div class="footnote">' + (st.cfg.elder ? esc(whoOf(st)) + ' · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
     return html;
   }
 
@@ -3247,7 +3309,7 @@
     var html = '<div class="srm sr-stats" role="dialog" aria-modal="true" aria-label="1달 기록·통계">' +
       '<div class="srm-head"><b>📊 1달 기록·통계</b>' +
         '<button type="button" class="srm-x" data-a="sr-stats-close" aria-label="닫기">✕</button></div>' +
-      '<div class="sr-stats-sub">' + esc(st.cfg.elder) + ' 어르신 · 최근 30일 <b>' + list.length + '건</b></div>' +
+      '<div class="sr-stats-sub">' + esc(whoOf(st)) + ' · 최근 30일 <b>' + list.length + '건</b></div>' +
       '<div class="vt-seg" role="group" aria-label="추이 보기 전환">' +
         [['day', '최근 30일'], ['month', '월별 평균']].map(function (x) {
           return '<button type="button" data-a="sr-stats-mode" data-v="' + x[0] + '" class="' + (mode === x[0] ? 'on' : '') + '" aria-pressed="' + (mode === x[0] ? 'true' : 'false') + '">' + x[1] + '</button>';
@@ -3331,7 +3393,7 @@
         '<div class="sr-empty">가족이 안심핑 [약 설정]에서<br>약 시간을 정해 주세요</div></div>';
       html += seniorCareRows(st, sc);
       if (sc.schedule) html += seniorScheduleSection(st);
-      html += '<div class="sr-foot">안심핑 · ' + esc(st.cfg.elder) + ' 어르신</div>';
+      html += '<div class="sr-foot">안심핑 · ' + esc(whoOf(st)) + '</div>';
       return html + '</div>';
     }
 
@@ -3410,7 +3472,7 @@
     }
     if (App.sr) html += seniorOverlay(st);
 
-    html += '<div class="sr-foot">안심핑 · ' + esc(st.cfg.elder) + ' 어르신</div>';
+    html += '<div class="sr-foot">안심핑 · ' + esc(whoOf(st)) + '</div>';
     html += '</div>';
     return html;
   }
@@ -3511,7 +3573,7 @@
     else if (App.tab === 'settings') html += settingsTab(st);
     else html += dayNav() + familyToday(st);
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
-    html += '<div class="footnote">' + (st.cfg.elder ? esc(st.cfg.elder) + ' 어르신 · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
+    html += '<div class="footnote">' + (st.cfg.elder ? esc(whoOf(st)) + ' · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
     return html;
   }
 
@@ -4066,7 +4128,7 @@
         '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="pin-set">🔒 방 잠금 켜기</button>';
     }
     html += '<div class="footnote" style="text-align:left">PIN은 같은 폰을 잠깐 빌려 쓰는 사람에게서 화면을 가리는 잠금입니다. 잊었을 때는 <b>가족(방 주인) 링크</b>로만 풀 수 있고, 방 번호만으로는 풀리지 않아요.' +
-      (Sync.room === DEMO_ROOM ? '<br><b>데모 방은 체험을 위해 PIN이 꺼져 있어요.</b> 2468을 넣어 바로 시험해 보세요.' : '') + '</div>';
+      (Sync.room === DEMO_ROOM ? '<br><b>데모 방은 체험 모드라 PIN을 정해도 잠기지 않아요.</b> 실제 방에서는 다음에 열 때부터 잠깁니다.' : '') + '</div>';
     return html + '</div>';
   }
 
@@ -4115,7 +4177,7 @@
     var isDemo = Sync.room === DEMO_ROOM;
     var html = '<div class="card"><h3>🔗 초대 링크<span class="side">' + (has ? '역할별 전용 링크' : '방 번호 링크') + '</span></h3>';
     html += '<div class="footnote" style="text-align:left;margin:0 0 10px">링크마다 여는 화면이 다릅니다. 공유 모달에서 QR도 바로 보여 줄 수 있어요.' +
-      (isDemo ? '<br><b>데모 방</b>은 체험을 위해 모든 링크가 늘 열려 있어요.' : '') + '</div>';
+      (isDemo ? '<br><b>데모 방</b>은 체험 모드예요. 모든 링크가 늘 열려 있고, 누른 기록은 <b>이 기기에만</b> 남아요.' : '') + '</div>';
     if (has) {
       html += '<div class="row-line"><span class="r-lab">🔒 전용 토큰 링크만 허용</span>' +
         '<button type="button" class="switch' + (st.cfg.tokenOnly ? ' on' : '') + '" data-a="token-only" aria-pressed="' + (st.cfg.tokenOnly ? 'true' : 'false') + '" aria-label="전용 토큰 링크만 허용 ' + (st.cfg.tokenOnly ? '끄기' : '켜기') + '"></button></div>' +
@@ -4775,6 +4837,14 @@
           (tab === 'caregiver' && !isDemo && rn === 'family'
             ? '<button type="button" class="sh-reissue" data-a="token-reissue-c">🔄 요양보호사 링크 재발급 (기존 링크 끊기)</button>'
             : '') +
+          /* v4.6 가족(방 주인) 링크도 새로 — 단톡방 등에 잘못 보냈을 때 */
+          (tab === 'family' && !isDemo && rn === 'family'
+            ? '<button type="button" class="sh-reissue" data-a="token-reissue-f">' +
+                (App.fReissueArm && Date.now() - App.fReissueArm < 6000
+                  ? '⚠️ 한 번 더 누르면 가족 링크가 바뀌어요'
+                  : '🔄 가족 링크 재발급 (잘못 보냈을 때)') + '</button>' +
+              '<div class="sh-qr-cap" style="margin-top:6px">바꾸면 예전 가족 링크로 연 다른 폰은 모두 끊겨요. 이 폰은 새 링크로 자동으로 바뀝니다.</div>'
+            : '') +
         '</div>' +
         '<div class="sh-guide">' +
           '<div class="sh-g-h">📲 어르신 폰에 앱 아이콘으로 넣기 (10초)</div>' +
@@ -5042,6 +5112,8 @@
       if (!(App.consentChk.a && App.consentChk.b)) return;
       if (!App.room) { App.consentOpen = false; createRoom(); return; }
       setConsent(Sync.room);
+      /* v4.6 동의 기록을 방 기록에도 남깁니다(언제·어떤 역할 링크로·어느 처리방침 판에 동의했는지) */
+      if (Sync.room !== DEMO_ROOM) Sync.send(consentOp(App.mode));
       App.consentOpen = false;
       App.consentFrom = '';
       render();
@@ -5100,6 +5172,48 @@
       }
       renderShareSheet();
       toast('요양보호사 링크를 새로 만들었어요 — 예전 링크는 열리지 않아요');
+      return;
+    }
+    if (a === 'token-reissue-f') {
+      /* v4.6 가족(방 주인) 링크 재발급 — 두 번 눌러 확인.
+         서버에는 '예전 가족 열쇠'로 먼저 보내야 하므로, 서버가 받은 것을 확인한 뒤에만 이 기기 열쇠를 바꿉니다. */
+      if (!(App.fReissueArm && Date.now() - App.fReissueArm < 6000)) {
+        App.fReissueArm = Date.now();
+        renderShareSheet();
+        return;
+      }
+      App.fReissueArm = 0;
+      if (App.fReissueBusy) return;
+      var tkF = tokensOf(st);
+      if (!(tkF.s && tkF.c && tkF.f) || roleNow(st) !== 'family') { toast('가족(방 주인) 화면에서만 바꿀 수 있어요'); return; }
+      if (Sync.adapter !== 'supabase') { toast('인터넷에 연결된 뒤 다시 눌러 주세요 — 가족 링크는 그대로예요'); renderShareSheet(); return; }
+      var tkFNew = { s: tkF.s, c: tkF.c, f: randToken(10) };
+      var opF = { id: 'cfg-f-' + uid(), t: Date.now(), k: 'config', v: { tokens: tkFNew } };
+      App.fReissueBusy = true;
+      (async function () {
+        var okF = false;
+        /* SQL 전(테이블 경로)은 기기 기록 전체를 합쳐 올리므로 먼저 넣고, RPC 경로는 그 한 건만 보냅니다 */
+        var rpcF = Sync.apiMode === 'rpc';
+        if (!rpcF) Sync.add(opF);
+        try { okF = await Sync.pushOne(opF); } catch (e) { okF = false; }
+        App.fReissueBusy = false;
+        if (!okF) {
+          if (!rpcF) Sync.ops.delete(opF.id);
+          toast('서버에 바꾸지 못했어요 — 연결을 확인하고 다시 눌러 주세요 (가족 링크는 그대로예요)');
+          renderShareSheet();
+          return;
+        }
+        Sync.add(opF);
+        Sync.persist(true);
+        if (Sync.bc) { try { Sync.bc.postMessage(opF); } catch (e) {} }
+        if (App.st && App.st.cfg) App.st.cfg.tokens = tkFNew;
+        App.k = tkFNew.f;
+        storeToken(tkFNew.f);
+        saveLastRoom(Sync.room, tkFNew.f);
+        Sync.changed();
+        renderShareSheet();
+        toast('가족 링크를 새로 만들었어요 — 함께 쓰는 가족에게 새 링크를 다시 보내 주세요');
+      })();
       return;
     }
     if (a === 'mode') {
@@ -5473,7 +5587,7 @@
       var top = String(ttEl ? ttEl.value : pushCfg(st).topic).trim();
       if (!/^[A-Za-z0-9_-]{3,64}$/.test(top)) { toast('토픽 이름을 먼저 정해 주세요 (예: ansim-kim-7x2p)'); return; }
       toast('테스트 알림을 보내는 중…');
-      ntfySend(top, '🔔 안심핑 테스트 알림', st.cfg.elder + ' 어르신 방 · ' + fmtHM(Date.now()) + ' · 이 알림이 오면 연결 성공이에요', ['bell'])
+      ntfySend(top, '🔔 안심핑 테스트 알림', whoOf(st) + ' 방 · ' + fmtHM(Date.now()) + ' · 이 알림이 오면 연결 성공이에요', ['bell'])
         .then(function (ok) { toast(ok ? '테스트 알림을 보냈어요 — 폰 ntfy 앱에서 확인해 보세요' : '보내지 못했어요 — 토픽·인터넷을 확인해 주세요'); });
       return;
     }
@@ -5481,7 +5595,7 @@
     /* v3.4 자녀 원터치 감사 */
     if (a === 'thanks') {
       Sync.send({ k: 'thanks', v: v, t: Date.now() });
-      pushNotify(st, '👏 자녀가 마음을 보냈어요', v + ' · ' + st.cfg.elder + ' 어르신', ['heart']);
+      pushNotify(st, '👏 자녀가 마음을 보냈어요', v + ' · ' + whoOf(st) + '', ['heart']);
       toast('마음을 보냈어요 ' + v);
       return;
     }
@@ -5665,7 +5779,7 @@
       Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: pn, pt: pn ? pc0.total : null, t: opStamp(vday, v), bf: !vis });
       toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : '') + (vis ? '' : ' (보완)'));
       /* v3.4 폰 푸시 — 실패해도 체크는 그대로 저장됩니다 */
-      if (vis) pushNotify(st, '💊 ' + slotLabel(v) + ' 약 복용', st.cfg.elder + ' 어르신 · ' + (pn ? pouchShort(pn, pc0.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
+      if (vis) pushNotify(st, '💊 ' + slotLabel(v) + ' 약 복용', whoOf(st) + ' · ' + (pn ? pouchShort(pn, pc0.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
       return;
     }
     if (a === 'sr-take') {
@@ -5679,7 +5793,7 @@
       Sync.send({ k: 'slot', date: today(), slot: sv.take.id, v: true, p: pn2, pt: pn2 ? sv.tr.cfg.total : null });
       App.srUndo = { slot: sv.take.id, t: nowTap, day: today() };
       toast('확인했어요 — 실수면 아래 큰 버튼을 눌러 주세요');
-      pushNotify(st, '💊 ' + sv.take.label + ' 약 복용', st.cfg.elder + ' 어르신 · ' + (pn2 ? pouchShort(pn2, sv.tr.cfg.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
+      pushNotify(st, '💊 ' + sv.take.label + ' 약 복용', whoOf(st) + ' · ' + (pn2 ? pouchShort(pn2, sv.tr.cfg.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
       render();
       return;
     }
@@ -6018,10 +6132,26 @@
         return;
       }
       render();
+      track('landing_view', true);
       return;
     }
 
+    /* v4.6 첫 화면(랜딩)만 검색에 노출하고, 방 주소는 검색에 올리지 않습니다 */
+    try {
+      var rb = document.createElement('meta');
+      rb.name = 'robots';
+      rb.content = 'noindex, nofollow';
+      document.head.appendChild(rb);
+    } catch (e) {}
+
     Sync.start(App.room);
+    /* v4.6 아이폰 Safari 등이 오래 안 쓴 사이트의 저장소를 지우지 않도록 '지속 저장'을 요청합니다.
+       (v4.1부터 링크 열쇠가 주소가 아니라 이 기기에 남으므로 더 중요해졌습니다) */
+    try {
+      if (App.room !== DEMO_ROOM && navigator.storage && navigator.storage.persist) {
+        navigator.storage.persisted().then(function (on) { if (!on) return navigator.storage.persist(); }).catch(function () {});
+      }
+    } catch (e) {}
     /* v3.5 이 기기 플랫폼 생체인증 지원 확인 — 잠금 화면 버튼·설정 카드 표시에 씀 */
     bioCheck().then(function () {
       if (App.st && pinNeeded(App.st)) render();
