@@ -1781,6 +1781,7 @@
     /* ---------- v4.0 전송: 응답을 확인하고, 실패는 큐에 보관 ---------- */
     pushOne: async function (op, depth) {
       if (!op || !op.id) return false;
+      this.lastErr = null;
       if (this.apiMode === 'rpc') {
         var keys = tokensOf(App && App.st ? App.st : { cfg: DEFAULT_CONFIG });
         var hasKeys = keys.s && keys.c && keys.f;
@@ -1849,7 +1850,7 @@
         } catch (e) {}
         this.enqueue(op);
         this.setStatus('pending');
-        this.explainError();
+        this.explainError(op);
         this.changed();
         return false;
       }
@@ -1860,16 +1861,20 @@
       return false;
     },
 
-    /* v4.7 — 큐에 쌓인 기록이 10번 넘게 실패하면 멈추고 알립니다 (영원히 '저장 대기'에 갇히지 않게) */
-    explainError: function () {
+    /* v4.7 — 실패한 op만 세어 10번 넘게 실패하면 큐에서 내립니다 (영원히 '저장 대기'에 갇히지 않게).
+       기기 기록(st.ops)에는 그대로 남으므로 화면·요약서에는 계속 보입니다. */
+    explainError: function (op) {
       var code = this.lastErr && this.lastErr.code;
       if (code === '54000') { if (!this._errToast) { this._errToast = true; toast('이 방은 기록 한도에 가까워요 — 오래된 사진·기록을 정리해 주세요'); } }
       else if (code === '22023') { if (!this._errToast) { this._errToast = true; toast('저장 형식 오류가 있었어요 — [설정 → 오류 신고 내용 복사]로 알려 주세요'); } }
       else if (code === '42501') { if (!this._errToast) { this._errToast = true; toast('링크 권한이 만료됐어요 — 가족에게 새 링크를 받아 주세요'); } }
-      this.queue.forEach(function (o) {
-        o._f = (o._f || 0) + 1;
-        if (o._f >= 10) { Sync.queue.delete(o.id); if (!Sync._dropToast) { Sync._dropToast = true; setTimeout(function () { toast('보내지 못한 기록이 있어요 — 연결과 링크를 확인해 주세요'); }, 800); } }
-      });
+      if (op && op.id && this.queue.has(op.id)) {
+        op._f = (op._f || 0) + 1;
+        if (op._f >= 10) {
+          this.queue.delete(op.id);
+          if (!this._dropToast) { this._dropToast = true; setTimeout(function () { toast('보내지 못한 기록이 있어요 — 연결·링크를 확인해 주세요 (이 기기에는 남아 있어요)'); }, 900); }
+        }
+      }
       this.saveQueue();
     },
 
@@ -2188,8 +2193,10 @@
     lsSet('ansim:newroom:' + id, '1');   /* v4.7: 가족 링크 보관 안내 카드 한 번 */
     setConsent(id);
     track('room_created');
-    saveLastRoom(id, tk.c);
-    location.href = location.pathname + '?room=' + id + '#k=' + tk.c;
+    saveLastRoom(id, tk.f);
+    /* v4.7 — 방을 만든 사람이 곧 방 주인(자녀)입니다. 지금까지 요양보호사 열쇠로 열려
+       첫 화면이 어색했습니다. 가족 열쇠로 열어 설정·가족 링크 보관을 바로 할 수 있게 합니다. */
+    location.href = location.pathname + '?room=' + id + '#k=' + tk.f;
   }
 
   /* 토큰이 없는 기존 방은 한 번 자동 발급 — v4 SQL(keys)과 맞물리게 */
@@ -2837,11 +2844,12 @@
         (rep.expected ? (rep.pct >= 90 ? '아주 잘 지키셨어요' : rep.pct >= 70 ? '대체로 잘 지키셨어요' : rep.expected < 4 ? '아직 기록이 적어 순응도를 판단하기 일러요' : '빠진 약이 적지 않아요') : '켜 둔 복약 시간이 없어 계산하지 못했어요') +
         '</span></div>';
     if (rep.perSlot.length) {
-      html += '<table class="rep-table"><thead><tr><th>복용 시간</th><th>체크</th><th>누락</th></tr></thead><tbody>';
+      html += '<table class="rep-table"><thead><tr><th>복용 시간</th><th>체크</th><th>못 먹음</th><th>누락</th></tr></thead><tbody>';
       rep.perSlot.forEach(function (o) {
         var cy = cycleLabel(st.cfg, o.id);
         html += '<tr><td>' + o.ico + ' ' + o.label + (cy ? ' <span class="rep-cy">' + cy + '</span>' : '') + '</td>' +
           '<td>' + o.done + ' / ' + o.expect + '</td>' +
+          '<td>' + (o.skip || '-') + '</td>' +
           '<td class="' + (o.miss ? 'miss' : '') + '">' + o.miss + '회</td></tr>';
       });
       html += '</tbody></table>';
@@ -3191,7 +3199,8 @@
     var isToday = day === dayKey();
     var d = st.days[day] || emptyDay();
     var slots = activeSlots(st.cfg, day);
-    var doneN = slots.filter(function (s) { return d.slots[s.id]; }).length;
+    var doneN = slots.filter(function (s) { return d.slots[s.id] && !d.slots[s.id].skip; }).length;
+    var skipS = slots.filter(function (s) { return d.slots[s.id] && d.slots[s.id].skip; });
     var tr = pouchTrack(st);
     var lastV = null;
     if (isToday) lastV = vitalsSorted(st)[0];
@@ -3218,6 +3227,9 @@
     if (isToday && slots.length) {
       var missed = slots.filter(function (s) { return !d.slots[s.id] && slotState(st.cfg, s.id).cls === 'late'; });
       if (missed.length) html += '<div class="tsum-miss">⚠️ ' + missed.map(function (s) { return s.label; }).join(' · ') + '약 아직</div>';
+    }
+    if (skipS.length) {
+      html += '<div class="tsum-skip">✕ 못 먹음 · ' + skipS.map(function (s) { return s.label + (d.slots[s.id].reason ? '(' + esc(d.slots[s.id].reason) + ')' : ''); }).join(' · ') + '</div>';
     }
     if (tr.cfg.on && !tr.empty && isToday) {
       html += '<div class="kv"><span class="k">약포지</span><span class="v"><b class="tsum-pouch">' + padTo(tr.next, tr.cfg.total) + '</b> / ' + tr.cfg.total + ' 번</span></div>';
