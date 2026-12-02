@@ -2818,6 +2818,13 @@
         return { ok: !!pr.ok, via: 'rpc' };
       }
       if (rr.status === 401 || rr.status === 403) return { ok: false, via: 'rpc' };
+      /* 이미 방이 있거나 create 가 거절됐어도, 가족 열쇠로 push 가 되면 성공입니다
+         (재시도에서 create 중복으로 막혀 영원히 실패하던 길을 막음) */
+      if (rr.status !== 404) {
+        var pr2 = await Sync.callRpc('ansim_push', { p_room: room, p_token: tokens.f, p_ops: ops });
+        if (pr2.ok) return { ok: true, via: 'rpc' };
+        if (pr2.status === 401 || pr2.status === 403) return { ok: false, via: 'rpc' };
+      }
     } catch (e) {}
     var h = { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' };
     try {
