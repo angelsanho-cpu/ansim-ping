@@ -4279,7 +4279,10 @@
     if (!v.on && !list.length) return '';
     var html = '<div class="card"><h3>🩺 혈압·혈당 기록<span class="side">' + list.length + '건</span></h3>';
     if (!list.length) html += '<div class="empty">아직 기록이 없어요. [오늘 체크]에서 혈압·혈당을 따로 적어 보세요.</div>';
-    else html += vitalList(st);
+    else {
+      html += '<div class="vitals-tip">기록을 <b>꾹 누르거나 연필(✏️) 버튼</b>을 누르면 고치거나 지울 수 있어요.</div>';
+      html += vitalList(st);
+    }
     if (v.on && list.length > 8) html += '<div class="footnote" style="text-align:left">최근 8건만 보입니다.</div>';
     return html + '</div>';
   }
