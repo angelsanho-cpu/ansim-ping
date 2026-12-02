@@ -447,8 +447,9 @@
     /* 혈압·혈당 일지 — 기본은 꺼짐. seniorBtn: (v4.3까지) 어르신 화면에 버튼까지 보일지 */
     vitals: { on: false, seniorBtn: false },
     /* v4.4 어르신 스스로 관리 — 부부·혼자 관리하는 분이 어르신 화면에서 기능별로 켜고 끕니다.
-       켠 것만 어르신 화면에 나타나고, 기본은 모두 꺼짐(가장 단순한 화면)입니다. */
-    selfcare: { bp: false, glu: false, pouch: false },
+       켠 것만 어르신 화면에 나타나고, 기본은 모두 꺼짐(가장 단순한 화면)입니다.
+       at: 사용자가 이 설정을 처음 켜고 끈 시각 — 0이면 v4.3 이전 방(아직 손대지 않음) */
+    selfcare: { bp: false, glu: false, pouch: false, at: 0 },
     /* v3.2 약 먹는 알람 — 아침/점심/저녁/취침전 시각과 ON/OFF */
     alarm: {
       fast: { on: false, time: '06:30' },
@@ -3184,7 +3185,7 @@
   function selfcareCfg(cfg) {
     var c = cfg || {};
     var s = Object.assign({}, DEFAULT_CONFIG.selfcare, c.selfcare || {});
-    if (!c.selfcare && c.vitals && c.vitals.on && c.vitals.seniorBtn) { s.bp = true; s.glu = true; }
+    if (!s.at && c.vitals && c.vitals.on && c.vitals.seniorBtn) { s.bp = true; s.glu = true; }
     return { bp: !!s.bp, glu: !!s.glu, pouch: !!s.pouch };
   }
 
@@ -5493,11 +5494,11 @@
       var sNow = selfcareCfg(st.cfg);
       var scNext = { bp: sNow.bp, glu: sNow.glu, pouch: sNow.pouch };
       scNext[sk] = !scNext[sk];
-      var svp = { selfcare: scNext };
+      var svp = { selfcare: Object.assign({ at: Date.now() }, scNext) };
       if (scNext.bp || scNext.glu) svp.vitals = { on: true };   /* 일지를 켜면 기록·통계에도 보이게 */
       if (sk === 'pouch' && scNext.pouch && !(st.cfg.pouch && st.cfg.pouch.on)) svp.pouch = { on: true };
       if (App.cfgDraft) {
-        App.cfgDraft.selfcare = Object.assign({}, DEFAULT_CONFIG.selfcare, App.cfgDraft.selfcare || {}, scNext);
+        App.cfgDraft.selfcare = Object.assign({}, DEFAULT_CONFIG.selfcare, App.cfgDraft.selfcare || {}, scNext, { at: Date.now() });
         if (svp.vitals) App.cfgDraft.vitals = Object.assign({}, DEFAULT_CONFIG.vitals, App.cfgDraft.vitals || {}, svp.vitals);
         if (svp.pouch) App.cfgDraft.pouch = Object.assign({}, DEFAULT_CONFIG.pouch, App.cfgDraft.pouch || {}, svp.pouch);
         App.cfgSig = JSON.stringify(App.cfgDraft);
