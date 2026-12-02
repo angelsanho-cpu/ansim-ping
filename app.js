@@ -3388,7 +3388,7 @@
       pinSetUnlocked(true);
       var hadBioChg = !!bioRaw();
       if (a === 'pin-change') bioClear();   /* v3.5: PIN을 바꾸면 지문 등록도 무효(재등록) */
-      App.bioTip = !hadBioChg || a !== 'pin-change';
+      App.bioTip = true;   /* v3.5: 방금 켠·바꾼 잠금이니 이 기기 지문 등록을 권합니다 */
       toast(a === 'pin-change'
         ? 'PIN을 바꿨어요' + (hadBioChg ? ' — 이 기기 지문은 다시 등록해 주세요' : '')
         : '방 잠금을 켰어요 — 다음에 열 때 PIN을 물어봐요');
