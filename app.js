@@ -2554,14 +2554,14 @@
         '<div class="rep-kv"><span class="k">최고</span><span class="v">' + repBpLine(rep.bp.hi) + ' mmHg</span></div>' +
         '<div class="rep-kv"><span class="k">최저</span><span class="v">' + repBpLine(rep.bp.lo) + ' mmHg</span></div>';
     } else {
-      html += '<div class="rep-none">최근 30일 혈압 기록이 없어요.</div>';
+      html += '<div class="rep-none">이 기간 혈압 기록이 없어요.</div>';
     }
     if (rep.glu.n) {
       html += '<div class="rep-kv"><span class="k">혈당</span><span class="v">평균 <b>' + rep.glu.avg + '</b> mg/dL · ' + rep.glu.n + '회 측정</span></div>' +
         '<div class="rep-kv"><span class="k">최고</span><span class="v">' + repGluLine(rep.glu.hi) + ' mg/dL</span></div>' +
         '<div class="rep-kv"><span class="k">최저</span><span class="v">' + repGluLine(rep.glu.lo) + ' mg/dL</span></div>';
     } else {
-      html += '<div class="rep-none">최근 30일 혈당 기록이 없어요.</div>';
+      html += '<div class="rep-none">이 기간 혈당 기록이 없어요.</div>';
     }
     html += '</section>';
 
@@ -2586,7 +2586,7 @@
       html += '<div class="rep-kv"><span class="k">자주 남긴 메모</span><span class="v">' +
         rep.chips.map(function (c) { return esc(c.label) + ' ' + c.n + '회'; }).join(' · ') + '</span></div>';
     }
-    if (!any) html += '<div class="rep-none">최근 30일 특이 기록이 없어요.</div>';
+    if (!any) html += '<div class="rep-none">이 기간 특이 기록이 없어요.</div>';
     html += '</section>';
 
     if (rep.memos.length) {
@@ -2967,11 +2967,10 @@
     else if (App.tab === 'settings') html += settingsTab(st);
     else html += dayNav() + caregiverToday(st);
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
-    html += '<div class="footnote">' + esc(st.cfg.elder) + ' 어르신 · 방 ' + esc(Sync.room) + '</div>';
+    html += '<div class="footnote">' + (st.cfg.elder ? esc(st.cfg.elder) + ' 어르신 · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
     return html;
   }
 
-  /* v4.0 어르신 성함이 비어 있을 때 온보딩 카드 (가짜 이름을 미리 넣지 않음) */
   function namePrompt(st) {
     if (st.cfg.elder) return '';
     return '<div class="card name-card">' +
@@ -3229,7 +3228,7 @@
     else if (App.tab === 'settings') html += settingsTab(st);
     else html += dayNav() + familyToday(st);
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
-    html += '<div class="footnote">' + esc(st.cfg.elder) + ' 어르신 · 방 ' + esc(Sync.room) + '</div>';
+    html += '<div class="footnote">' + (st.cfg.elder ? esc(st.cfg.elder) + ' 어르신 · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
     return html;
   }
 
@@ -3665,7 +3664,7 @@
         '<input id="pinNew" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="예: 2468"></label>' +
         '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="pin-set">🔒 방 잠금 켜기</button>';
     }
-    html += '<div class="footnote" style="text-align:left">PIN은 같은 폰을 잠깐 빌려 쓰는 사람에게서 화면을 가리는 잠금입니다. 방 번호를 아는 사람은 PIN을 우회할 수 있으니, 꼭 지켜야 하는 정보는 따로 보관하세요.' +
+    html += '<div class="footnote" style="text-align:left">PIN은 같은 폰을 잠깐 빌려 쓰는 사람에게서 화면을 가리는 잠금입니다. 잊었을 때는 <b>가족(방 주인) 링크</b>로만 풀 수 있고, 방 번호만으로는 풀리지 않아요.' +
       (Sync.room === DEMO_ROOM ? '<br><b>데모 방은 체험을 위해 PIN이 꺼져 있어요.</b> 2468을 넣어 바로 시험해 보세요.' : '') + '</div>';
     return html + '</div>';
   }
@@ -3800,10 +3799,12 @@
   function settingsData(st) {
     var kb = Math.round(opsBytes() / 102.4) / 10;
     var consentAt = lsGet(CONSENT_ROOM + Sync.room) || lsGet(CONSENT_KEY) || '';
+    var cd = consentAt ? new Date(consentAt) : null;
+    var consentTxt = (cd && !isNaN(cd.getTime())) ? fmtShort(dayKey(cd)) + ' ' + pad(cd.getHours()) + ':' + pad(cd.getMinutes()) : '—';
     var lastSync = Sync.lastRecv ? fmtHM(Sync.lastRecv) : '—';
     var html = '';
     html += '<div class="card"><h3>🔐 개인정보 · 동의<span class="side">' + (consentAt ? '동의함' : '확인 필요') + '</span></h3>' +
-      '<div class="kv"><span class="k">동의 시각</span><span class="v">' + (consentAt ? esc(String(consentAt).slice(0, 10)) + ' ' + esc(String(consentAt).slice(11, 16)) : '—') + '</span></div>' +
+      '<div class="kv"><span class="k">동의 시각</span><span class="v">' + consentTxt + '</span></div>' +
       '<div class="btn-row"><a class="btn-ghost" href="' + PRIVACY_URL + '" target="_blank" rel="noopener" style="text-decoration:none;display:flex;align-items:center;justify-content:center">📄 처리방침·약관</a>' +
       '<button type="button" class="btn-ghost" data-a="consent-view">동의 내용 보기</button></div></div>';
 

@@ -4,7 +4,7 @@
    - Supabase·ntfy 등 다른 사이트 요청은 건드리지 않습니다
    - 새 버전을 배포하면 CACHE 이름을 올려 예전 캐시를 지웁니다
    ========================================================= */
-var CACHE = 'ansim-v40-3';
+var CACHE = 'ansim-v40-4';
 var ASSETS = [
   './',
   './index.html',
@@ -53,16 +53,11 @@ self.addEventListener('fetch', function (e) {
   if (url.origin !== location.origin) return;   /* Supabase·ntfy는 캐시하지 않음 */
   if (url.pathname.indexOf('/rest/') >= 0 || url.pathname.indexOf('/rpc/') >= 0) return;
 
-  /* 화면 이동: 네트워크 우선(새 배포를 바로 받음) → 실패하면 캐시 */
+  /* 화면 이동: 네트워크 우선 → 실패하면 캐시한 앱 껍데기.
+     방 주소(?room=&k=)는 캐시에 쌓지 않습니다(토큰이 캐시 키에 남지 않게). */
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req).then(function (res) {
-        if (res && res.ok) {
-          var cl = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(req, cl); });
-        }
-        return res;
-      }).catch(function () {
+      fetch(req).catch(function () {
         return caches.match('./index.html').then(function (hit) {
           return hit || caches.match('./');
         });
