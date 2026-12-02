@@ -975,3 +975,98 @@ body.rep-open{overflow:hidden}
   width:32px;height:32px;border:0;background:transparent;
   color:#7d8d84;font-size:14px;font-weight:900;line-height:1;
 }
+
+/* =========================================================
+   v3.6 — 역할별 전용 링크·QR / 어르신 30초 취소 / 약봉투 이력 /
+          공복 슬롯·필요시 약 / 인수인계 한 줄
+   ========================================================= */
+
+/* ---------- 토큰 게이트 (링크 대기·만료 화면) ---------- */
+.gate{
+  min-height:calc(100vh - 90px);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:30px 10px;
+}
+.gate-ico{font-size:56px;line-height:1}
+.gate-t{font-size:26px;font-weight:900;letter-spacing:-.8px;margin:12px 0 8px}
+.gate-s{font-size:17px;font-weight:600;color:var(--muted);line-height:1.65;max-width:340px}
+.gate-s b{color:var(--ink)}
+.gate-room{
+  margin-top:18px;font-size:14px;font-weight:800;color:#8b98a4;
+  border:1px dashed var(--line-strong);border-radius:12px;padding:8px 14px;
+}
+
+/* ---------- 공유 모달: 역할 탭 · QR ---------- */
+.sh-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:2px 0 14px}
+.sh-tabs button{
+  min-height:44px;padding:0 4px;border:2px solid var(--line);border-radius:12px;
+  background:#f7f9fb;font-family:inherit;font-size:13.5px;font-weight:800;color:var(--muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.sh-tabs button.on{border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
+.sh-card{
+  border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;background:#fff;
+}
+.sh-role{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:900;letter-spacing:-.3px}
+.sh-role span{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted)}
+.sh-qr{display:flex;justify-content:center;margin:12px 0 6px}
+.qr-svg{display:block;border-radius:8px;border:1px solid var(--line)}
+.sh-qr-cap{text-align:center;font-size:13.5px;font-weight:700;color:var(--muted);margin-bottom:12px}
+.sh-open{width:100%;margin-top:8px}
+.sh-reissue{
+  width:100%;min-height:46px;margin-top:8px;border:2px solid #f0d9a8;border-radius:12px;
+  background:var(--amber-soft);color:#8a5a00;font-family:inherit;font-size:14.5px;font-weight:900;
+}
+.sh-guide{border:1px solid #cfe8d9;border-radius:16px;background:#f1faf5;padding:13px 14px;margin-bottom:12px}
+.sh-g-h{font-size:14.5px;font-weight:900;color:#0b6b3d;margin-bottom:8px}
+.sh-g-row{display:flex;gap:8px;font-size:13.5px;color:#33463c;line-height:1.5;margin-top:5px}
+.sh-g-row b{flex:0 0 92px;font-weight:900;color:#0b5c34}
+.sh-g-row span{flex:1;min-width:0}
+.sh-g-tip{margin-top:9px;padding-top:8px;border-top:1px dashed #c3e0d0;font-size:12.5px;font-weight:700;color:#4b6355}
+
+/* ---------- 어르신: 30초 취소 버튼 ---------- */
+.sr-cancel{
+  width:100%;min-height:104px;margin-top:4px;border:3px solid #e6b64c;border-radius:22px;
+  background:var(--amber-soft);color:#7a4b00;font-family:inherit;
+  font-size:26px;font-weight:900;letter-spacing:-.8px;line-height:1.2;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+}
+.sr-cancel small{font-size:17px;font-weight:800;color:#8a5a00;letter-spacing:0}
+.sr-cancel:active{transform:translateY(2px)}
+
+/* ---------- 약 종류(필요시 PRN) 태그 ---------- */
+.med-tag{
+  display:inline-block;vertical-align:middle;margin-left:6px;padding:2px 8px;border-radius:999px;
+  background:var(--blue-soft);color:#08457f;border:1px solid #bcd7f2;
+  font-size:12px;font-weight:900;letter-spacing:-.2px;
+}
+.med-kinds{margin-top:2px}
+
+/* ---------- 처방 변경 · 새 약봉투 ---------- */
+.ps-quick{display:flex;gap:6px;margin:-2px 0 12px}
+.ps-quick button{
+  flex:1;min-height:44px;border:2px solid var(--line-strong);border-radius:12px;background:#fff;
+  font-family:inherit;font-size:15px;font-weight:800;color:var(--muted);
+}
+.ps-quick button.on{border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
+.ph-memo{margin-top:6px;font-size:14px;font-weight:800;color:#8a5a00;background:var(--amber-soft);border-radius:9px;padding:5px 10px;display:inline-block}
+
+/* ---------- 약봉투 이력 ---------- */
+.pl-cur{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;padding:10px 12px;border-radius:12px;background:#f4f7fa;margin-bottom:10px}
+.pl-k{font-size:13px;font-weight:800;color:var(--muted)}
+.pl-v{font-size:18px;font-weight:900;color:var(--green-deep);font-variant-numeric:tabular-nums}
+.pl-m{flex:1 1 100%;font-size:13.5px;font-weight:700;color:#8a5a00}
+.pl-row{padding:10px 2px;border-top:1px solid #edf1f4}
+.pl-h{display:flex;align-items:baseline;gap:8px}
+.pl-h b{font-size:15px;font-weight:900;font-variant-numeric:tabular-nums}
+.pl-h span{margin-left:auto;font-size:13.5px;font-weight:700;color:var(--muted)}
+.pl-row .pl-m{margin-top:3px}
+
+/* ---------- 오늘의 인수인계 ---------- */
+.ho-inp{margin-bottom:9px}
+.ho-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.ho-chips .chipbtn{min-height:40px;font-size:14.5px;padding:0 12px}
+.ho-row{display:flex;align-items:center;gap:10px}
+.ho-save{flex:0 0 96px;min-height:48px;background:var(--green);border-color:var(--green);color:#fff}
+.ho-saved{flex:1;min-width:0;font-size:13px;font-weight:700;color:var(--muted)}
+.ho-text{font-size:20px;font-weight:800;letter-spacing:-.4px;line-height:1.45}
+.ho-time{margin-top:6px;font-size:13.5px;font-weight:700;color:var(--muted)}
