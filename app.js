@@ -7504,10 +7504,13 @@
     App.ios = ui.ios;
     App.standalone = ui.standalone;
 
-    /* v4.9 새 버전이 이 기기에 적용되면 화면에 알려 줍니다 */
+    /* v4.9 새 버전이 이 기기에 적용되면 화면에 알려 줍니다.
+       처음 설치(controller 없음)일 때는 "새 버전"이 아니므로 알리지 않습니다. */
     try {
       if ('serviceWorker' in navigator) {
+        var hadSW = !!navigator.serviceWorker.controller;
         navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (!hadSW) { hadSW = true; return; }
           App.swUpdate = true;
           if (App.st) render();
         });
