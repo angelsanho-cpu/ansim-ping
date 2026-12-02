@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v4.6';
+  var BUILD = 'v4.7';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -106,8 +106,8 @@
   /* 과거 날짜를 보완 기록할 때는 그 날짜 안의 시각으로 남깁니다 (복약은 해당 시간대) */
   function opStamp(k, slotId) {
     if (k === dayKey()) return Date.now();
-    var h = slotId && SLOT_HOUR[slotId] != null ? SLOT_HOUR[slotId] : null;
-    return dayStamp(k, h, h == null ? null : 0);
+    var hm = slotId ? slotHM(App.st && App.st.cfg, slotId) : null;
+    return dayStamp(k, hm ? hm.h : null, hm ? hm.m : null);
   }
 
   /* 폰 사진을 가로 360px·JPEG 0.62로 줄여 저장 (수십 KB → v4.0은 20KB 내외) */
@@ -447,8 +447,11 @@
     tokenOnly: false,
     /* v3.4 방 잠금 — h: PIN 4자리 해시(이 기기 화면을 가리는 잠금), seniorFree: 어르신 화면은 PIN 없이 */
     pin: { on: false, h: '', seniorFree: true },
-    /* v3.4 백그라운드 푸시 — ntfy.sh 토픽 (토픽 이름 자체가 비밀번호 역할) */
-    push: { on: true, topic: '' },
+    /* v3.4 백그라운드 푸시 — ntfy.sh 토픽 (토픽 이름 자체가 비밀번호 역할)
+       v4.7 noname: 알림 본문에 성함을 넣지 않기 (ntfy 토픽은 이름을 아는 사람이면 볼 수 있음) */
+    push: { on: true, topic: '', noname: false },
+    /* v4.7 우리 약국 — 어르신·자녀 화면 꼬리말과 진료 요약서에 함께 표시 (비어 있으면 표시 안 함) */
+    pharmacy: { name: '', phone: '', addr: '' },
     /* 혈압·혈당 일지 — 기본은 꺼짐. seniorBtn: (v4.3까지) 어르신 화면에 버튼까지 보일지 */
     vitals: { on: false, seniorBtn: false },
     /* v4.4 어르신 스스로 관리 — 부부·혼자 관리하는 분이 어르신 화면에서 기능별로 켜고 끕니다.
@@ -821,7 +824,9 @@
     if (!op.date) return;
     var day = dayOf(st, op.date);
     if (k === 'slot') {
-      if (op.v) day.slots[op.slot] = { t: op.t, p: (op.p == null ? null : op.p), bf: !!op.bf, pt: (op.pt == null ? null : op.pt) };
+      /* v4.7 — 못 먹음(skip)과 누가 기록했는지(by)를 함께 남깁니다 */
+      if (op.v === 'skip') day.slots[op.slot] = { t: op.t, p: null, bf: false, pt: null, skip: true, reason: String(op.reason || ''), by: String(op.by || '') };
+      else if (op.v) day.slots[op.slot] = { t: op.t, p: (op.p == null ? null : op.p), bf: !!op.bf, pt: (op.pt == null ? null : op.pt), by: String(op.by || '') };
       else delete day.slots[op.slot];
     } else if (k === 'prn') {
       var cur = day.prn[op.id] || { n: 0, t: null };
@@ -850,6 +855,28 @@
 
   /* ---------------- 약포지 번호(01/60) ---------------- */
   var SLOT_HOUR = { fast: 6, am: 8, lunch: 12, dinner: 18, bed: 20 };
+
+  /* v4.7 — 약 시간은 기본 SLOT_HOUR 대신 설정의 알람 시각을 기준으로 씁니다.
+     (설정에서 아침 8:30으로 바꿨는데 화면이 8:00 기준으로 판단하던 문제) */
+  function slotHM(cfg, sid) {
+    var def = SLOT_HOUR[sid] == null ? 8 : SLOT_HOUR[sid];
+    var t = '';
+    try { t = String(((cfg && cfg.alarm && cfg.alarm[sid]) || {}).time || ''); } catch (e) {}
+    var m = /^(\d{1,2}):(\d{2})$/.exec(t);
+    return m ? { h: clampInt(m[1], 0, 23, def), m: clampInt(m[2], 0, 59, 0) } : { h: def, m: 0 };
+  }
+  function slotStartMin(cfg, sid) { var hm = slotHM(cfg, sid); return hm.h * 60 + hm.m; }
+  function slotClock(cfg, sid) { var hm = slotHM(cfg, sid); return pad(hm.h) + ':' + pad(hm.m); }
+  function nowMins() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+  /* v4.7 지난 약 표시 — 지금 / 조금 지남 / N시간 지남 (요양보호사·자녀 화면) */
+  function slotState(cfg, sid) {
+    var diff = nowMins() - slotStartMin(cfg, sid);
+    if (diff < -30) return { cls: '', text: '예정 ' + slotClock(cfg, sid) };
+    if (diff < 30) return { cls: 'now', text: '지금' };
+    if (diff < 60) return { cls: 'late', text: '조금 지남' };
+    var h = Math.floor(diff / 60), m = diff % 60;
+    return { cls: 'late', text: (h >= 1 ? h + '시간' + (m >= 30 ? ' ' + m + '분' : '') : m + '분') + ' 지남' };
+  }
 
   function clampInt(v, lo, hi, dflt) {
     var n = parseInt(v, 10);
@@ -993,16 +1020,19 @@
   /* 이 기기 기준으로 그 기록을 적은/고친 시각을 보여 줄 때 쓰는 날짜 */
   function vitalDay(x) { return x.t ? dayKey(new Date(x.t)) : dayKey(); }
 
-  /* 지금 시간대에 해당하는 복약 칸 */
-  function pickWindowSlot(enabled) {
+  /* 지금 시간대에 해당하는 복약 칸 — v4.7: 첫 약 시간 30분 전보다 이르면 null
+     (새벽 2시에 "지금 드실 아침약"이 뜨고, 누르면 아침약이 02:15로 기록되던 문제) */
+  function pickWindowSlot(enabled, cfg) {
     if (!enabled.length) return null;
-    var now = new Date();
-    var min = now.getHours() * 60 + now.getMinutes();
+    var min = nowMins();
     var best = null;
     enabled.forEach(function (s) {
-      if (SLOT_HOUR[s.id] * 60 <= min) best = s;
+      if (slotStartMin(cfg, s.id) <= min) best = s;
     });
-    return best || enabled[0];
+    if (best) return best;
+    var first = enabled[0];
+    if (min >= slotStartMin(cfg, first.id) - 30) return first;   /* 30분 전부터는 준비 */
+    return null;
   }
 
   /* 어르신 초간단 화면의 상태 */
@@ -1012,18 +1042,27 @@
     var cfg = st.cfg;
     var enabled = activeSlots(cfg, today);
     var tr = pouchTrack(st);
-    var win = pickWindowSlot(enabled);
+    var win = pickWindowSlot(enabled, cfg);
     var pending = enabled.filter(function (s) { return !d.slots[s.id]; });
     var due = pending[0] || null;
     var winTaken = !!(win && d.slots[win.id]);
-    var v = { day: d, enabled: enabled, win: win, tr: tr, take: null, missed: false, already: null, next: null, allDone: false };
+    var v = {
+      day: d, enabled: enabled, win: win, tr: tr, take: null, missed: false, already: null, next: null,
+      allDone: false, before: false, first: enabled[0] || null
+    };
     var seq = tr.cfg.on && !tr.empty;   /* 약포지 번호를 쓰면 번호 순서대로 */
+
+    if (!win) {
+      /* v4.7 이른 새벽·아침 — 첫 약 시간 전에는 기록 버튼을 띄우지 않습니다 */
+      if (due) { v.before = true; v.first = due; } else { v.allDone = true; }
+      return v;
+    }
 
     if (seq) {
       /* 약포지 번호가 있는 집: 가장 앞선 '아직 안 드신 포' = 다음 번호 */
-      if (due && (!win || SLOT_HOUR[due.id] <= SLOT_HOUR[win.id])) {
+      if (due && slotStartMin(cfg, due.id) <= slotStartMin(cfg, win.id)) {
         v.take = due;
-        v.missed = !!(win && SLOT_HOUR[due.id] < SLOT_HOUR[win.id]);
+        v.missed = slotStartMin(cfg, due.id) < slotStartMin(cfg, win.id);
       } else if (due) {
         v.already = win;
         v.next = due;
@@ -1032,7 +1071,7 @@
       }
     } else {
       /* 약포지 번호가 없는 집: 지금 시간대 약을 먼저 */
-      if (win && !winTaken) {
+      if (!winTaken) {
         v.take = win;
       } else if (due) {
         v.already = win;
@@ -1062,6 +1101,7 @@
 
   function eventLabel(op, st) {
     if (op.k === 'slot') {
+      if (op.v === 'skip') return slotLabel(op.slot) + ' 약 못 먹음' + (op.reason ? ' (' + op.reason + ')' : '');
       return slotLabel(op.slot) + ' 약 ' + (op.v ? '복용 완료' + (op.p ? ' (' + pouchShort(op.p, op.pt || pouchCfg(st).total) + ')' : '') : '체크 취소');
     }
     if (op.k === 'prn') {
@@ -1295,7 +1335,7 @@
         mins: 10,
         rrule: sc.cycle === 'weekly' ? 'FREQ=WEEKLY;BYDAY=' + sc.dow.map(function (n) { return ICS_DOW[n]; }).join(',')
           : sc.cycle === 'every2' ? 'FREQ=DAILY;INTERVAL=2' : 'FREQ=DAILY',
-        title: '💊 ' + s.label + ' 약 — ' + st.cfg.elder,
+        title: '💊 ' + s.label + ' 약 — ' + whoOf(st),
         desc: '안심핑 복약 알람 · ' + c.time + (cy ? ' (' + cy + ')' : ' (매일)'),
         alarmMin: 0
       }));
@@ -1305,7 +1345,7 @@
 
   /* ---------------- 데모 방(pouchdemo77) 체험 데이터 ---------------- */
   var DEMO_ROOM = 'pouchdemo77';
-  var DEMO_LOCAL_MARK = 'ansim:demo-local:v46';
+  var DEMO_LOCAL_MARK = 'ansim:demo-local:v47';
   function demoAt(daysAgo, h, m) {
     var d = new Date();
     d.setDate(d.getDate() - daysAgo);
@@ -1358,6 +1398,8 @@
       { id: 'v3-cfg-vitals', t: t0 - 3998, k: 'config', v: { vitals: { on: true, seniorBtn: false } } },
       /* v4.0 데모 전용 — 새 방은 이름이 비어 있고, 데모만 샘플 이름을 씁니다 */
       { id: 'v4-cfg-elder', t: t0 - 3996, k: 'config', v: { elder: '김순자', caution: '변비약은 물 한 컵 이상과 함께 드세요.' } },
+      /* v4.7 데모 — 약포지 번호(07/60)도 함께 보여 제품의 핵심 장면을 보이게 */
+      { id: 'v47-cfg-pouch', t: t0 - 3995, k: 'config', v: { pouch: { on: true, total: 60, start: 1, at: 0, pack: 'mixed', memo: '예시 · 60포' } } },
       /* v3.2: 기본 복약 알람 시각 08:00 · 12:30 · 19:00 */
       { id: 'v32-cfg-alarm', t: t0 - 3997, k: 'config', v: { alarm: {
         am: { on: true, time: '08:00' }, lunch: { on: true, time: '12:30' },
@@ -1376,6 +1418,8 @@
     ].forEach(function (x) {
       list.push({ id: x[0], t: x[2], k: 'medtake', date: dayKey(new Date(x[2])), mid: x[1], delta: 1 });
     });
+    /* v4.7 — 오늘 아침약 1건(07/60, 08:10). 자녀·요양보호사 첫 화면이 0/4가 아니라 실제처럼 보입니다 */
+    list.push({ id: 'v47-demo-am-slot', t: demoAt(0, 8, 10), k: 'slot', date: dayKey(), slot: 'am', v: true, p: 7, pt: 60, by: 'caregiver' });
     [
       ['v3-bp-1', demoAt(1, 9, 12), { kind: 'bp', sys: 128, dia: 82 }],
       ['v3-glu-1', demoAt(1, 7, 40), { kind: 'glu', val: 112, when: '공복' }],
@@ -1570,7 +1614,7 @@
     /* Supabase RPC 호출 — SQL(v4) 실행 여부를 스스로 판단합니다 */
     callRpc: async function (fn, body) {
       var base = SUPA.url.replace(/\/$/, '') + '/rest/v1/rpc/' + fn;
-      var res = { ok: false, status: 0, data: null };
+      var res = { ok: false, status: 0, data: null, date: '' };
       try {
         var r = await fetch(base, {
           method: 'POST',
@@ -1580,6 +1624,8 @@
         });
         res.status = r.status;
         res.ok = r.ok;
+        res.date = r.headers.get('date') || '';
+        noteServerTime(res.date);
         try { res.data = await r.json(); } catch (e) { res.data = null; }
       } catch (e) { res.status = 0; res.ok = false; }
       return res;
@@ -1595,6 +1641,7 @@
         if (rr.ok) {
           this.rpcReady = true;
           this.apiMode = 'rpc';
+          lsSet(TRACK_OK, '1');
           var info = rr.data || {};
           this.roomExists = !!info.exists;
           this.serverMode = String(info.mode || '');
@@ -1613,6 +1660,7 @@
         var r = await fetch(SUPA.url + '/rest/v1/' + SUPA.table + '?select=id,ops&id=eq.' + encodeURIComponent(this.room), {
           headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key }, cache: 'no-store'
         });
+        noteServerTime(r.headers.get('date'));
         if (!r.ok) {
           this.probeState = (r.status === 401 || r.status === 403) ? 'denied' : 'error';
           return false;
@@ -1742,10 +1790,14 @@
         }
         var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: [op] });
         if (rr.ok) { this.tokenMismatch = false; return true; }
-        if (rr.status === 401 || rr.status === 403) { this.tokenMismatch = true; return false; }
+        if (rr.status === 401 || rr.status === 403) { this.tokenMismatch = true; this.lastErr = { code: '42501', at: Date.now() }; return false; }
         if (rr.status === 404) { this.rpcReady = false; this.apiMode = 'table'; }
         else if (rr.status === 0) throw new Error('net');
-        else return false;
+        else {
+          /* v4.7 서버 오류 코드를 쉬운 말로 (한도·권한·형식) */
+          this.lastErr = { code: String((rr.data && rr.data.code) || rr.status), at: Date.now() };
+          return false;
+        }
       }
       return this.pushTable(depth || 0);
     },
@@ -1797,6 +1849,7 @@
         } catch (e) {}
         this.enqueue(op);
         this.setStatus('pending');
+        this.explainError();
         this.changed();
         return false;
       }
@@ -1805,6 +1858,19 @@
       this.setStatus(navigator.onLine ? 'local' : 'offline');
       this.changed();
       return false;
+    },
+
+    /* v4.7 — 큐에 쌓인 기록이 10번 넘게 실패하면 멈추고 알립니다 (영원히 '저장 대기'에 갇히지 않게) */
+    explainError: function () {
+      var code = this.lastErr && this.lastErr.code;
+      if (code === '54000') { if (!this._errToast) { this._errToast = true; toast('이 방은 기록 한도에 가까워요 — 오래된 사진·기록을 정리해 주세요'); } }
+      else if (code === '22023') { if (!this._errToast) { this._errToast = true; toast('저장 형식 오류가 있었어요 — [설정 → 오류 신고 내용 복사]로 알려 주세요'); } }
+      else if (code === '42501') { if (!this._errToast) { this._errToast = true; toast('링크 권한이 만료됐어요 — 가족에게 새 링크를 받아 주세요'); } }
+      this.queue.forEach(function (o) {
+        o._f = (o._f || 0) + 1;
+        if (o._f >= 10) { Sync.queue.delete(o.id); if (!Sync._dropToast) { Sync._dropToast = true; setTimeout(function () { toast('보내지 못한 기록이 있어요 — 연결과 링크를 확인해 주세요'); }, 800); } }
+      });
+      this.saveQueue();
     },
 
     /* 큐에 쌓인 op를 순서대로 다시 보냅니다 */
@@ -1959,7 +2025,17 @@
     pinFail: 0,
     pinLockUntil: 0,
     srDay: '',
-    srStats: null   /* v4.5 어르신 1달 기록·통계 화면 { mode: 'day'|'month' } */
+    srStats: null,   /* v4.5 어르신 1달 기록·통계 화면 { mode: 'day'|'month' } */
+    /* ---- v4.7 ---- */
+    dayPick: false,      /* 날짜 고르기 입력줄 펼침 */
+    staleOff: false,     /* 방 정리 예정 안내 닫음 */
+    skewMs: 0,           /* 폰 시계와 서버 시각 차이 */
+    skewDays: 0,
+    skewOff: false,
+    demoBannerOff: false,/* 데모 예시 화면 안내 닫음 */
+    slotCancelArm: null, /* v4.7 완료 약 두 번 누르기 확인 { slot, day, t } */
+    newRoomTip: '',      /* 방을 막 만든 기기 — 가족 링크 보관 안내 */
+    lastCfgBy: null      /* 마지막 약 설정을 바꾼 사람 { by, t } */
   };
 
   /* ---------------- v3.6 역할별 전용 초대 토큰 ---------------- */
@@ -2060,10 +2136,14 @@
     if (room) lsSet(CONSENT_ROOM + room, at);
   }
   /* v4.6 익명 집계 — 방 번호·이름·기기 정보 없이 '사건 이름'만 하루 단위로 셉니다.
-     (서비스가 실제로 쓰이는지 보는 최소 지표 · SQL v4.6 실행 전에는 조용히 실패) */
+     v4.7 — 체험(데모) 모드에서는 서버로 아무것도 보내지 않고,
+     SQL(v4.6)이 아직 없는 서버에서는 조용히 건너뜁니다(매 로드 404 콘솔 에러 방지). */
+  var TRACK_OK = 'ansim:trackok';
   function track(ev, oncePerDay) {
     try {
       if (!/^[a-z_]{2,32}$/.test(ev)) return;
+      if (Sync.room === DEMO_ROOM) return;                       /* 체험 모드는 서버와 주고받지 않음 */
+      if (Sync.rpcReady !== true && !lsGet(TRACK_OK)) return;    /* SQL 미실행으로 보이면 보내지 않음 */
       if (oncePerDay) {
         var dk = 'ansim:tr:' + ev + ':' + dayKey();
         if (lsGet(dk)) return;
@@ -2074,14 +2154,16 @@
         keepalive: true,
         headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_event: ev })
-      }).catch(function () {});
+      }).then(function (r) { if (r && r.ok) lsSet(TRACK_OK, '1'); }).catch(function () {});
     } catch (e) {}
   }
   /* v4.6 서버에 남기는 동의 기록 — 이름·기기 정보 없이 시각·역할·처리방침 판만 */
   var POLICY_VER = '2026-12-03';
-  function consentOp(role) {
+  function consentOp(role, extra) {
     var t = Date.now();
-    return { id: 'consent-' + uid(), t: t, k: 'consent', v: { at: t, role: String(role || ''), ver: POLICY_VER, items: ['share', 'cloud', 'proxy'] } };
+    var v = { at: t, role: String(role || ''), ver: POLICY_VER, items: ['share', 'cloud', 'proxy'] };
+    if (extra && typeof extra === 'object') Object.keys(extra).forEach(function (k) { v[k] = extra[k]; });
+    return { id: 'consent-' + uid(), t: t, k: 'consent', v: v };
   }
 
   /* 마지막으로 열었던 방 — 홈 화면 아이콘으로 열었을 때 랜딩으로 떨어지지 않게 */
@@ -2103,6 +2185,7 @@
     cfg.caution = '';
     var op = { id: 'seed-config', t: Date.now(), k: 'config', v: cfg };
     lsSet('ansimping:' + id, JSON.stringify([op, consentOp('family')]));
+    lsSet('ansim:newroom:' + id, '1');   /* v4.7: 가족 링크 보관 안내 카드 한 번 */
     setConsent(id);
     track('room_created');
     saveLastRoom(id, tk.c);
@@ -2140,6 +2223,37 @@
     return '<div class="netbar warn"><span>📱 ' + esc(App.inApp) + ' 안에서 열렸어요 — 홈 화면 추가·지문·알림은 <b>크롬/사파리</b>로 열어야 정상 작동해요.</span>' +
       '<button type="button" class="nb-x" data-a="inapp-off" aria-label="안내 닫기">✕</button></div>';
   }
+  /* v4.7 — 서버 응답의 Date 헤더로 기기 시계를 점검합니다 (1일 이상 차이 때만 안내) */
+  function noteServerTime(dateStr) {
+    if (!dateStr) return;
+    var t = Date.parse(dateStr);
+    if (!isFinite(t)) return;
+    var diff = Date.now() - t;
+    App.skewMs = Math.abs(diff) > 60000 ? diff : 0;
+    App.skewDays = Math.round((Math.abs(diff) / 864e5) * 10) / 10;
+  }
+  function clockBanner() {
+    if (!App.skewDays || App.skewDays < 1 || App.skewOff) return '';
+    var dir = App.skewMs > 0 ? '빠르' : '느리';
+    return '<div class="netbar warn"><span>🕒 폰 날짜·시각이 서버와 <b>' + App.skewDays + '일</b> 차이 나요 (폰 시계가 ' + dir + '게 맞춰져 있어요). 기록이 다른 날로 들어갈 수 있으니 <b>설정 → 날짜 및 시간 → 자동</b>으로 맞춰 주세요.</span>' +
+      '<button type="button" class="nb-x" data-a="skew-off" aria-label="안내 닫기">✕</button></div>';
+  }
+  /* v4.7 — 이 방을 마지막으로 저장한 지 150일이 넘으면 정리 예정을 알립니다 (180일 자동 파기) */
+  function lastOpAt() {
+    var last = 0;
+    Sync.ops.forEach(function (o) { if (o && o.t && o.t > last && o.t <= Date.now() + 864e5) last = o.t; });
+    return last;
+  }
+  function staleBanner() {
+    if (Sync.room === DEMO_ROOM || App.staleOff) return '';
+    var last = lastOpAt();
+    if (!last) return '';
+    var days = Math.floor((Date.now() - last) / 864e5);
+    if (days < 150) return '';
+    return '<div class="netbar wait"><span>📦 이 방을 <b>' + days + '일</b> 동안 저장하지 않았어요 — 마지막 사용 후 180일이 지나면 정리됩니다. 한 번 눌러 두시면 계속 남아요.</span>' +
+      '<button type="button" class="nb-b" data-a="keep-alive">이 방 지키기</button>' +
+      '<button type="button" class="nb-x" data-a="stale-off" aria-label="안내 닫기">✕</button></div>';
+  }
 
   function renderTokenWait() {
     return '<div class="gate"><div class="gate-ico">🔗</div>' +
@@ -2174,20 +2288,24 @@
         '가족에게 링크를 다시 받아 열어 주세요.</div>' +
       '<div class="gate-room">방 번호 ' + esc(Sync.room) + '</div></div>';
   }
-  /* 통과하면 '', 막아야 하면 화면 HTML */
+  /* 통과하면 '', 막아야 하면 화면 HTML — App.gateKind 로 '확인 중(wait)'을 구분합니다 */
   function tokenGate(st) {
     var isDemo = Sync.room === DEMO_ROOM;
     var tk = tokensOf(st), has = hasTokens(st);
+    App.gateKind = '';
     /* v4.0 서버가 링크 열쇠를 거절한 경우 — 바로 안내 */
-    if (App.k && Sync.tokenMismatch && Sync.settled) return renderTokenBad();
+    if (App.k && Sync.tokenMismatch && Sync.settled) { App.gateKind = 'bad'; return renderTokenBad(); }
     if (App.k) {
       if (has) {
         var m = modeOfToken(st, App.k);
         if (m) { App.mode = m; App.kResolved = true; App.kBad = false; storeToken(App.k); return ''; }
-        if (!isDemo) return renderTokenBad();
+        if (!isDemo) { App.gateKind = 'bad'; return renderTokenBad(); }
       } else if (!isDemo) {
-        if (!Sync.settled) return renderTokenWait();
-        if (!Sync.ops.size) return Sync.probeState === 'neterr' ? renderNetSlow() : renderTokenMissing();
+        if (!Sync.settled) { App.gateKind = 'wait'; return renderTokenWait(); }
+        if (!Sync.ops.size) {
+          if (Sync.probeState === 'neterr') { App.gateKind = 'net'; return renderNetSlow(); }
+          App.gateKind = 'missing'; return renderTokenMissing();
+        }
       }
       return '';
     }
@@ -2199,6 +2317,7 @@
       if (sm) {
         if (!App.entryMode) { App.k = stk; App.mode = sm; App.kResolved = true; return ''; }
       } else if (tokenOnlyOn(st)) {
+        App.gateKind = 'only';
         return renderTokenOnly();
       }
     }
@@ -2257,19 +2376,27 @@
       updateSyncChip();
       return;
     }
-    /* v4.0 민감정보 동의 — 방에 처음 들어왔을 때 (데모 방은 체험용으로 통과) */
-    if (App.consentOpen || (Sync.room !== DEMO_ROOM && !consentOk(Sync.room))) {
-      $('#app').innerHTML = renderConsent();
-      updateSyncChip();
-      return;
-    }
-    /* v3.6 역할 토큰 — 링크 열쇠가 맞아야 화면을 그립니다 */
+    /* v4.7 — 링크 확인(토큰 게이트)을 동의 화면보다 먼저 합니다.
+       만료된 링크·없는 방 링크로 들어온 사람에게 동의 체크 2개를 먼저 시키지 않습니다.
+       확인 중(wait)일 때만 동의를 먼저 보여 주고, 확인이 끝나면 안내로 바뀝니다. */
     var gate = tokenGate(st);
+    var needConsent = App.consentOpen || (Sync.room !== DEMO_ROOM && !consentOk(Sync.room));
     if (gate) {
+      if (needConsent && App.gateKind === 'wait') {
+        $('#app').innerHTML = renderConsent();
+        updateSyncChip();
+        return;
+      }
       $('#app').innerHTML = gate;
       updateSyncChip();
       return;
     }
+    if (needConsent) {
+      $('#app').innerHTML = renderConsent();
+      updateSyncChip();
+      return;
+    }
+    /* v4.0 민감정보 동의 — 방에 처음 들어왔을 때 (데모 방은 체험용으로 통과) */
     /* v3.4 방 잠금 — PIN을 풀기 전에는 성함·복약·혈압·사진을 화면에 그리지 않습니다 */
     if (pinNeeded(st)) {
       $('#app').innerHTML = renderLock(st);
@@ -2299,7 +2426,7 @@
   }
 
   function topbar(modeLabel) {
-    return netBanner() + inAppBanner() +
+    return netBanner() + clockBanner() + staleBanner() + inAppBanner() +
       '<div class="topbar">' +
         '<div class="brand">안심핑</div>' +
         '<div class="topbar-actions">' +
@@ -2331,6 +2458,45 @@
   }
 
   /* ---- 시작 화면 ---- */
+  /* v4.7 — 이 기기에 저장된 방 목록 (요양보호사가 여러 어르신을 돌볼 때) */
+  function myRooms() {
+    var out = [];
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf('ansimping:') !== 0) continue;
+        var id = k.slice('ansimping:'.length);
+        if (!id || id === DEMO_ROOM) continue;
+        var arr = [];
+        try { arr = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { arr = []; }
+        if (!arr.length) continue;
+        var elder = '', last = 0;
+        arr.forEach(function (o) {
+          if (!o) return;
+          if (o.k === 'config' && o.v && o.v.elder) elder = String(o.v.elder);
+          if (o.t && o.t > last && o.t <= Date.now() + 864e5) last = o.t;
+        });
+        out.push({ id: id, elder: elder, last: last, k: lsGet('ansim:ktoken:' + id) || '' });
+      }
+    } catch (e) {}
+    out.sort(function (a, b) { return (b.last || 0) - (a.last || 0); });
+    return out;
+  }
+  function landingRooms() {
+    var rooms = myRooms();
+    if (!rooms.length) return '';
+    var html = '<div class="myrooms"><div class="mr-h">이 기기에 저장된 방 ' + rooms.length + '개</div>';
+    rooms.slice(0, 4).forEach(function (r) {
+      html += '<div class="mr-row">' +
+        '<button type="button" class="mr-open" data-a="open-room" data-v="' + esc(r.id) + '">' +
+          '<b>' + esc(r.elder ? r.elder + ' 어르신' : '이름 없는 방') + '</b>' +
+          '<span>방 ' + esc(r.id) + (r.last ? ' · ' + fmtShort(dayKey(new Date(r.last))) + ' 사용' : '') + '</span>' +
+        '</button>' +
+        '<button type="button" class="mr-x" data-a="room-forget" data-v="' + esc(r.id) + '" aria-label="목록에서 지우기">✕</button>' +
+      '</div>';
+    });
+    return html + '<div class="mr-tip">요양보호사가 여러 어르신을 돌본다면 방마다 한 번씩 열어 두세요.</div></div>';
+  }
   function renderLanding() {
     var last = lastRoomUrl();
     return netBanner() + inAppBanner() +
@@ -2341,6 +2507,7 @@
         (last ? '<button class="btn-primary land-main" data-a="open-last">마지막으로 열었던 방 열기</button>' : '') +
         '<button class="' + (last ? 'btn-ghost land-new' : 'btn-primary land-main') + '" data-a="newroom">무료로 새로 시작하기</button>' +
         '<a class="btn-ghost land-demo" href="?room=' + DEMO_ROOM + '&mode=family">👀 가입 없이 체험해 보기</a>' +
+        landingRooms() +
         '<p class="hint">앱 설치·회원가입 없이 <b>카톡 링크 하나</b>로 열립니다.</p>' +
         '<div class="land-who">' +
           '<div class="lw"><span class="lw-i">👨‍👩‍👧</span><b>자녀</b><span>회사에서도 오늘 복약·혈압을 바로 확인</span></div>' +
@@ -2477,7 +2644,7 @@
   function pushCfg(st) {
     var p = (st && st.cfg && st.cfg.push) || {};
     var topic = String(p.topic || '').trim();
-    return { on: p.on !== false, topic: /^[A-Za-z0-9_-]{3,64}$/.test(topic) ? topic : '', raw: topic };
+    return { on: p.on !== false, topic: /^[A-Za-z0-9_-]{3,64}$/.test(topic) ? topic : '', raw: topic, noname: !!p.noname };
   }
   /* 실패해도 복약 체크는 그대로 — 기다리지 않고 보내고, 결과는 테스트 버튼에서만 확인합니다 */
   function ntfySend(topic, title, message, tags) {
@@ -2494,6 +2661,11 @@
     var pc = pushCfg(st);
     if (!pc.on || !pc.topic) return;
     ntfySend(pc.topic, title, message, tags);
+  }
+  /* v4.7 — ntfy 토픽은 이름을 아는 사람이면 볼 수 있으므로 성함을 빼는 선택 */
+  function pushWho(st) {
+    var p = (st && st.cfg && st.cfg.push) || {};
+    return p.noname ? '복약 체크' : whoOf(st);
   }
 
   /* ---------------- v3.4 진료용 한 달 요약서 ---------------- */
@@ -2544,7 +2716,7 @@
   function buildReport(st) {
     var r = repRange(st);
     var onSlots = SLOT_DEF.filter(function (s) { return st.cfg.slots[s.id] && st.cfg.slots[s.id].on; });
-    var perSlot = onSlots.map(function (s) { return { id: s.id, ico: s.ico, label: s.label, done: 0, miss: 0, expect: 0 }; });
+    var perSlot = onSlots.map(function (s) { return { id: s.id, ico: s.ico, label: s.label, done: 0, skip: 0, miss: 0, expect: 0 }; });
     var doneAll = 0, expected = 0;
     var nowMin = new Date().getHours() * 60 + new Date().getMinutes();
     r.days.forEach(function (k) {
@@ -2552,10 +2724,12 @@
       var isToday = k === dayKey();
       perSlot.forEach(function (o) {
         if (!slotApplies(st.cfg, o.id, k)) return;          /* 격일·주 1회: 그날이 아니면 분모 제외 */
-        if (isToday && SLOT_HOUR[o.id] * 60 > nowMin) return; /* 오늘 아직 안 온 시간대는 누락이 아님 */
+        if (isToday && slotStartMin(st.cfg, o.id) > nowMin) return; /* 오늘 아직 안 온 시간대는 누락이 아님 */
         o.expect++;
         expected++;
-        if (d.slots[o.id]) { o.done++; doneAll++; } else { o.miss++; }
+        var rec = d.slots[o.id];
+        if (rec && rec.skip) { o.skip++; return; }   /* v4.7 못 먹음은 누락과 따로 셈 */
+        if (rec) { o.done++; doneAll++; } else { o.miss++; }
       });
     });
     var bp = st.vitals.filter(function (x) { return x.kind === 'bp' && inRange(x.t, r) && isFinite(+x.sys) && isFinite(+x.dia); })
@@ -2592,11 +2766,34 @@
     var memos = r.days.map(function (k) { return { k: k, m: st.days[k] && st.days[k].memo }; })
       .filter(function (x) { return x.m; }).reverse().slice(0, 3);
 
+    /* v4.7 — 병원에 가져가는 복용 약 목록 (정규·필요시·사진으로 등록한 약) */
+    var medTable = [], slotN = 0, prnN = 0;
+    SLOT_DEF.forEach(function (s) {
+      var c = st.cfg.slots && st.cfg.slots[s.id];
+      if (!c || !c.on) return;
+      slotN++;
+      medTable.push({
+        when: s.ico + ' ' + s.label,
+        what: [c.meal || '', cycleLabel(st.cfg, s.id) || '', slotClock(st.cfg, s.id) + ' 알람'].filter(Boolean).join(' · ')
+      });
+    });
+    (st.cfg.prn || []).forEach(function (p) {
+      if (!p.on) return;
+      prnN++;
+      medTable.push({ when: (p.ico || '💊') + ' ' + p.label, what: '필요할 때만 · 정해진 시간 없음' });
+    });
+    st.meds.forEach(function (m) {
+      medTable.push({ when: '📷 ' + m.label, what: (m.name || '') + (m.prn ? (m.name ? ' · ' : '') + '필요시' : '') });
+    });
+
     return {
       start: r.start, end: r.end, days: r.days, first: r.first, limited: r.limited,
       asOf: fmtHM(Date.now()),
       expected: expected, done: doneAll, pct: expected ? Math.round((doneAll / expected) * 100) : 0,
       perSlot: perSlot,
+      medTable: medTable, slotN: slotN, prnN: prnN,
+      caution: String(st.cfg.caution || ''),
+      pharmacy: String((st.cfg.pharmacy && st.cfg.pharmacy.name) || ''),
       bp: {
         n: bp.length, avgS: Math.round(repAvg(bp, function (x) { return x.sys; })),
         avgD: Math.round(repAvg(bp, function (x) { return x.dia; })),
@@ -2628,6 +2825,7 @@
         '<div class="rep-kicker">안심핑 · 병원 진료용</div>' +
         '<h1 class="rep-title">한 달 복약·건강 요약</h1>' +
         '<div class="rep-who">' + esc(whoOf(st)) + '</div>' +
+        (rep.pharmacy ? '<div class="rep-period">💊 ' + esc(rep.pharmacy) + '</div>' : '') +
         '<div class="rep-period">' + fmtLong(rep.start) + ' ~ ' + fmtLong(rep.end) + ' · ' + (rep.limited ? '최근 30일' : '기록 시작부터') + '</div>' +
         '<div class="rep-asof">기록 시작 ' + rep.start.replace(/-/g, '.') + ' · 오늘은 ' + rep.asOf + ' 기준 (아직 오지 않은 시간대는 누락에서 뺐어요)</div>' +
         '<div class="rep-made">' + fmtLong(dayKey()) + ' ' + fmtHM(Date.now()) + ' 작성 · 안심핑 방 ' + esc(Sync.room) + '</div>' +
@@ -2650,7 +2848,23 @@
     }
     html += '</section>';
 
-    html += '<section class="rep-sec"><h2>2. 혈압 · 혈당</h2>';
+    /* v4.7 — 병원에서 가장 필요한 한 장: 복용 약 목록 */
+    html += '<section class="rep-sec"><h2>2. 복용 약 목록</h2>';
+    if (rep.medTable.length) {
+      html += '<table class="rep-table rep-meds"><thead><tr><th>복용 시점</th><th>약</th></tr></thead><tbody>';
+      rep.medTable.forEach(function (row) {
+        html += '<tr><td>' + esc(row.when) + '</td><td class="left">' + esc(row.what) + '</td></tr>';
+      });
+      html += '</tbody></table>';
+      html += '<div class="rep-none">정규 ' + rep.slotN + '종' + (rep.prnN ? ' + 필요시 ' + rep.prnN + '종' : '') +
+        ' · 중복 성분은 앱이 판단하지 않습니다 — 약사·의사와 상담해 주세요.</div>';
+    } else {
+      html += '<div class="rep-none">설정에 등록된 약이 없어요.</div>';
+    }
+    if (rep.caution) html += '<div class="rep-kv"><span class="k">약사 메모</span><span class="v">' + esc(rep.caution) + '</span></div>';
+    html += '</section>';
+
+    html += '<section class="rep-sec"><h2>3. 혈압 · 혈당</h2>';
     if (rep.bp.n) {
       html += '<div class="rep-kv"><span class="k">혈압</span><span class="v">평균 <b>' + rep.bp.avgS + '/' + rep.bp.avgD + '</b> mmHg · ' + rep.bp.n + '회 측정</span></div>' +
         '<div class="rep-kv"><span class="k">최고</span><span class="v">' + repBpLine(rep.bp.hi) + ' mmHg</span></div>' +
@@ -2668,8 +2882,12 @@
     }
     html += '</section>';
 
-    html += '<section class="rep-sec"><h2>3. 특이사항</h2>';
+    html += '<section class="rep-sec"><h2>4. 특이사항</h2>';
     var any = false;
+    if (rep.caution) {
+      any = true;
+      html += '<div class="rep-kv"><span class="k">약사 주의</span><span class="v">' + esc(rep.caution) + '</span></div>';
+    }
     if (rep.prn.length) {
       any = true;
       html += '<div class="rep-kv"><span class="k">필요시 약</span><span class="v">' +
@@ -2693,7 +2911,7 @@
     html += '</section>';
 
     if (rep.memos.length) {
-      html += '<section class="rep-sec"><h2>4. 요양보호사 한 줄 메모</h2>';
+      html += '<section class="rep-sec"><h2>5. 요양보호사 한 줄 메모</h2>';
       rep.memos.forEach(function (x) {
         html += '<div class="rep-memo"><span class="d">' + repDayShort(x.k) + '</span>' + esc(x.m) + '</div>';
       });
@@ -2714,24 +2932,30 @@
     L.push('* 오늘은 ' + rep.asOf + ' 기준이며, 오늘 아직 오지 않은 복약 시간대는 누락에 넣지 않았습니다.');
     L.push('');
     L.push('1) 복약 순응도 ' + rep.pct + '% (' + rep.done + '/' + rep.expected + '회)');
-    rep.perSlot.forEach(function (o) { L.push('   · ' + o.label + (cycleLabel(st.cfg, o.id) ? ' (' + cycleLabel(st.cfg, o.id) + ')' : '') + ' ' + o.done + '/' + o.expect + ' · 누락 ' + o.miss); });
+    rep.perSlot.forEach(function (o) { L.push('   · ' + o.label + (cycleLabel(st.cfg, o.id) ? ' (' + cycleLabel(st.cfg, o.id) + ')' : '') + ' ' + o.done + '/' + o.expect + ' · 누락 ' + o.miss + (o.skip ? ' · 못 먹음 ' + o.skip : '')); });
+    L.push('');
+    L.push('2) 복용 약 목록');
+    if (rep.medTable.length) rep.medTable.forEach(function (r) { L.push('   · ' + r.when + ' — ' + r.what); });
+    else L.push('   · 없음');
+    if (rep.caution) L.push('   · 약사 메모: ' + rep.caution);
     L.push('');
     if (rep.bp.n) {
       var h = rep.bp.hi, l = rep.bp.lo;
-      L.push('2) 혈압 평균 ' + rep.bp.avgS + '/' + rep.bp.avgD + ' mmHg · 최고 ' + h.sys + '/' + h.dia + ' (' + repDayShort(dayKey(new Date(h.t))) + ') · 최저 ' + l.sys + '/' + l.dia + ' (' + repDayShort(dayKey(new Date(l.t))) + ') · ' + rep.bp.n + '회' + (rep.bp.pn ? ' · 맥박 평균 ' + rep.bp.avgP + '회/분' : ''));
-    } else { L.push('2) 혈압 기록 없음'); }
+      L.push('3) 혈압 평균 ' + rep.bp.avgS + '/' + rep.bp.avgD + ' mmHg · 최고 ' + h.sys + '/' + h.dia + ' (' + repDayShort(dayKey(new Date(h.t))) + ') · 최저 ' + l.sys + '/' + l.dia + ' (' + repDayShort(dayKey(new Date(l.t))) + ') · ' + rep.bp.n + '회' + (rep.bp.pn ? ' · 맥박 평균 ' + rep.bp.avgP + '회/분' : ''));
+    } else { L.push('3) 혈압 기록 없음'); }
     if (rep.glu.n) {
       var gh = rep.glu.hi, gl = rep.glu.lo;
       L.push('   혈당 평균 ' + rep.glu.avg + ' mg/dL · 최고 ' + gh.val + (gh.when || '') + ' (' + repDayShort(dayKey(new Date(gh.t))) + ') · 최저 ' + gl.val + (gl.when || '') + ' (' + repDayShort(dayKey(new Date(gl.t))) + ') · ' + rep.glu.n + '회');
     } else { L.push('   혈당 기록 없음'); }
     var etc = [];
+    if (rep.caution) etc.push('약사 주의: ' + rep.caution);
     if (rep.prn.length) etc.push('필요시 약 ' + rep.prn.map(function (p) { return p.label + ' ' + p.n + '회'; }).join(' · '));
     if (rep.meds.length) etc.push('다른 약 ' + rep.meds.map(function (p) { return p.label + ' ' + p.n + '회'; }).join(' · '));
     if (rep.warnDays) etc.push('컨디션 확인필요 ' + rep.warnDays + '일');
     if (rep.chips.length) etc.push('메모 ' + rep.chips.map(function (c) { return c.label + ' ' + c.n + '회'; }).join(' · '));
-    L.push('3) 특이사항: ' + (etc.length ? etc.join(' / ') : '없음'));
+    L.push('4) 특이사항: ' + (etc.length ? etc.join(' / ') : '없음'));
     if (rep.memos.length) {
-      L.push('4) 메모: ' + rep.memos.map(function (x) { return repDayShort(x.k) + ' ' + x.m; }).join(' / '));
+      L.push('5) 메모: ' + rep.memos.map(function (x) { return repDayShort(x.k) + ' ' + x.m; }).join(' / '));
     }
     L.push('');
     L.push('※ 가족·돌봄 인력이 남긴 기록을 정리한 것으로 의학적 진단·처방을 대신하지 않습니다.');
@@ -2931,28 +3155,27 @@
     if (diff === 2) return '그저께';
     return diff > 0 ? diff + '일 전' : '오늘 이후';
   }
+  /* v4.7: 날짜 이동을 한 줄로 접었습니다 — ‹ 오늘 12/03 › 📅 (지난 날짜일 때는 [오늘]) */
   function dayNav() {
     var day = curDay();
     var isToday = day === dayKey();
-    var label = isToday ? '오늘 (' + fmtShort(day) + ')' : fmtShort(day) + ' (' + DOW[parseDay(day).getDay()] + ')';
-    var html = '<div class="daynav">' +
+    var label = isToday ? '오늘 ' + fmtShort(day) : fmtShort(day) + ' (' + DOW[parseDay(day).getDay()] + ')';
+    var html = '<div class="daynav one">' +
       '<button class="dn-arr" data-a="day-move" data-v="-1" aria-label="이전 날 보기">‹</button>' +
-      '<div class="dn-mid">' +
-        '<span class="dn-day' + (isToday ? ' today' : '') + '">' + label + '</span>' +
-        '<span class="dn-sub">' + (isToday ? '오늘 기록' : relDay(day) + ' · 보완 입력 가능') + '</span>' +
-      '</div>' +
+      '<span class="dn-day' + (isToday ? ' today' : '') + '">' + label + '</span>' +
       '<button class="dn-arr" data-a="day-move" data-v="1" aria-label="다음 날 보기"' + (isToday ? ' disabled' : '') + '>›</button>' +
+      (isToday
+        ? '<button class="dn-pick" data-a="day-pick" aria-label="날짜 골라 보기">📅 날짜</button>'
+        : '<button class="dn-pick on" data-a="day-go" data-v="' + dayKey() + '" aria-label="오늘로 돌아가기">↩ 오늘</button>') +
     '</div>';
-    var quick = '';
-    if (isToday) {
-      [1, 2].forEach(function (n) {
-        var k = addDays(day, -n);
-        quick += '<button class="dn-chip" data-a="day-go" data-v="' + k + '">' + relDay(k) + ' ' + fmtShort(k) + '</button>';
-      });
-    } else {
-      quick = '<button class="dn-today" data-a="day-go" data-v="' + dayKey() + '">↩ 오늘로 돌아가기 (' + fmtShort(dayKey()) + ')</button>';
+    if (App.dayPick) {
+      html += '<div class="dn-pickrow">' +
+        '<input type="date" id="dayPickInp" max="' + dayKey() + '" value="' + day + '" aria-label="볼 날짜 고르기">' +
+        '<button type="button" class="btn-ghost" data-a="day-pick-apply">보기</button>' +
+        '<button type="button" class="btn-ghost" data-a="day-pick">닫기</button>' +
+      '</div>';
     }
-    return html + '<div class="dn-quick">' + quick + '</div>';
+    return html;
   }
 
   function nextSched(st) {
@@ -2992,6 +3215,10 @@
       html += '<div class="seg" style="flex:1"></div>';
     }
     html += '</div>';
+    if (isToday && slots.length) {
+      var missed = slots.filter(function (s) { return !d.slots[s.id] && slotState(st.cfg, s.id).cls === 'late'; });
+      if (missed.length) html += '<div class="tsum-miss">⚠️ ' + missed.map(function (s) { return s.label; }).join(' · ') + '약 아직</div>';
+    }
     if (tr.cfg.on && !tr.empty && isToday) {
       html += '<div class="kv"><span class="k">약포지</span><span class="v"><b class="tsum-pouch">' + padTo(tr.next, tr.cfg.total) + '</b> / ' + tr.cfg.total + ' 번</span></div>';
     }
@@ -3124,9 +3351,25 @@
       '</div>';
   }
 
+  /* v4.7 — 체험(데모) 화면: 자녀·요양보호사·어르신을 바로 바꿔 볼 수 있게 */
+  function demoBar() {
+    if (Sync.room !== DEMO_ROOM) return '';
+    var roles = [['family', '👨‍👩‍👧 자녀'], ['caregiver', '👩‍⚕️ 요양보호사'], ['senior', '👴 어르신']];
+    var html = '<div class="demo-bar"><div class="db-t">체험 화면 바꿔 보기</div><div class="db-tabs">';
+    roles.forEach(function (r) {
+      html += '<button type="button" class="' + (App.mode === r[0] ? 'on' : '') + '" data-a="demo-role" data-v="' + r[0] + '" aria-pressed="' + (App.mode === r[0] ? 'true' : 'false') + '">' + r[1] + '</button>';
+    });
+    return html + '</div></div>';
+  }
+  function demoBanner() {
+    if (Sync.room !== DEMO_ROOM || App.demoBannerOff || App.mode !== 'family') return '';
+    return '<div class="demo-note"><span>👀 지금은 <b>김순자 어르신 예시 화면</b>이에요 — 실제 기록이 아닙니다.</span>' +
+      '<button type="button" class="dnb-x" data-a="demo-banner-off" aria-label="안내 닫기">✕</button></div>';
+  }
+
   function renderCaregiver(st) {
     var day = App.tab === 'today' ? curDay() : dayKey();
-    var html = topbar() + elderHead(st, '요양보호사 기록', day) + thanksBanner(st) + tabsBar() + bioTipBanner(st);
+    var html = topbar() + demoBar() + elderHead(st, '요양보호사 기록', day) + thanksBanner(st) + tabsBar() + bioTipBanner(st);
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
@@ -3145,25 +3388,30 @@
     '</div>';
   }
 
-  /* 요양보호사: 오늘 체크 탭 (v3.3: 날짜 이동·과거 보완 입력) */
-  function caregiverToday(st) {
-    var day = curDay();
+  /* v4.7 — 스크롤해도 위에 붙는 오늘 진행 미니 바 */
+  function doseSticky(st, day, slots, doneN) {
+    if (day !== dayKey() || !slots.length) return '';
+    var d = st.days[day] || emptyDay();
+    var next = slots.filter(function (s) { return !d.slots[s.id]; })[0];
+    return '<div class="dose-sticky">' +
+      '<b>오늘 약 드셨어요?</b>' +
+      '<span>' + doneN + '/' + slots.length + ' · ' + (next ? '다음 ' + next.ico + ' ' + next.label + ' ' + slotClock(st.cfg, next.id) : '다 드셨어요') + '</span>' +
+    '</div>';
+  }
+
+  /* v4.7 — 요양보호사 첫 화면: 탭 바로 아래에 복약 버튼부터 (방문마다 2초 컷) */
+  function caregiverDose(st, day) {
     var isToday = day === dayKey();
     var d = st.days[day] || emptyDay();
     var cfg = st.cfg;
     var slots = activeSlots(cfg, day);
-    var doneN = slots.filter(function (s) { return d.slots[s.id]; }).length;
-    var prns = (cfg.prn || []).filter(function (p) { return p.on; });
-    var dayTasks = st.sched.filter(function (s) { return s.date === day; });
+    var doneN = slots.filter(function (s) { return d.slots[s.id] && !d.slots[s.id].skip; }).length;
     var pc = pouchCfg(st);
-
-    var html = namePrompt(st) + todayStrip(st, day);
-    html += pouchFixRow(st);
-    /* v3.6 오늘의 인수인계 — 화면 위쪽에서 한 줄로 남깁니다 */
-    html += handoverCard(st, day, true);
-    /* 정규 복약 — 큰 버튼 */
-    html += '<section class="sec">' +
-      '<h2 class="sec-title">' + (isToday ? '오늘 약 드셨어요?' : fmtShort(day) + ' 약 드셨어요?') + '<span class="count">' + doneN + '/' + slots.length + '</span></h2>';
+    var html = doseSticky(st, day, slots, doneN);
+    html += '<section class="sec sec-dose">';
+    if (!isToday) {
+      html += '<h2 class="sec-title">' + fmtShort(day) + ' 약 드셨어요?<span class="count">' + doneN + '/' + slots.length + '</span></h2>';
+    }
     if (!slots.length) {
       html += '<div class="card"><div class="empty">[⚙️ 설정]에서 복약 시간을 켜 주세요.</div></div>';
     } else {
@@ -3172,20 +3420,43 @@
       slots.forEach(function (s) {
         var rec = d.slots[s.id];
         var meal = cfg.slots[s.id].meal;
-        html += '<button class="dose' + (rec ? ' done' : '') + (rec && rec.bf ? ' bf' : '') + '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '">' +
+        var stq = (!rec && isToday) ? slotState(cfg, s.id) : null;
+        var doneTxt = rec
+          ? (rec.skip
+            ? '못 먹음' + (rec.reason ? ' · ' + rec.reason : '')
+            : (rec.bf ? '보완 기록' : (rec.p ? '<span class="dp">' + pouchShort(rec.p, rec.pt || pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료')))
+          : (stq ? stq.text : (isToday ? '체크 전' : '눌러서 보완'));
+        html += '<button class="dose' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (rec && rec.bf ? ' bf' : '') + (stq && stq.cls ? ' ' + stq.cls : '') +
+          '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '">' +
           '<span class="dose-ico">' + s.ico + '</span>' +
           '<span class="dose-lab">' + s.label + '</span>' +
           (s.meal && meal ? '<span class="meal">' + esc(meal) + '</span>' : '') +
           (cycleLabel(cfg, s.id) ? '<span class="cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
-          '<span class="dose-st">' + (rec
-            ? (rec.bf ? '보완 기록' : (rec.p ? '<span class="dp">' + pouchShort(rec.p, rec.pt || pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료'))
-            : (isToday ? '체크 전' : '눌러서 보완')) + '</span>' +
+          '<span class="dose-st">' + doneTxt + '</span>' +
         '</button>';
       });
       html += '</div>';
+      if (isToday) html += '<div class="footnote sec-dose-tip">완료된 약은 <b>한 번 더</b> 눌러야 취소돼요 (장갑 낀 손·오터치 방지).</div>';
       if (!isToday) html += '<div class="footnote" style="text-align:left">' + fmtDay(day) + ' 기록을 보완 중이에요. 눌러서 체크·취소할 수 있습니다.</div>';
     }
-    html += '</section>';
+    return html + '</section>';
+  }
+
+  /* 요양보호사: 오늘 체크 탭 (v4.7: 복약 버튼 최상단 · 날짜 이동 한 줄) */
+  function caregiverToday(st) {
+    var day = curDay();
+    var isToday = day === dayKey();
+    var d = st.days[day] || emptyDay();
+    var cfg = st.cfg;
+    var prns = (cfg.prn || []).filter(function (p) { return p.on; });
+    var dayTasks = st.sched.filter(function (s) { return s.date === day; });
+
+    var html = namePrompt(st);
+    html += caregiverDose(st, day);
+    html += todayStrip(st, day);
+    html += pouchFixRow(st);
+    /* v3.6 오늘의 인수인계 — 화면 위쪽에서 한 줄로 남깁니다 */
+    html += handoverCard(st, day, true);
 
     html += quickVitals(st, day);
     html += medTakeSection(st, day);
@@ -3378,7 +3649,8 @@
 
     var html = '<div class="senior">';
 
-    html += netBanner() + inAppBanner();
+    html += demoBar();
+    html += netBanner() + clockBanner() + staleBanner() + inAppBanner();
     html += '<div class="sr-head">' +
       '<span class="sr-gear-sp" aria-hidden="true"></span>' +
       '<div class="sr-h-main">' +
@@ -3397,7 +3669,20 @@
       return html + '</div>';
     }
 
-    if (v.take) {
+    if (v.before) {
+      /* v4.7 — 새벽·이른 아침: 첫 약 시간 전에는 기록 버튼을 띄우지 않습니다 */
+      var f = v.first;
+      html += '<div class="sr-main">' +
+        '<div class="sr-badge late">🌙 오늘 약은 아직이에요</div>' +
+        (p.on && !tr.empty
+          ? '<div class="sr-pouch dim"><div class="sr-pouch-lab">다음 약포지</div>' +
+              '<div class="sr-pouch-num">' + padTo(tr.next, p.total) + '<span>/ ' + p.total + '</span></div>' +
+              '<div class="sr-pouch-hint">지금은 드실 시간이 아니에요</div></div>'
+          : '') +
+        '<div class="sr-next">' + (Object.keys(d.slots).length ? '다음 약은 ' : '첫 약은 ') + f.ico + ' <b>' + f.label + ' ' + esc(slotClock(st.cfg, f.id)) + '</b>이에요</div>' +
+        '<div class="sr-before-note">시간이 되면 큰 버튼이 나타나요.<br>잠깐 잊고 누르는 일이 없도록 버튼을 숨겼어요.</div>' +
+      '</div>';
+    } else if (v.take) {
       var s = v.take;
       var meal = st.cfg.slots[s.id] && st.cfg.slots[s.id].meal;
       html += '<div class="sr-main">';
@@ -3421,6 +3706,7 @@
       }
       html += '</div>';
       html += '<button class="sr-btn" data-a="sr-take">약 먹었어요</button>';
+      html += '<button class="sr-skip" data-a="sr-skip">지금은 못 먹었어요</button>';
     } else if (v.already) {
       var w = v.already;
       var rec = d.slots[w.id] || {};
@@ -3456,6 +3742,9 @@
         '방금 누른 거 실수예요<small id="srUndoCd">취소하기 · ' + leftS + '초 안에 누르면 되돌려요</small></button>';
     }
 
+    /* v4.7 약사가 남긴 한마디 — 약을 먹는 사람 화면에 가장 크게 */
+    html += srCaution(st);
+
     /* v4.4 스스로 관리 — 켠 것만 (혈압 일지·혈당 일지) */
     html += seniorCareRows(st, sc);
 
@@ -3472,9 +3761,17 @@
     }
     if (App.sr) html += seniorOverlay(st);
 
+    html += pharmFoot(st);
     html += '<div class="sr-foot">안심핑 · ' + esc(whoOf(st)) + '</div>';
     html += '</div>';
     return html;
+  }
+
+  /* v4.7 — 약사가 남긴 한마디 (어르신 화면) */
+  function srCaution(st) {
+    var c = String((st.cfg && st.cfg.caution) || '').trim();
+    if (!c) return '';
+    return '<div class="sr-caution"><div class="src-lab">💊 약사가 남긴 한마디</div><div class="src-txt">' + esc(c) + '</div></div>';
   }
 
   /* ---- 어르신: 다른 약 찾기 / 혈압·혈당 ---- */
@@ -3514,6 +3811,15 @@
         '<div class="srm-done-time">' + fmtHM(s.t) + '</div>' +
       '</div>';
       html += '<button class="sr-btn" data-a="sr-close">확인</button>';
+    } else if (s.v === 'skip') {
+      /* v4.7 못 먹었어요 — 이유 하나만 고르면 가족 화면에 바로 보입니다 */
+      html += '<div class="srm-head"><b>' + slotLabel(s.slot) + '약, 왜 못 드셨어요?</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
+      html += '<div class="srm-q">가까운 이유를 하나만 눌러 주세요</div>';
+      [['속이 안 좋아요', '🤢'], ['식사 전이에요', '🍚'], ['약이 없어요', '📭'], ['병원에서 하지 말래요', '🏥']].forEach(function (r) {
+        html += '<button class="sr-btn sr-skipwhy" data-a="sr-skip-reason" data-v="' + esc(r[0]) + '">' + r[1] + ' ' + esc(r[0]) + '</button>';
+      });
+      html += '<div class="srm-back2">가족 화면에 바로 보여요. 드시지 않았으니 <b>복약 완료로 세지 않아요</b>.</div>' +
+        '<button class="srm-back" data-a="sr-close">닫기</button>';
     } else if (s.v === 'vitals') {
       html += '<div class="srm-head"><b>혈압·혈당</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
       html += '<div class="srm-q">무엇을 적을까요?</div>';
@@ -3567,15 +3873,42 @@
   /* ---- 자녀 화면 (v3.2: 탭 4개 / v3.3: 날짜 이동) ---- */
   function renderFamily(st) {
     var day = App.tab === 'today' ? curDay() : dayKey();
-    var html = topbar() + elderHead(st, '자녀 보기', day) + tabsBar() + bioTipBanner(st);
+    var html = topbar() + demoBar() + demoBanner() + elderHead(st, '자녀 보기', day) + tabsBar() + bioTipBanner(st) + newRoomCard(st);
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
     else html += dayNav() + familyToday(st);
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
+    html += pharmFoot(st);
     html += '<div class="footnote">' + (st.cfg.elder ? esc(whoOf(st)) + ' · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
     return html;
   }
+
+  /* v4.7 약국 꼬리말 — 설정에 약국 이름이 있을 때만 */
+  function pharmFoot(st) {
+    var ph = (st.cfg && st.cfg.pharmacy) || {};
+    var nm = String(ph.name || '').trim();
+    if (!nm) return '';
+    var tel = String(ph.phone || '').replace(/[^0-9+]/g, '');
+    return '<div class="pharm-foot">💊 <b>' + esc(nm) + '</b>' +
+      (ph.phone ? ' · ' + esc(ph.phone) : '') +
+      (tel ? ' <a href="tel:' + esc(tel) + '">전화</a>' : '') +
+    '</div>';
+  }
+
+  /* v4.7 방을 막 만든 기기 — 가족 링크 보관 카드 (한 번만) */
+  function newRoomCard(st) {
+    if (Sync.room === DEMO_ROOM || roomNewTip() === '') return '';
+    if (roleNow(st) !== 'family') return '';
+    return '<div class="card famlink-card">' +
+      '<h3>🔑 가족 링크를 보관해 두세요</h3>' +
+      '<div class="fl-sub">방금 만든 방은 이 <b>가족 링크</b>가 유일한 열쇠예요. 폰을 바꾸거나 브라우저 기록을 지우면 링크를 잃습니다. 카톡 <b>나에게 보내기</b>로 보관해 두세요.</div>' +
+      '<div class="sh-qr">' + qrSvg(linkFor('family', st), 160) + '</div>' +
+      '<div class="btn-row"><button type="button" class="btn-primary" data-a="copy-family">가족 링크 복사</button>' +
+      '<button type="button" class="btn-ghost" data-a="newroom-tip-off">닫기</button></div>' +
+    '</div>';
+  }
+  function roomNewTip() { return lsGet('ansim:newroom:' + Sync.room) || ''; }
 
   /* 자녀: 오늘 체크 탭 (v3.3: 지난 날짜는 보완 체크) */
   function familyToday(st) {
@@ -3590,6 +3923,9 @@
     html += pouchFixRow(st);
     html += handoverCard(st, day, false);
     html += thanksCard(st);
+    if (cfg.caution) {
+      html += '<div class="caution"><b>💊 약사 주의사항</b><span>' + esc(cfg.caution) + '</span></div>';
+    }
     /* 정규 복약 — 확인 (지난 날짜는 눌러서 보완) */
     html += '<div class="card"><h3>💊 ' + (isToday ? '오늘 정규 복약' : fmtShort(day) + ' 정규 복약') +
       '<span class="side">' + (isToday ? fmtDay(day) : relDay(day)) + '</span></h3>';
@@ -3597,15 +3933,18 @@
     slots.forEach(function (s) {
       var rec = d.slots[s.id];
       var meal = cfg.slots[s.id].meal;
+      var stq = (!rec && isToday) ? slotState(cfg, s.id) : null;
       var tag = rec
-        ? (rec.bf ? '보완 기록' : (rec.p ? pouchShort(rec.p, rec.pt || pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료')
-        : (isToday ? '아직' : '눌러서 보완');
-      html += '<div class="slot-line' + (rec ? ' done' : '') + (isToday ? '' : ' tap') + '"' +
+        ? (rec.skip ? '못 먹음' + (rec.reason ? ' (' + rec.reason + ')' : '')
+          : (rec.bf ? '보완 기록' : (rec.p ? pouchShort(rec.p, rec.pt || pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료'))
+        : (stq ? stq.text : (isToday ? '아직' : '눌러서 보완'));
+      html += '<div class="slot-line' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (isToday ? '' : ' tap') + '"' +
         (isToday ? '' : ' data-a="slot" data-v="' + s.id + '" role="button" tabindex="0"') + '>' +
         '<span class="s-ico">' + s.ico + '</span>' +
         '<span class="s-name">' + s.label + '</span>' +
         (s.meal && meal ? '<span class="s-badge">' + esc(meal) + '</span>' : '') +
         (cycleLabel(cfg, s.id) ? '<span class="s-badge cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
+        (stq && stq.cls ? '<span class="s-badge wait">' + stq.text + '</span>' : '') +
         '<span class="s-time">' + tag + '</span>' +
       '</div>';
     });
@@ -4157,18 +4496,34 @@
   function settingsPush(st) {
     var pc = pushCfg(st);
     var html = '<div class="card"><h3>📲 실시간 푸시 알림<span class="side">ntfy</span></h3>';
+    html += '<div class="push-warn">⚠️ ntfy 토픽은 <b>이름을 아는 사람이면 누구나 구독</b>할 수 있는 공개 채널이에요. <b>[새로 만들기]</b>로 무작위 이름을 쓰고 가족에게만 알려 주세요. 알림 본문에는 약·시각이 들어갑니다.</div>';
     html += '<div class="row-line"><span class="r-lab">알림 보내기</span>' +
       '<button type="button" class="switch' + (pc.on ? ' on' : '') + '" data-a="push-toggle" aria-pressed="' + (pc.on ? 'true' : 'false') + '" aria-label="푸시 알림 ' + (pc.on ? '끄기' : '켜기') + '"></button></div>';
     html += '<label class="field"><span class="lab">ntfy 토픽 이름 (영문·숫자·-·_ 3~64자)</span>' +
-      '<div class="push-row"><input id="pushTopic" type="text" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: ansim-kim-7x2p" value="' + esc(pc.raw) + '">' +
+      '<div class="push-row"><input id="pushTopic" type="text" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: ansim-7k2p9x4m" value="' + esc(pc.raw) + '">' +
       '<button type="button" class="btn-ghost" data-a="push-gen">새로 만들기</button></div></label>';
     html += '<div class="push-sub">' + (pc.topic
       ? '폰 ntfy 앱에서 <b>ntfy.sh/' + esc(pc.topic) + '</b> 를 구독하세요'
-      : '토픽을 정하면 복약 체크·자녀 마음이 폰 알림으로 갑니다.') + '</div>';
+      : '토픽을 정하면 복약 체크·자녀 마음이 폰 알림으로 갑니다. 처음에는 [새로 만들기]를 권해요.') + '</div>';
+    html += '<div class="row-line"><span class="r-lab">알림에 성함 넣지 않기</span>' +
+      '<button type="button" class="switch' + (pc.noname ? ' on' : '') + '" data-a="push-noname" aria-pressed="' + (pc.noname ? 'true' : 'false') + '" aria-label="알림에 성함 넣지 않기 ' + (pc.noname ? '끄기' : '켜기') + '"></button></div>';
     html += '<div class="btn-row"><button type="button" class="btn-ghost" data-a="push-test">🔔 테스트 알림</button>' +
       '<button type="button" class="btn-ghost" data-a="push-save">토픽 저장</button></div>';
     html += '<div class="footnote" style="text-align:left">폰에 ntfy 앱을 설치하고 같은 토픽을 구독하면, 브라우저를 닫아도 잠금 화면에 알림이 옵니다. 카카오 알림톡은 사업자 계정·발신프로필 등록이 필요해 여기서는 안내만 합니다.</div>';
     return html + '</div>';
+  }
+
+  /* v4.7 우리 약국 — 어르신·자녀 화면과 진료 요약서에 함께 보입니다 */
+  function settingsPharmacy(st) {
+    var cfg = App.cfgDraft || st.cfg;
+    var ph = Object.assign({}, DEFAULT_CONFIG.pharmacy, cfg.pharmacy || {});
+    return '<div class="card"><h3>💊 우리 약국<span class="side">' + (ph.name ? esc(ph.name) : '입력 전') + '</span></h3>' +
+      '<label class="field"><span class="lab">약국 이름</span>' +
+        '<input id="phName" type="text" maxlength="30" placeholder="예: 감성약국" value="' + esc(ph.name) + '"></label>' +
+      '<label class="field"><span class="lab">전화번호 (어르신 화면에 전화 버튼)</span>' +
+        '<input id="phPhone" type="tel" maxlength="20" inputmode="tel" placeholder="예: 032-000-0000" value="' + esc(ph.phone) + '"></label>' +
+      '<div class="footnote" style="text-align:left">적으면 어르신·자녀 화면 꼬리말과 진료 요약서에 <b>약국 이름·전화</b>가 함께 나옵니다. 비워 두면 표시하지 않아요. [설정 저장]을 눌러야 반영됩니다.</div>' +
+    '</div>';
   }
 
   function settingsLinks(st) {
@@ -4213,16 +4568,30 @@
     try { s = JSON.stringify(Array.from(Sync.ops.values())); } catch (e) { return 0; }
     return s.length;
   }
+  /* v4.7 — 내보내기에서 방 열쇠·PIN을 빼기 (병원·보험사에 보내도 방을 공개하지 않게) */
+  function stripSecrets(cfg) {
+    var c = clone(cfg || {});
+    delete c.tokens;
+    delete c.tokenOnly;
+    delete c.pin;
+    return c;
+  }
   function exportJson(st) {
+    var cfgSafe = stripSecrets(st.cfg);
+    var opsSafe = Array.from(Sync.ops.values()).map(function (o) {
+      if (o && o.k === 'config' && o.v) return Object.assign({}, o, { v: stripSecrets(o.v) });
+      return o;
+    });
     var payload = {
+      안내: '이 파일에는 방 열쇠(가족·요양보호사·어르신 링크)와 방 잠금 PIN이 들어 있지 않습니다. 병원·보험 제출에 쓸 수 있습니다. 열쇠는 앱 [설정 → 내 가족 링크 백업]에서 따로 보관하세요.',
       app: '안심핑', build: BUILD, exported_at: new Date().toISOString(),
       room: Sync.room,
       consent_at: lsGet(CONSENT_ROOM + Sync.room) || lsGet(CONSENT_KEY) || '',
-      config: st.cfg, sched: st.sched, days: st.days, meds: st.meds, vitals: st.vitals,
-      ops: Array.from(Sync.ops.values())
+      config: cfgSafe, sched: st.sched, days: st.days, meds: st.meds, vitals: st.vitals,
+      ops: opsSafe
     };
     var ok = downloadFile('ansim-' + Sync.room + '-' + dayKey() + '.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-    toast(ok ? '기록을 JSON으로 내려받았어요' : '내보내지 못했어요');
+    toast(ok ? '기록을 내려받았어요 — 방 열쇠는 들어 있지 않아요' : '내보내지 못했어요');
   }
   function csvEsc(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
   function exportCsv(st) {
@@ -4259,34 +4628,69 @@
       '오류: ' + (errs.length ? errs.join(' | ') : '없음')
     ].join('\n');
   }
+  /* v4.7 — 마지막 약 설정 변경(누가·언제)과 동의 기록 확인 */
+  function lastCfgChange() {
+    var best = null;
+    Sync.ops.forEach(function (o) {
+      if (!o || o.k !== 'config' || !o.by) return;
+      if (!best || (o.t || 0) > (best.t || 0)) best = o;
+    });
+    return best;
+  }
+  function hasConsentOp() {
+    var found = false;
+    Sync.ops.forEach(function (o) { if (o && o.k === 'consent' && !(o.v && o.v.withdrawn)) found = true; });
+    return found;
+  }
+  function roleName(r) {
+    return r === 'family' ? '자녀' : r === 'senior' ? '어르신' : r === 'caregiver' ? '요양보호사' : '이 기기';
+  }
   function settingsData(st) {
     var kb = Math.round(opsBytes() / 102.4) / 10;
     var consentAt = lsGet(CONSENT_ROOM + Sync.room) || lsGet(CONSENT_KEY) || '';
     var cd = consentAt ? new Date(consentAt) : null;
     var consentTxt = (cd && !isNaN(cd.getTime())) ? fmtShort(dayKey(cd)) + ' ' + pad(cd.getHours()) + ':' + pad(cd.getMinutes()) : '—';
     var lastSync = Sync.lastRecv ? fmtHM(Sync.lastRecv) : '—';
+    var lc = lastCfgChange();
+    var savedAt = lastOpAt();
+    var savedDays = savedAt ? Math.floor((Date.now() - savedAt) / 864e5) : 0;
+    var nOps = Sync.ops.size;
     var html = '';
     html += '<div class="card"><h3>🔐 개인정보 · 동의<span class="side">' + (consentAt ? '동의함' : '확인 필요') + '</span></h3>' +
       '<div class="kv"><span class="k">동의 시각</span><span class="v">' + consentTxt + '</span></div>' +
+      (hasConsentOp() ? '' : '<div class="consent-banner">🤝 동의 기록이 서버에 아직 없어요. 아래 [동의 내용 보기]에서 한 번만 [동의하고 시작]을 눌러 주시면 기록이 남습니다.</div>') +
       '<div class="btn-row"><a class="btn-ghost" href="' + PRIVACY_URL + '" target="_blank" rel="noopener" style="text-decoration:none;display:flex;align-items:center;justify-content:center">📄 처리방침·약관</a>' +
-      '<button type="button" class="btn-ghost" data-a="consent-view">동의 내용 보기</button></div></div>';
+      '<button type="button" class="btn-ghost" data-a="consent-view">동의 내용 보기</button></div>' +
+      '<button type="button" class="btn-ghost" style="width:100%;margin-top:8px;min-height:46px" data-a="consent-withdraw">동의 철회 · 기록 삭제</button>' +
+      '<div class="footnote" style="text-align:left">동의를 철회하면 이 방의 기록을 모든 기기에서 지우고 동의 기록을 남깁니다. 링크(설정)는 그대로라 다시 동의하면 이어서 쓸 수 있어요.</div></div>';
+
+    /* v4.7 가족 링크 백업 — 백업 파일과 따로 보관 */
+    if (roleNow(st) === 'family' && Sync.room !== DEMO_ROOM) {
+      html += '<div class="card famlink-card"><h3>🔑 내 가족 링크 백업<span class="side">열쇠</span></h3>' +
+        '<div class="fl-sub">이 링크가 이 방의 <b>유일한 열쇠</b>예요. 폰을 바꾸거나 브라우저 기록을 지우기 전에 복사해 두세요.</div>' +
+        '<div class="sh-qr">' + qrSvg(linkFor('family', st), 148) + '</div>' +
+        '<button type="button" class="btn-ghost" style="width:100%;min-height:50px" data-a="copy-family">가족 링크 복사</button></div>';
+    }
 
     html += '<div class="card"><h3>📦 내 기록 백업<span class="side">' + kb + 'KB</span></h3>' +
       '<div class="kv"><span class="k">저장 대기</span><span class="v">' + Sync.pendingCount() + '건 · 마지막 동기화 ' + lastSync + '</span></div>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="export-json">JSON으로 내려받기</button>' +
       '<button type="button" class="btn-ghost" data-a="export-csv">표(CSV)로 내려받기</button></div>' +
-      '<div class="footnote" style="text-align:left">기기를 바꾸거나 서비스를 그만둘 때 보관하세요. 병원·보험 제출에도 쓸 수 있어요.</div></div>';
+      '<div class="footnote" style="text-align:left">기기를 바꾸거나 서비스를 그만둘 때 보관하세요. <b>이 파일에는 방 열쇠(링크)가 들어 있지 않아</b> 병원·보험 제출에 쓸 수 있어요. 열쇠는 위 <b>가족 링크</b>로 따로 보관하세요.</div></div>';
 
     html += '<div class="card"><h3>🗑 방 정리<span class="side">방 ' + esc(Sync.room) + '</span></h3>' +
       (roleNow(st) === 'family'
         ? '<div class="btn-row"><button type="button" class="btn-danger" data-a="room-purge">이 방 데이터 전체 초기화</button></div>'
         : '<div class="footnote" style="text-align:left;margin:0 0 10px">방 초기화는 <b>방 주인(자녀) 링크</b>에서만 할 수 있어요.</div>') +
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:8px;min-height:48px" data-a="room-leave">이 기기에서 방 나가기</button>' +
-      '<div class="footnote" style="text-align:left">초기화는 모든 기기 화면의 기록을 지우고 서버에도 초기화를 보냅니다(설정·링크는 유지, 되돌릴 수 없어요). 나가기는 이 기기에 저장된 사본만 지우고 서버 기록은 남습니다.</div></div>';
+      '<div class="footnote" style="text-align:left">초기화는 모든 기기 화면의 기록을 지우고 서버에는 <b>초기화 기록</b>만 남깁니다(설정·링크는 유지, 되돌릴 수 없어요). 나가기는 이 기기에 저장된 사본만 지우고 서버 기록은 남습니다.</div></div>';
 
     html += '<div class="card"><h3>ℹ️ 앱 정보<span class="side">' + BUILD + '</span></h3>' +
       '<div class="kv"><span class="k">빌드</span><span class="v">' + BUILD + ' · ' + BUILD_AT + '</span></div>' +
       '<div class="kv"><span class="k">연결</span><span class="v">' + (Sync.adapter === 'supabase' ? '클라우드' : '이 기기') + (Sync.apiMode ? ' · ' + (Sync.apiMode === 'rpc' ? 'RPC' : '테이블') : '') + '</span></div>' +
+      '<div class="kv"><span class="k">기록</span><span class="v">' + nOps.toLocaleString('ko-KR') + ' / 50,000건' + (nOps > 45000 ? ' · 오래된 사진·기록을 정리해 주세요' : '') + '</span></div>' +
+      '<div class="kv"><span class="k">마지막 저장</span><span class="v">' + (savedAt ? (savedDays ? savedDays + '일 전' : '오늘') : '—') + ' · 마지막 사용 후 180일이 지나면 정리됩니다</span></div>' +
+      (lc ? '<div class="kv"><span class="k">약 설정 변경</span><span class="v">' + esc(roleName(lc.by)) + ' · ' + fmtShort(dayKey(new Date(lc.t))) + ' ' + fmtHM(lc.t) + '</span></div>' : '') +
       '<div class="kv"><span class="k">상태</span><span class="v">' + (navigator.onLine ? '온라인' : '오프라인') + ' · 저장 대기 ' + Sync.pendingCount() + '건 · 마지막 동기화 ' + lastSync + '</span></div>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="err-copy">오류 신고 내용 복사</button>' +
       '<a class="btn-ghost" href="mailto:angelsanho@gmail.com" style="text-decoration:none;display:flex;align-items:center;justify-content:center">✉️ 문의</a></div>' +
@@ -4314,6 +4718,9 @@
       '<label class="field" style="margin-bottom:0"><span class="lab">성함</span>' +
       '<input id="elderName" type="text" maxlength="12" placeholder="예: 김순자" value="' + esc(cfg.elder || '') + '"></label>' +
       '</div>';
+
+    /* v4.7 우리 약국 */
+    html += settingsPharmacy(st);
 
     /* v3.4 방 잠금 PIN */
     html += settingsPin(st);
@@ -4461,7 +4868,7 @@
     /* 약사 주의사항 */
     html += '<div class="card"><h3>📝 약사 주의사항</h3>' +
       '<textarea id="caution" class="memo" style="min-height:96px;padding:12px 14px;line-height:1.5" placeholder="예: 변비약은 물 한 컵 이상과 함께 드세요.">' + esc(cfg.caution || '') + '</textarea>' +
-      '<div class="footnote" style="text-align:left">이 내용은 요양보호사 화면에 그대로 보입니다.</div>' +
+      '<div class="footnote" style="text-align:left">이 내용은 <b>요양보호사·어르신 화면</b>과 <b>진료용 한 달 요약서</b>에 그대로 보입니다.</div>' +
       '</div>';
 
     html += '<button class="btn-primary" data-a="savecfg">설정 저장</button>';
@@ -4998,6 +5405,30 @@
     el._t = setTimeout(function () { el.classList.remove('show'); }, 1800);
   }
 
+  /* v4.7 — 되돌리기 버튼이 있는 스낵바 (취소 5초) */
+  function snack(msg, btn, cb) {
+    var el = document.getElementById('snack');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'snack';
+      el.className = 'snack';
+      el.setAttribute('role', 'status');
+      document.body.appendChild(el);
+    }
+    el.innerHTML = '<span>' + esc(msg) + '</span><button type="button">' + esc(btn) + '</button>';
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(function () { el.classList.remove('show'); el.innerHTML = ''; }, 5000);
+    var b = el.querySelector('button');
+    if (b) b.onclick = function () {
+      clearTimeout(el._t);
+      el.classList.remove('show');
+      el.innerHTML = '';
+      try { cb(); } catch (e) {}
+    };
+    return el;
+  }
+
   async function copyText(text) {
     try {
       await navigator.clipboard.writeText(text);
@@ -5098,6 +5529,20 @@
       if (lu) location.href = location.pathname + lu; else render();
       return;
     }
+    if (a === 'open-room') {
+      var rk = lsGet('ansim:ktoken:' + v) || '';
+      location.href = location.pathname + '?room=' + encodeURIComponent(v) + (rk ? '#k=' + encodeURIComponent(rk) : '');
+      return;
+    }
+    if (a === 'room-forget') {
+      var fwd = myRooms().filter(function (r) { return r.id === v; })[0];
+      if (!window.confirm('이 기기 목록에서 "' + (fwd && fwd.elder ? fwd.elder + ' 어르신' : v) + '" 방을 지울까요? (서버 기록은 남고, 다시 링크로 열 수 있어요)')) return;
+      ['ansimping:' + v, 'ansim:queue:' + v, 'ansim:cursor:' + v, 'ansim:ktoken:' + v, 'ansim:bio:' + v, 'ansim:unlocked:' + v, 'ansim:consent:room:' + v].forEach(lsDel);
+      var lr = lsGet(LAST_ROOM) || '';
+      if (lr.indexOf(v) >= 0) lsDel(LAST_ROOM);
+      render();
+      return;
+    }
     if (a === 'retry-now') {
       Sync.probeState = '';
       Sync.tokenMismatch = false;
@@ -5108,12 +5553,55 @@
       return;
     }
     if (a === 'inapp-off') { App.inAppOff = true; render(); return; }
+    if (a === 'skew-off') { App.skewOff = true; render(); return; }
+    if (a === 'stale-off') { App.staleOff = true; render(); return; }
+    if (a === 'keep-alive') {
+      /* v4.7 방 정리 예정 — 한 번 저장하면 180일 기한이 새로 시작됩니다 */
+      Sync.send({ k: 'config', v: clone(st.cfg), by: roleNow(st) });
+      toast('이 방을 계속 보관할게요 — 오늘 날짜로 저장했어요');
+      render();
+      return;
+    }
+    if (a === 'demo-role') {
+      if (Sync.room !== DEMO_ROOM) return;
+      if (v !== 'family' && v !== 'caregiver' && v !== 'senior') return;
+      App.mode = v;
+      App.tab = 'today';
+      App.viewDay = dayKey();
+      App.cfgDraft = null;
+      App.sr = null;
+      App.srStats = null;
+      App.k = '';
+      App.entryMode = true;
+      try {
+        var ud = new URL(location.href);
+        ud.hash = '';
+        ud.searchParams.set('mode', v);
+        history.replaceState(null, '', ud.pathname + '?' + ud.searchParams.toString());
+      } catch (e) {}
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      toast(v === 'senior' ? '어르신 화면 — 큰 버튼 하나' : v === 'caregiver' ? '요양보호사 화면 — 약 체크 2초' : '자녀 화면 — 확인과 설정');
+      return;
+    }
+    if (a === 'demo-banner-off') { App.demoBannerOff = true; render(); return; }
+    if (a === 'copy-family') {
+      var okFam = await copyText(linkFor('family', st));
+      toast(okFam ? '가족 링크를 복사했어요 — 카톡 나에게 보내기로 보관하세요' : '복사하지 못했어요');
+      return;
+    }
+    if (a === 'newroom-tip-off') { lsDel('ansim:newroom:' + Sync.room); render(); return; }
     if (a === 'cs-ok') {
       if (!(App.consentChk.a && App.consentChk.b)) return;
       if (!App.room) { App.consentOpen = false; createRoom(); return; }
       setConsent(Sync.room);
-      /* v4.6 동의 기록을 방 기록에도 남깁니다(언제·어떤 역할 링크로·어느 처리방침 판에 동의했는지) */
-      if (Sync.room !== DEMO_ROOM) Sync.send(consentOp(App.mode));
+      /* v4.7 동의 역할은 '주소의 ?mode='가 아니라 검증된 링크 열쇠에서 계산합니다.
+         (가족 링크로 들어와 동의해도 caregiver로 남던 문제) */
+      if (Sync.room !== DEMO_ROOM) {
+        var cRole = modeOfToken(st, App.k || storedToken()) || roleNow(st);
+        var cEntry = /[?&]mode=/.test(location.search + location.hash) ? 'link' : (App.k || storedToken() ? 'token' : 'mode');
+        Sync.send(consentOp(cRole, { entry: cEntry }));
+      }
       App.consentOpen = false;
       App.consentFrom = '';
       render();
@@ -5131,6 +5619,20 @@
       App.consentFrom = 'view';
       App.consentOpen = true;
       render();
+      return;
+    }
+    if (a === 'consent-withdraw') {
+      /* v4.7 동의 철회 — 기록을 지우고 철회 기록을 남깁니다 */
+      if (!window.confirm('동의를 철회하고 이 방의 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
+      if (!window.confirm('정말 철회합니다. 먼저 [내 기록 백업]으로 내려받으셨나요?')) return;
+      var wRole = roleNow(st);
+      Sync.purge().then(function () {
+        if (Sync.room !== DEMO_ROOM) Sync.send(consentOp(wRole, { withdrawn: true }));
+        lsDel(CONSENT_KEY);
+        lsDel(CONSENT_ROOM + Sync.room);
+        toast('동의를 철회했어요 — 이 방의 기록을 지웠습니다');
+        render();
+      });
       return;
     }
     if (a === 'share') { openSheet(); return; }
@@ -5276,6 +5778,18 @@
     }
     if (a === 'day-go') {
       App.viewDay = (v && v <= dayKey()) ? v : dayKey();
+      App.dayPick = false;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (a === 'day-pick') { App.dayPick = !App.dayPick; render(); return; }
+    if (a === 'day-pick-apply') {
+      var dpEl = document.getElementById('dayPickInp');
+      var dpVal = dpEl ? String(dpEl.value || '') : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dpVal) || dpVal > dayKey()) { toast('오늘까지만 볼 수 있어요'); return; }
+      App.viewDay = dpVal;
+      App.dayPick = false;
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -5528,12 +6042,12 @@
     }
     if (a === 'room-purge') {
       if (roleNow(st) !== 'family') { toast('방 초기화는 방 주인(자녀) 링크에서만 할 수 있어요'); return; }
-      if (!window.confirm('이 방의 복약·건강 기록을 모든 기기와 서버에서 지울까요? 되돌릴 수 없어요.')) return;
+      if (!window.confirm('이 방의 복약·건강 기록을 모든 기기 화면에서 지울까요? (서버에는 초기화 기록만 남습니다) 되돌릴 수 없어요.')) return;
       if (!window.confirm('정말 지웁니다. 먼저 [내 기록 백업]으로 내려받으셨나요?')) return;
       Sync.purge().then(function (res) {
         toast(!res
           ? '방 기록을 초기화했어요'
-          : res.server ? '모든 기기와 서버에서 기록을 초기화했어요'
+          : res.server ? '모든 기기에서 기록을 지웠어요 — 서버에는 초기화 기록만 남아요'
           : navigator.onLine ? '이 기기에서 초기화했어요 — 서버 반영을 다시 시도할게요'
           : '오프라인이라 이 기기에서만 초기화했어요 — 연결되면 서버에도 보내요');
         render();
@@ -5555,19 +6069,33 @@
       var qp = clone(st.cfg);
       qp.push = Object.assign({}, DEFAULT_CONFIG.push, qp.push || {});
       qp.push.on = !(qp.push.on !== false);
+      /* v4.7 알림을 처음 켜면 무작위 토픽을 먼저 만들어 둡니다 (방 번호·성함이 드러나지 않게) */
+      if (qp.push.on && !/^[A-Za-z0-9_-]{3,64}$/.test(String(qp.push.topic || ''))) {
+        qp.push.topic = 'ansim-' + randToken(8);
+      }
       App.cfgDraft = clone(qp);
       App.cfgSig = JSON.stringify(qp);
-      Sync.send({ k: 'config', v: qp });
+      Sync.send({ k: 'config', v: qp, by: roleNow(st) });
       toast(qp.push.on ? '푸시 알림을 켰어요' : '푸시 알림을 꺼어요');
+      render();
+      return;
+    }
+    if (a === 'push-noname') {
+      var pnCfg = clone(st.cfg);
+      pnCfg.push = Object.assign({}, DEFAULT_CONFIG.push, pnCfg.push || {});
+      pnCfg.push.noname = !pnCfg.push.noname;
+      App.cfgDraft = clone(pnCfg);
+      App.cfgSig = JSON.stringify(pnCfg);
+      Sync.send({ k: 'config', v: pnCfg, by: roleNow(st) });
+      toast(pnCfg.push.noname ? '알림 본문에 성함을 넣지 않아요' : '알림 본문에 성함을 넣어요');
+      render();
       return;
     }
     if (a === 'push-gen') {
-      var ch = '23456789abcdefghjkmnpqrstuvwxyz';
-      var code = '';
-      for (var ci = 0; ci < 6; ci++) code += ch.charAt(Math.floor(Math.random() * ch.length));
+      var gt = 'ansim-' + randToken(8);
       var gEl = document.getElementById('pushTopic');
-      if (gEl) gEl.value = 'ansim-' + code;
-      toast('토픽을 만들었어요 — [토픽 저장]을 눌러 주세요');
+      if (gEl) gEl.value = gt;
+      toast('무작위 토픽을 만들었어요 — [토픽 저장]을 눌러 주세요');
       return;
     }
     if (a === 'push-save') {
@@ -5587,7 +6115,7 @@
       var top = String(ttEl ? ttEl.value : pushCfg(st).topic).trim();
       if (!/^[A-Za-z0-9_-]{3,64}$/.test(top)) { toast('토픽 이름을 먼저 정해 주세요 (예: ansim-kim-7x2p)'); return; }
       toast('테스트 알림을 보내는 중…');
-      ntfySend(top, '🔔 안심핑 테스트 알림', whoOf(st) + ' 방 · ' + fmtHM(Date.now()) + ' · 이 알림이 오면 연결 성공이에요', ['bell'])
+      ntfySend(top, '🔔 안심핑 테스트 알림', pushWho(st) + ' 방 · ' + fmtHM(Date.now()) + ' · 이 알림이 오면 연결 성공이에요', ['bell'])
         .then(function (ok) { toast(ok ? '테스트 알림을 보냈어요 — 폰 ntfy 앱에서 확인해 보세요' : '보내지 못했어요 — 토픽·인터넷을 확인해 주세요'); });
       return;
     }
@@ -5595,7 +6123,7 @@
     /* v3.4 자녀 원터치 감사 */
     if (a === 'thanks') {
       Sync.send({ k: 'thanks', v: v, t: Date.now() });
-      pushNotify(st, '👏 자녀가 마음을 보냈어요', v + ' · ' + whoOf(st) + '', ['heart']);
+      pushNotify(st, '👏 자녀가 마음을 보냈어요', v + ' · ' + pushWho(st) + '', ['heart']);
       toast('마음을 보냈어요 ' + v);
       return;
     }
@@ -5768,18 +6296,52 @@
       var vday = curDay();
       var vis = vday === dayKey();
       var rec = d.slots[v];
+      var byRole = roleNow(st);
       if (rec) {
-        Sync.send({ k: 'slot', date: vday, slot: v, v: false });
-        toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 체크를 취소했어요');
+        /* v4.7 오터치 방지 — 완료된 약은 두 번째 탭에서만 취소, 5초 되돌리기 */
+        var arm = App.slotCancelArm;
+        if (!(arm && arm.slot === v && arm.day === vday && Date.now() - arm.t < 3000)) {
+          App.slotCancelArm = { slot: v, day: vday, t: Date.now() };
+          toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + '약 체크를 취소하려면 한 번 더 눌러 주세요');
+          return;
+        }
+        App.slotCancelArm = null;
+        var prev = { t: rec.t, p: rec.p, pt: rec.pt, bf: rec.bf };
+        Sync.send({ k: 'slot', date: vday, slot: v, v: false, by: byRole });
+        snack((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + '약 체크를 취소했어요', '되돌리기', function () {
+          /* 되돌리기 op는 지금 시각으로 보내야 취소 op보다 뒤에 정렬됩니다 */
+          Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: prev.p == null ? null : prev.p, pt: prev.pt == null ? null : prev.pt, t: Date.now(), bf: !!prev.bf, by: byRole });
+          toast('체크를 되돌렸어요');
+        });
         return;
       }
       var pc0 = pouchCfg(st);
       var tr0 = pouchTrack(st);
       var pn = (vis && pc0.on && !tr0.empty) ? tr0.next : null;
-      Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: pn, pt: pn ? pc0.total : null, t: opStamp(vday, v), bf: !vis });
+      Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: pn, pt: pn ? pc0.total : null, t: opStamp(vday, v), bf: !vis, by: byRole });
       toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : '') + (vis ? '' : ' (보완)'));
       /* v3.4 폰 푸시 — 실패해도 체크는 그대로 저장됩니다 */
-      if (vis) pushNotify(st, '💊 ' + slotLabel(v) + ' 약 복용', whoOf(st) + ' · ' + (pn ? pouchShort(pn, pc0.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
+      if (vis) pushNotify(st, '💊 ' + slotLabel(v) + ' 약 복용', pushWho(st) + ' · ' + (pn ? pouchShort(pn, pc0.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
+      return;
+    }
+    if (a === 'sr-skip') {
+      /* v4.7 어르신 — 지금은 못 먹었어요: 이유를 고르는 화면 */
+      var svs = seniorView(st);
+      var skSlot = svs.take ? svs.take.id : '';
+      if (!skSlot) return;
+      App.sr = { v: 'skip', slot: skSlot };
+      render();
+      return;
+    }
+    if (a === 'sr-skip-reason') {
+      var sks = App.sr;
+      if (!sks || sks.v !== 'skip') return;
+      Sync.send({ k: 'slot', date: today(), slot: sks.slot, v: 'skip', reason: v, by: 'senior' });
+      App.sr = null;
+      App.srUndo = { slot: sks.slot, t: Date.now(), day: today(), skip: true };
+      toast('알려 주셔서 고마워요 — 가족 화면에 바로 보여요');
+      pushNotify(st, '💊 ' + slotLabel(sks.slot) + ' 약 못 먹음', pushWho(st) + ' · ' + v, ['warning']);
+      render();
       return;
     }
     if (a === 'sr-take') {
@@ -5790,17 +6352,17 @@
       if (App.srTap && nowTap - App.srTap < 1500) return;
       App.srTap = nowTap;
       var pn2 = (sv.tr.cfg.on && !sv.tr.empty) ? sv.tr.next : null;
-      Sync.send({ k: 'slot', date: today(), slot: sv.take.id, v: true, p: pn2, pt: pn2 ? sv.tr.cfg.total : null });
+      Sync.send({ k: 'slot', date: today(), slot: sv.take.id, v: true, p: pn2, pt: pn2 ? sv.tr.cfg.total : null, by: 'senior' });
       App.srUndo = { slot: sv.take.id, t: nowTap, day: today() };
       toast('확인했어요 — 실수면 아래 큰 버튼을 눌러 주세요');
-      pushNotify(st, '💊 ' + sv.take.label + ' 약 복용', whoOf(st) + ' · ' + (pn2 ? pouchShort(pn2, sv.tr.cfg.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
+      pushNotify(st, '💊 ' + sv.take.label + ' 약 복용', pushWho(st) + ' · ' + (pn2 ? pouchShort(pn2, sv.tr.cfg.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
       render();
       return;
     }
     if (a === 'sr-cancel') {
       if (!App.srUndo) return;
       var unDay = App.srUndo.day || today();   /* 자정을 넘겨도 체크했던 날짜로 취소 */
-      Sync.send({ k: 'slot', date: unDay, slot: App.srUndo.slot, v: false });
+      Sync.send({ k: 'slot', date: unDay, slot: App.srUndo.slot, v: false, by: 'senior' });
       App.srUndo = null;
       App.srTap = 0;
       toast('알려 주셔서 고마워요 — 눌렀던 기록을 되돌렸어요');
@@ -5950,12 +6512,21 @@
         };
       });
 
+      /* v4.7 우리 약국 */
+      var phN = document.getElementById('phName');
+      var phP = document.getElementById('phPhone');
+      cfg.pharmacy = {
+        name: phN ? String(phN.value).trim().slice(0, 30) : String((cfg.pharmacy && cfg.pharmacy.name) || ''),
+        phone: phP ? String(phP.value).trim().slice(0, 20) : String((cfg.pharmacy && cfg.pharmacy.phone) || ''),
+        addr: String((cfg.pharmacy && cfg.pharmacy.addr) || '')
+      };
+
       /* v3.4 PIN·푸시는 각자 버튼으로 바로 저장되므로, 설정 저장 때는 최신 값을 그대로 싣습니다 */
       cfg.pin = clone((st.cfg && st.cfg.pin) || DEFAULT_CONFIG.pin);
       cfg.push = clone((st.cfg && st.cfg.push) || DEFAULT_CONFIG.push);
       cfg.tokens = clone((st.cfg && st.cfg.tokens) || DEFAULT_CONFIG.tokens);
 
-      Sync.send({ k: 'config', v: clone(cfg) });
+      Sync.send({ k: 'config', v: clone(cfg), by: roleNow(st) });
       App.cfgSig = JSON.stringify(cfg);
       toast('약 설정을 저장했어요');
       return;
@@ -6005,6 +6576,17 @@
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (!el || !el.id) return;
+    if (el.id === 'dayPickInp') {
+      /* v4.7 날짜 고르기 — 고르는 즉시 그 날짜로 */
+      var dv = String(el.value || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dv) && dv <= dayKey()) {
+        App.viewDay = dv;
+        App.dayPick = false;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
     if (el.id === 'csA' || el.id === 'csB') {
       App.consentChk[el.id === 'csA' ? 'a' : 'b'] = !!el.checked;
       var go = document.querySelector('[data-a="cs-ok"]');
@@ -6079,6 +6661,7 @@
       closeSheet();
       closeReport();
       if (App.sr) { App.sr = null; render(); }
+      if (App.dayPick) { App.dayPick = false; render(); }
     }
     if (e.key === 'Enter' && e.target && e.target.id === 'memo') e.target.blur();
     if (e.key === 'Enter' && e.target && e.target.id === 'handover') {

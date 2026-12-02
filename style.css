@@ -1452,3 +1452,147 @@ body.rep-open{overflow:hidden}
 .land-trust{margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--green-soft);color:var(--green-deep);font-size:15px;line-height:1.55;text-align:left;font-weight:600}
 .land-note{margin-top:10px;font-size:13px;color:var(--muted);font-weight:600}
 @media (max-width:360px){.land-who .lw{grid-template-columns:30px 1fr}.land-who .lw span:last-child{grid-column:2}}
+
+/* =========================================================
+   v4.7 — 30대 디테일 (새벽 오판·2초 컷·오터치·지난 약·약사 한마디)
+   ========================================================= */
+
+/* (A2) 날짜 이동 한 줄 */
+.daynav.one{display:flex;align-items:center;gap:6px;padding:6px 8px;margin-bottom:10px}
+.daynav.one .dn-arr{flex:0 0 42px;width:42px;height:42px;min-height:42px}
+.daynav.one .dn-day{flex:1 1 auto;text-align:center;font-size:16px}
+.dn-pick{
+  flex:0 0 auto;min-height:42px;padding:0 12px;border:1.5px solid var(--line-strong);
+  border-radius:10px;background:#fff;font-family:inherit;font-size:13.5px;font-weight:900;color:#3d4a57;
+}
+.dn-pick.on{background:var(--green-soft);border-color:var(--green);color:var(--green-deep)}
+.dn-pick:active{background:#eef2f5}
+.dn-pickrow{display:grid;grid-template-columns:1fr auto auto;gap:7px;align-items:center;margin:-4px 0 10px}
+.dn-pickrow input{
+  min-height:46px;padding:0 10px;border:2px solid var(--line-strong);border-radius:11px;
+  background:#fff;font-family:inherit;font-size:16px;font-weight:800;color:var(--ink);
+}
+.dn-pickrow .btn-ghost{min-height:46px;padding:0 12px;font-size:14px}
+
+/* (A2) 첫 화면 복약 버튼 + 위에 붙는 미니 바 */
+.sec-dose{margin-bottom:14px}
+.sec-dose .sec-title{margin-bottom:8px}
+.dose-sticky{
+  position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:8px;
+  margin:0 -2px 8px;padding:7px 10px;border-radius:12px;
+  background:rgba(255,255,255,.96);border:1px solid var(--line);
+  box-shadow:0 2px 8px rgba(15,30,45,.06);backdrop-filter:blur(6px);
+}
+.dose-sticky b{font-size:15px;font-weight:900;color:var(--green-deep);font-variant-numeric:tabular-nums}
+.dose-sticky span{margin-left:auto;font-size:13.5px;font-weight:800;color:var(--muted);white-space:nowrap}
+.sec-dose-tip{margin-top:8px;text-align:left}
+
+/* (A4) 지난 약·지금 약 표시 */
+.dose.now{border-color:var(--green)}
+.dose.now .dose-st{color:var(--green-deep);font-weight:900}
+.dose.late{border-color:#e6b64c;background:#fffdf6}
+.dose.late .dose-st{color:#8a5a00;font-weight:900}
+.dose.skip{background:#eef1f4;border-color:var(--line-strong);color:#3d4a57}
+.dose.skip .dose-st{color:var(--amber);font-weight:900}
+.dose.skip .dose-st::before{content:"✕ ";font-weight:900}
+.slot-line.skip .s-time{color:var(--amber);font-weight:900}
+.tsum-miss{
+  margin:2px 0 8px;padding:8px 11px;border-radius:11px;background:var(--amber-soft);
+  color:#7a4b00;font-size:14.5px;font-weight:900;line-height:1.35;
+}
+
+/* (A3) 지난 약·오터치 안내 */
+.snack{
+  position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));z-index:90;
+  transform:translate(-50%,16px);display:flex;align-items:center;gap:12px;
+  max-width:min(460px,calc(100vw - 24px));padding:12px 14px;border-radius:14px;
+  background:#1d262e;color:#fff;font-size:14.5px;font-weight:700;line-height:1.35;
+  opacity:0;pointer-events:none;transition:opacity .16s, transform .16s;
+}
+.snack.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.snack span{flex:1 1 auto;min-width:0}
+.snack button{
+  flex:0 0 auto;min-height:40px;padding:0 14px;border:0;border-radius:10px;
+  background:#fff;color:#12161a;font-family:inherit;font-size:14.5px;font-weight:900;
+}
+
+/* (A1) 첫 약 전 — 버튼 숨김 */
+.sr-before-note{margin-top:14px;font-size:16px;font-weight:700;color:var(--muted);line-height:1.5}
+.sr-pouch.dim{opacity:.55}
+.sr-pouch.dim .sr-pouch-num{font-size:76px;letter-spacing:-4px}
+
+/* (A6) 약사가 남긴 한마디 */
+.sr-caution{
+  width:100%;margin:14px 0 0;padding:14px 16px;border-radius:18px;
+  background:var(--amber-soft);border:2px solid #f0d9a8;text-align:left;
+}
+.sr-caution .src-lab{font-size:15px;font-weight:900;color:#8a5a00;letter-spacing:-.2px}
+.sr-caution .src-txt{margin-top:5px;font-size:21px;font-weight:800;color:#5c4200;line-height:1.4;letter-spacing:-.4px}
+
+/* (A5) 어르신 — 지금은 못 먹었어요 */
+.sr-skip{
+  width:100%;min-height:72px;margin-top:12px;border:2px solid var(--line-strong);
+  border-radius:18px;background:#fff;font-family:inherit;
+  font-size:20px;font-weight:900;letter-spacing:-.4px;color:#3d4a57;
+}
+.sr-skip:active{background:#eef2f5}
+.srm .sr-btn.sr-skipwhy{min-height:76px;font-size:23px;letter-spacing:-.5px;background:#fff;color:var(--ink);border:2px solid var(--line-strong);box-shadow:none;margin-top:9px}
+.srm .sr-btn.sr-skipwhy:active{background:#eef2f5;transform:none}
+.srm-back2{margin-top:14px;font-size:14px;font-weight:700;color:var(--muted);line-height:1.5}
+
+/* (B12·B13) 데모 화면 전환 */
+.demo-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:8px 10px;border-radius:14px;background:#eef4ff;border:1px solid #c6d8f5}
+.demo-bar .db-t{font-size:12.5px;font-weight:900;color:#123e77;letter-spacing:-.2px;white-space:nowrap}
+.demo-bar .db-tabs{display:flex;gap:4px;flex:1 1 auto;min-width:0}
+.demo-bar .db-tabs button{
+  flex:1 1 0;min-height:38px;padding:0 6px;border:1.5px solid #c6d8f5;border-radius:9px;
+  background:#fff;font-family:inherit;font-size:12.5px;font-weight:900;color:#36506e;white-space:nowrap;
+}
+.demo-bar .db-tabs button.on{background:#123e77;border-color:#123e77;color:#fff}
+.demo-note{
+  display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:9px 11px;border-radius:13px;
+  background:#fffdf6;border:1px solid #e6d9a8;font-size:13.5px;font-weight:800;color:#6b5312;line-height:1.4;
+}
+.demo-note span{flex:1 1 auto;min-width:0}
+.demo-note .dnb-x{flex:0 0 auto;width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:#8a7530;font-size:15px}
+
+/* (A7) 가족 링크 보관 */
+.famlink-card{border-color:#bfe4cf;background:#f8fdfa}
+.famlink-card .fl-sub{font-size:14px;font-weight:700;color:#3d4a57;line-height:1.5;margin-bottom:8px}
+.famlink-card .sh-qr{margin:6px 0 10px}
+
+/* (A8) 내 방 목록 */
+.myrooms{margin:14px 0 0;text-align:left}
+.myrooms .mr-h{font-size:13px;font-weight:900;color:var(--muted);margin:0 2px 6px}
+.myrooms .mr-row{display:grid;grid-template-columns:1fr 44px;gap:6px;margin-bottom:6px}
+.myrooms .mr-open{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;
+  padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:#fff;text-align:left;
+}
+.myrooms .mr-open b{font-size:16px;font-weight:900;color:var(--ink)}
+.myrooms .mr-open span{font-size:12.5px;font-weight:700;color:var(--muted)}
+.myrooms .mr-open:active{background:#eef2f5}
+.myrooms .mr-x{border:1px solid var(--line);border-radius:13px;background:#fff;color:#8b98a4;font-size:14px}
+.myrooms .mr-tip{font-size:12px;font-weight:700;color:#8b98a4;padding:2px}
+
+/* (D28) ntfy 공개 채널 경고 */
+.push-warn{
+  margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fff8e8;
+  border:1px solid #f0d9a8;color:#6b4a00;font-size:13.5px;font-weight:700;line-height:1.5;
+}
+.push-warn b{font-weight:900;color:#5a3c00}
+
+/* (D30) 동의 확인 배너 */
+.consent-banner{margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:var(--blue-soft);color:#123e77;font-size:13.5px;font-weight:700;line-height:1.5}
+
+/* (C17) 약국 꼬리말 */
+.pharm-foot{margin-top:10px;text-align:center;font-size:14px;font-weight:800;color:#3d4a57}
+.pharm-foot a{color:var(--blue);font-weight:900;text-decoration:none;margin-left:4px}
+
+/* (C20) 진료 요약서 — 복용 약 목록 */
+.rep-table.rep-meds td.left,.rep-table.rep-meds th:nth-child(2){text-align:left}
+.rep-table.rep-meds td{font-size:13px;line-height:1.45}
+
+@media print{
+  .demo-bar,.demo-note{display:none!important}
+}

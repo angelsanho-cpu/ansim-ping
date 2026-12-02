@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+
+# 방 주소는 검색에 올리지 않습니다 (가족·요양보호사 링크)
+Disallow: /*?room=
+Disallow: /*&room=
