@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v4.1';
-  var BUILD_AT = '2026-12-02';
+  var BUILD = 'v4.2';
+  var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -1859,8 +1859,8 @@
     mode: 'caregiver',
     tab: 'today',
     cfgDraft: null,
-    editSched: null,
-    form: { type: 'bath', title: '', date: '', time: '', memo: '' },
+    schedForm: null,        /* v4.2 일정 수정·삭제 시트 */
+    schedDelConfirm: false, /* v4.2 삭제 두 번 누르기 확인 */
     st: null,
     medForm: null,
     alarmForm: null,
@@ -4129,36 +4129,154 @@
     return html + '</div>';
   }
 
-  /* ---- 일정 탭 ---- */
+  /* ---- v4.2 일정 탭: 카드를 꾹 누르거나 연필(✏️) 버튼 → 수정·삭제 시트 ---- */
   function schedTab(st) {
     var today = dayKey();
     var html = medAlarmCard(st);
     var list = st.sched.slice().sort(function (a, b) { return (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')); });
-    html += '<div class="card"><h3>📅 일정<span class="side">' + list.length + '개</span></h3>';
-    if (!list.length) html += '<div class="empty">등록된 일정이 없어요.</div>';
+    html += '<div class="card"><h3>📅 일정<span class="side">' + list.length + '개</span></h3>' +
+      '<div class="sched-tip"><span class="st-ico">💡</span>' +
+        '<span>일정을 <b>꾹 누르거나 연필(✏️) 버튼</b>을 누르면 바로 고치거나 지울 수 있어요.</span></div>' +
+      '<button type="button" class="sched-add" data-a="sched-new">➕ 일정 추가</button>';
+    if (!list.length) html += '<div class="empty">등록된 일정이 없어요.<br>위의 [➕ 일정 추가]로 첫 일정을 넣어 주세요.</div>';
     list.forEach(function (s) {
       var past = s.date < today;
       var al = schedAlarmOn(s);
       var at = schedAlarmAt(s);
-      html += '<div class="sched-item' + (past ? ' past' : '') + '">' +
-        '<div class="si-top">' + schedIco(s.type) + ' ' + esc(s.title) +
-          '<span class="si-when">' + (past ? '지난 ' : '') + esc(fmtShort(s.date)) + ' ' + esc(s.time || '') + '</span>' +
+      var d = parseDay(s.date);
+      html += '<div class="sched-item' + (past ? ' past' : '') + '" data-sched="' + esc(s.id) + '">' +
+        '<div class="si-top">' +
+          '<span class="si-ico">' + schedIco(s.type) + '</span>' +
+          '<span class="si-name">' + esc(s.title) + '</span>' +
+          '<button type="button" class="si-edit" data-a="sched-edit" data-v="' + esc(s.id) + '" aria-label="' + esc(s.title) + ' 일정 수정·삭제">✏️</button>' +
         '</div>' +
+        '<div class="si-when">' + (past ? '<span class="si-past">지난 일정</span>' : '') +
+          esc(fmtShort(s.date)) + ' (' + DOW[d.getDay()] + ')' + (s.time ? ' ' + esc(s.time) : '') + '</div>' +
         '<button type="button" class="alarm-line' + (al ? ' on' : '') + '" data-a="sched-alarm" data-v="' + esc(s.id) + '">' +
           '<span class="al-ico">🔔</span>' +
-          '<span class="al-tx">' + (al ? alarmWhen(s.alarm.when).label + ' 알림' : '알람 설정') + '</span>' +
+          '<span class="al-tx">' + (al ? alarmWhen(s.alarm.when).label + ' 알림' : '알람 없음') + '</span>' +
           (at ? '<span class="al-at">' + esc(fmtShort(dayKey(at))) + ' ' + esc(fmtHM(at.getTime())) + '</span>' : '') +
           '<span class="al-go">' + (al ? '바꾸기' : '켜기') + '</span>' +
         '</button>' +
-        '<div class="si-memo"><input class="memo" style="min-height:46px;font-size:16px" data-a="sched-memo" data-v="' + esc(s.id) + '" placeholder="방문 후 처방 변경 메모" value="' + esc(s.memo || '') + '"></div>' +
-        '<div class="si-top" style="margin-top:9px;gap:6px">' +
-          '<button type="button" class="btn-ghost" data-a="sched-edit" data-v="' + esc(s.id) + '">수정</button>' +
-          '<button type="button" class="btn-danger" data-a="sched-del" data-v="' + esc(s.id) + '">삭제</button>' +
-        '</div>' +
+        (s.memo ? '<div class="si-memo">📝 ' + esc(s.memo) + '</div>' : '') +
       '</div>';
     });
-    html += '</div>';
-    return html + schedForm(st);
+    return html + '</div>';
+  }
+
+  /* ---- v4.2 일정 수정·삭제 시트 ---- */
+  function openSchedSheet(sid) {
+    if (App.mode === 'senior') return;   /* 어르신 화면에는 수정·삭제를 열지 않습니다 */
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    if (sid) {
+      var s = st.sched.filter(function (x) { return x.id === sid; })[0];
+      if (!s) return;
+      App.schedForm = {
+        id: s.id, isNew: false, type: s.type || 'etc', title: s.title || '',
+        date: s.date || dayKey(), time: s.time || '', memo: s.memo || '',
+        alarmOn: schedAlarmOn(s), alarmWhen: (s.alarm && s.alarm.when) || '1h'
+      };
+    } else {
+      App.schedForm = {
+        id: 's_' + uid(), isNew: true, type: 'etc', title: '',
+        date: dayKey(), time: '', memo: '', alarmOn: false, alarmWhen: '1h'
+      };
+    }
+    App.schedDelConfirm = false;
+    renderSchedSheet();
+    document.getElementById('sheet').hidden = false;
+  }
+
+  /* 시트를 다시 그리기 전에 입력 중인 값을 폼에 담아 둡니다 */
+  function collectSchedForm() {
+    var f = App.schedForm;
+    if (!f) return;
+    var t = document.getElementById('seTitle');
+    var d = document.getElementById('seDate');
+    var tm = document.getElementById('seTime');
+    var m = document.getElementById('seMemo');
+    if (t) f.title = t.value;
+    if (d) f.date = d.value;
+    if (tm) f.time = tm.value;
+    if (m) f.memo = m.value;
+  }
+
+  function renderSchedSheet() {
+    var f = App.schedForm;
+    if (!f) return;
+    var prev = f.alarmOn && f.date
+      ? schedAlarmAt({ date: f.date, time: f.time || '', alarm: { on: true, when: f.alarmWhen } })
+      : null;
+    var sheet = document.getElementById('sheet');
+    sheet.innerHTML = '' +
+      '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner sched-sheet">' +
+        '<div class="sheet-head"><h2>' + (f.isNew ? '➕ 일정 추가' : '✏️ 일정 수정') + '</h2>' +
+          '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+        '<div class="sheet-sub">고친 뒤 [저장]을 누르면 바로 반영돼요.</div>' +
+        '<div class="field"><span class="lab">종류</span>' +
+          '<div class="chips sched-types">' +
+            SCHED_TYPES.map(function (t) {
+              return '<button type="button" class="chipbtn' + (f.type === t.v ? ' on' : '') + '" data-a="sched-type" data-v="' + t.v + '" aria-pressed="' + (f.type === t.v ? 'true' : 'false') + '">' + t.label + '</button>';
+            }).join('') +
+          '</div></div>' +
+        '<label class="field"><span class="lab">일정 이름</span>' +
+          '<input id="seTitle" type="text" maxlength="24" placeholder="예: 내과 방문" value="' + esc(f.title) + '"></label>' +
+        '<div class="sched-2col">' +
+          '<label class="field"><span class="lab">날짜</span><input id="seDate" type="date" value="' + esc(f.date) + '"></label>' +
+          '<label class="field"><span class="lab">시간</span><input id="seTime" type="time" value="' + esc(f.time) + '"></label>' +
+        '</div>' +
+        '<div class="row-line"><span class="r-lab">🔔 알람</span>' +
+          '<button type="button" class="switch' + (f.alarmOn ? ' on' : '') + '" data-a="sched-alarm-toggle" aria-pressed="' + (f.alarmOn ? 'true' : 'false') + '" aria-label="알람 ' + (f.alarmOn ? '끄기' : '켜기') + '"></button></div>' +
+        '<div class="al-pick' + (f.alarmOn ? '' : ' off') + '">' +
+          ALARM_WHEN.map(function (o) {
+            return '<button type="button" data-a="sched-alarm-when" data-v="' + o.v + '" class="' + (f.alarmWhen === o.v ? 'on' : '') + '" aria-pressed="' + (f.alarmWhen === o.v ? 'true' : 'false') + '">' + o.label + '</button>';
+          }).join('') +
+        '</div>' +
+        '<div class="al-preview"' + (f.alarmOn ? '' : ' hidden') + '>' + (prev
+          ? '🔔 ' + esc(fmtShort(dayKey(prev))) + ' ' + esc(fmtHM(prev.getTime())) + '에 알려 드려요'
+          : '날짜·시간을 고르면 알림 시각을 알려 드려요') + '</div>' +
+        '<label class="field" style="margin-top:10px"><span class="lab">메모 (선택)</span>' +
+          '<input id="seMemo" type="text" maxlength="80" placeholder="예: 방문 후 처방 변경" value="' + esc(f.memo) + '"></label>' +
+        '<button class="btn-primary" data-a="sched-save">' + (f.isNew ? '일정 추가' : '수정 저장') + '</button>' +
+        (f.isNew ? '' :
+          '<button type="button" class="btn-danger sched-del-btn' + (App.schedDelConfirm ? ' confirm' : '') + '" data-a="sched-del" data-v="' + esc(f.id) + '">' +
+            (App.schedDelConfirm ? '🗑 정말 삭제할까요? 한 번 더 눌러 주세요' : '🗑 이 일정 삭제') + '</button>' +
+          '<div class="footnote"' + (App.schedDelConfirm ? '' : ' hidden') + '>삭제하면 가족·요양보호사 화면에서도 함께 사라져요.</div>') +
+      '</div>';
+  }
+
+  function saveSchedSheet() {
+    collectSchedForm();
+    var f = App.schedForm;
+    if (!f) return;
+    var type = f.type || 'etc';
+    var title = String(f.title || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    var date = String(f.date || '');
+    var time = String(f.time || '');
+    var memo = String(f.memo || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!date) { toast('날짜를 골라 주세요'); return; }
+    /* 종류를 직접 고르지 않은(기타) 경우에만 이름으로 종류를 맞춥니다 */
+    if (type === 'etc' && title) {
+      if (/병원|의원|치과|내과|외과|한의원|검진|진료|재입원/.test(title)) type = 'hospital';
+      else if (/목욕|이·미용|미용|간호|재활|운동|산책/.test(title)) type = 'bath';
+      else if (/생일|생신|돌잔치|환갑|회갑|칠순|팔순|구순|기념일|행사/.test(title)) type = 'birthday';
+      else if (/가족|모임|외식|식사|점심|저녁|명절|집들이/.test(title)) type = 'family';
+    }
+    if (!title) title = schedTypeInfo(type).title;
+    var rec = {
+      id: f.id, type: type, title: title, date: date, time: time, memo: memo,
+      alarm: { on: !!f.alarmOn, when: f.alarmWhen || '1h' }
+    };
+    var st0 = derive(Array.from(Sync.ops.values()));
+    var list = st0.sched.slice();
+    if (f.isNew) list.push(rec);
+    else list = list.map(function (s) { return s.id === f.id ? Object.assign({}, s, rec) : s; });
+    Sync.send({ k: 'sched', v: list });
+    App.schedForm = null;
+    App.schedDelConfirm = false;
+    closeSheet();
+    toast(f.isNew ? '일정을 추가했어요' : '일정을 수정했어요');
   }
 
   /* 복약 알람 요약 (일정 탭 상단) */
@@ -4181,23 +4299,6 @@
     '</div>';
     html += '<div class="footnote" style="text-align:left">브라우저 알림 ' + Alarm.permText() + ' · 앱을 열어 둘 때 시각에 알려 드려요.</div>';
     return html + '</div>';
-  }
-
-  function schedForm(st) {
-    var f = App.form;
-    var editing = App.editSched;
-    return '<div class="card"><h3>' + (editing ? '✏️ 일정 수정' : '➕ 일정 추가') + '</h3>' +
-      '<label class="field"><span class="lab">종류</span><select id="sfType">' +
-        SCHED_TYPES.map(function (t) {
-          return '<option value="' + t.v + '"' + (f.type === t.v ? ' selected' : '') + '>' + t.label + '</option>';
-        }).join('') +
-      '</select></label>' +
-      '<label class="field"><span class="lab">이름</span><input id="sfTitle" type="text" placeholder="예: 내과 방문" value="' + esc(f.title) + '"></label>' +
-      '<label class="field"><span class="lab">날짜</span><input id="sfDate" type="date" value="' + esc(f.date) + '"></label>' +
-      '<label class="field"><span class="lab">시간</span><input id="sfTime" type="time" value="' + esc(f.time) + '"></label>' +
-      '<button class="btn-primary" data-a="' + (editing ? 'sched-save' : 'sched-add') + '">' + (editing ? '수정 저장' : '일정 추가') + '</button>' +
-      (editing ? '<button type="button" class="btn-ghost" style="width:100%;margin-top:8px" data-a="sched-cancel">취소</button>' : '') +
-    '</div>';
   }
 
   /* ---------------- 공유 시트 ---------------- */
@@ -4456,6 +4557,52 @@
 
   /* ---------------- 이벤트 ---------------- */
   function today() { return dayKey(); }
+
+  /* ---------------- v4.2 일정 카드 꾹 누르기 (롱프레스) ----------------
+     450ms 동안 손가락·마우스를 대고 있으면 수정 시트가 열립니다.
+     · 버튼·입력칸 위에서 시작한 누름은 무시합니다(연필·알람 버튼이 먼저 동작)
+     · 10px 넘게 움직이면 스크롤로 보고 취소합니다
+     · 취소·스크롤·화면 이동에서도 타이머를 반드시 지웁니다 */
+  var Press = { timer: null, x: 0, y: 0, id: '', el: null };
+  function pressClear() {
+    if (Press.timer) { clearTimeout(Press.timer); Press.timer = null; }
+    if (Press.el) { try { Press.el.classList.remove('press'); } catch (e) {} Press.el = null; }
+    Press.id = '';
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (App.mode === 'senior') return;
+    if (e.button != null && e.button !== 0) return;
+    if (!e.target || !e.target.closest) return;
+    var card = e.target.closest('[data-sched]');
+    if (!card) return;
+    if (e.target.closest('button, a, input, textarea, select, label')) return;
+    pressClear();
+    Press.x = e.clientX || 0;
+    Press.y = e.clientY || 0;
+    Press.id = card.getAttribute('data-sched') || '';
+    Press.el = card;
+    card.classList.add('press');
+    Press.timer = setTimeout(function () {
+      Press.timer = null;
+      var id = Press.id;
+      if (Press.el) { try { Press.el.classList.remove('press'); } catch (err) {} Press.el = null; }
+      Press.id = '';
+      try { if (navigator.vibrate) navigator.vibrate(20); } catch (err) {}
+      openSchedSheet(id);
+    }, 450);
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!Press.timer) return;
+    if (Math.abs((e.clientX || 0) - Press.x) > 10 || Math.abs((e.clientY || 0) - Press.y) > 10) pressClear();
+  });
+  ['pointerup', 'pointercancel'].forEach(function (ev) {
+    document.addEventListener(ev, pressClear, true);
+  });
+  document.addEventListener('scroll', pressClear, true);
+  /* 꾹 누를 때 브라우저의 글자 선택·길게 누르기 메뉴가 뜨지 않게 */
+  document.addEventListener('contextmenu', function (e) {
+    if (e.target && e.target.closest && e.target.closest('[data-sched]')) e.preventDefault();
+  });
 
   document.addEventListener('click', async function (e) {
     var t = e.target.closest('[data-a]');
@@ -5253,52 +5400,43 @@
       return;
     }
 
-    /* 자녀: 일정 */
-    if (a === 'sched-add' || a === 'sched-save') {
-      var type = ($('#sfType') || {}).value || 'etc';
-      var title = (($('#sfTitle') || {}).value || '').trim();
-      var date = ($('#sfDate') || {}).value || '';
-      var time = ($('#sfTime') || {}).value || '';
-      if (!title) title = schedTypeInfo(type).title;
-      if (type === 'bath' && /병원|의원|치과|내과|외과|한의원|검진|진료|재입원/.test(title)) type = 'hospital';
-      if (type === 'hospital' && /목욕|이·미용|미용|간호|재활|운동|산책/.test(title)) type = 'bath';
-      if (/생일|생신|돌잔치|환갑|회갑|칠순|팔순|구순|기념일|행사/.test(title)) type = 'birthday';
-      else if (/가족|모임|외식|식사|점심|저녁|명절|집들이/.test(title)) type = 'family';
-      if (!date) { toast('날짜를 골라 주세요'); return; }
-      var list = st.sched.slice();
-      if (a === 'sched-save' && App.editSched) {
-        list = list.map(function (s) {
-          return s.id === App.editSched ? Object.assign({}, s, { type: type, title: title, date: date, time: time }) : s;
-        });
-        App.editSched = null;
-      } else {
-        list.push({ id: 's_' + uid(), type: type, title: title, date: date, time: time, memo: '' });
-      }
-      App.form = { type: 'bath', title: '', date: dayKey(), time: '', memo: '' };
-      Sync.send({ k: 'sched', v: list });
-      toast('일정을 저장했어요');
+    /* 자녀: 일정 — v4.2는 수정·삭제 시트 하나로 처리합니다 */
+    if (a === 'sched-new') { openSchedSheet(''); return; }
+    if (a === 'sched-edit') { openSchedSheet(v); return; }
+    if (a === 'sched-type') {
+      if (!App.schedForm) return;
+      collectSchedForm();
+      App.schedForm.type = v;
+      renderSchedSheet();
       return;
     }
-    if (a === 'sched-edit') {
-      var s0 = st.sched.filter(function (s) { return s.id === v; })[0];
-      if (s0) {
-        App.editSched = s0.id;
-        App.form = { type: s0.type, title: s0.title, date: s0.date, time: s0.time || '', memo: s0.memo || '' };
-        render();
-      }
+    if (a === 'sched-alarm-toggle') {
+      if (!App.schedForm) return;
+      collectSchedForm();
+      App.schedForm.alarmOn = !App.schedForm.alarmOn;
+      renderSchedSheet();
       return;
     }
-    if (a === 'sched-cancel') {
-      App.editSched = null;
-      App.form = { type: 'bath', title: '', date: dayKey(), time: '', memo: '' };
-      render();
+    if (a === 'sched-alarm-when') {
+      if (!App.schedForm) return;
+      collectSchedForm();
+      App.schedForm.alarmWhen = v;
+      App.schedForm.alarmOn = true;
+      renderSchedSheet();
       return;
     }
+    if (a === 'sched-save') { saveSchedSheet(); return; }
     if (a === 'sched-del') {
-      var del = st.sched.filter(function (s) { return s.id === v; })[0];
-      if (del && window.confirm('"' + del.title + ' ' + fmtShort(del.date) + '" 일정을 삭제할까요?')) {
-        Sync.send({ k: 'sched', v: st.sched.filter(function (s) { return s.id !== v; }) });
-      }
+      var sfDel = App.schedForm;
+      if (!sfDel || sfDel.isNew) return;
+      collectSchedForm();
+      if (!App.schedDelConfirm) { App.schedDelConfirm = true; renderSchedSheet(); return; }   /* 한 번 더 눌러야 지움 */
+      var delTitle = sfDel.title || '일정';
+      Sync.send({ k: 'sched', v: st.sched.filter(function (x) { return x.id !== sfDel.id; }) });
+      App.schedForm = null;
+      App.schedDelConfirm = false;
+      closeSheet();
+      toast('“' + delTitle + '” 일정을 삭제했어요');
       return;
     }
   });
@@ -5343,13 +5481,6 @@
       App.cfgDraft.alarm = App.cfgDraft.alarm || {};
       App.cfgDraft.alarm[sid] = Object.assign({}, alarmCfg({ cfg: App.cfgDraft })[sid], { time: el.value });
       return;
-    }
-    if (el.dataset && el.dataset.a === 'sched-memo') {
-      var st = App.st;
-      var list = st.sched.map(function (s) {
-        return s.id === el.dataset.v ? Object.assign({}, s, { memo: el.value }) : s;
-      });
-      Sync.send({ k: 'sched', v: list });
     }
   });
 
@@ -5434,7 +5565,6 @@
     App.mode = (q.get('mode') === 'family' || q.get('mode') === 'senior') ? q.get('mode') : 'caregiver';
     var tb = q.get('tab');
     if (tb === 'today' || tb === 'stats' || tb === 'sched' || tb === 'settings') App.tab = tb;
-    if (App.form.date === '') App.form.date = dayKey();
 
     if (!App.room) {
       var last = lastRoomUrl();

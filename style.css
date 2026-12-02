@@ -285,12 +285,50 @@ ul{margin:0;padding:0;list-style:none}
   background:var(--red-soft);font-size:15px;font-weight:800;color:var(--red);
 }
 .sched-item{
-  border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-bottom:10px;background:#fbfcfd;
+  position:relative;border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin-bottom:10px;background:#fbfcfd;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  transition:background .12s,border-color .12s;
 }
+.sched-item.press{background:var(--green-soft);border-color:#9fd3b6}
 .sched-item .si-top{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800}
-.sched-item .si-when{margin-left:auto;font-size:16px;font-weight:800;color:var(--muted);white-space:nowrap}
-.sched-item .si-memo{margin-top:9px}
+.sched-item .si-ico{flex:0 0 auto;font-size:20px;line-height:1}
+.sched-item .si-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sched-item .si-when{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px;font-size:16px;font-weight:700;color:var(--muted)}
+.sched-item .si-past{display:inline-block;font-size:12.5px;font-weight:900;color:var(--red);background:var(--red-soft);border-radius:7px;padding:2px 7px}
+.sched-item .si-memo{margin-top:8px;font-size:15.5px;font-weight:700;color:#45535f;background:#f1f5f8;border-radius:9px;padding:7px 10px;line-height:1.4;overflow-wrap:anywhere}
 .sched-item .si-body{margin-top:8px;font-size:16px;color:var(--muted);font-weight:600}
+.si-edit{
+  flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  width:46px;height:46px;margin:-8px -6px -8px 0;border:2px solid var(--line-strong);border-radius:13px;
+  background:#fff;font-size:19px;line-height:1;
+}
+.si-edit:active{background:#eef2f5}
+.sched-tip{
+  display:flex;align-items:flex-start;gap:8px;line-height:1.45;
+  background:var(--blue-soft);border-radius:12px;padding:10px 12px;margin-bottom:10px;
+  font-size:14.5px;font-weight:700;color:#24455f;
+}
+.sched-tip b{font-weight:900;color:#123350}
+.sched-tip .st-ico{flex:0 0 auto}
+.sched-add{
+  width:100%;min-height:56px;margin-bottom:12px;border:2px dashed #b9cfdd;border-radius:14px;
+  background:#f7fafc;color:var(--green-deep);font-size:17px;font-weight:900;
+}
+.sched-add:active{background:var(--green-soft);border-color:var(--green);border-style:solid}
+.sched-2col{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sched-2col .field{min-width:0}
+.sched-2col input{min-width:0}
+.sched-types .chipbtn{min-height:42px;font-size:16px;padding:0 12px}
+/* 일정 시트는 폼이 길지 않게 조밀하게 — 390×844에서 [저장]과 [이 일정 삭제]가 한 화면에 보입니다 */
+.sheet-inner.sched-sheet{max-height:92vh;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.sched-sheet .sheet-sub{margin-bottom:10px}
+.sched-sheet .field{margin-bottom:10px}
+.sched-sheet .field .lab{margin-bottom:5px}
+.sched-sheet .row-line{min-height:52px}
+.sched-sheet .al-pick button{min-height:46px}
+.sched-sheet .al-preview{margin-top:8px;padding:9px 12px;font-size:15.5px}
+.sched-del-btn{width:100%;min-height:56px;margin-top:10px;font-size:17px;border-radius:14px}
+.sched-del-btn.confirm{background:var(--red);border-color:var(--red);color:#fff}
 
 /* ---------- 공유 시트 ---------- */
 .sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center}
@@ -663,7 +701,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}
 .alarm-line.on .al-at{color:var(--green-deep)}
 .alarm-line .al-go{font-size:12px;font-weight:800;padding:4px 8px;border-radius:8px;background:#eef2f5;margin-left:auto;white-space:nowrap}
 .alarm-line.on .al-go{background:#fff;color:var(--green-deep);margin-left:6px}
-.sched-item.past{opacity:.62}
+.sched-item.past{opacity:.8}
 
 /* 알람 설정 시트 */
 .al-pick{display:flex;gap:6px;margin-top:4px}
