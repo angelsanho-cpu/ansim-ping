@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v4.2';
+  var BUILD = 'v4.3';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -686,8 +686,12 @@
       /* v4.0 방 전체 초기화 — 이 시점 이전 기록은 화면·요약서에서 사라집니다 */
       if (op.k === 'purge') { st = freshState(); continue; }
       try { applyOp(st, op); } catch (e) { /* 손상된 항목은 건너뜀 */ }
-      if (op.date && op.k !== 'config' && op.k !== 'sched' && !op.del) st.events.push(op);
+      if (op.date && op.k !== 'config' && op.k !== 'sched' && !op.del && !op.edit) st.events.push(op);
     }
+    /* v4.3 — 지운 혈압·혈당은 타임라인에서도 빠지게(일지 목록과 어긋나지 않게) */
+    var vids = {};
+    st.vitals.forEach(function (x) { vids[x.id] = 1; });
+    st.events = st.events.filter(function (o) { return o.k !== 'vital' || vids[o.id]; });
     return st;
   }
 
@@ -759,8 +763,23 @@
     if (k === 'vital') {
       if (op.del) {
         st.vitals = st.vitals.filter(function (x) { return x.id !== op.ref; });
+      } else if (op.edit) {
+        /* v4.3 수정 — 같은 id의 기록을 새 값으로 바꿉니다(그래프·요약서·타임라인에 그대로 반영).
+           원래 자리에 그대로 두고(순서 유지), 생성 op가 이 기기에서 먼저 정리됐으면 새로 넣습니다. */
+        var ev = op.v || {};
+        var at = -1;
+        for (var vi = 0; vi < st.vitals.length; vi++) if (st.vitals[vi].id === op.edit) at = vi;
+        if (ev.kind) {
+          var nv = {
+            id: op.edit, t: ev.t || op.t, kind: ev.kind, sys: ev.sys, dia: ev.dia,
+            val: ev.val, when: ev.when, pulse: ev.pulse, memo: ev.memo, bf: !!ev.bf
+          };
+          if (at >= 0) st.vitals[at] = nv; else st.vitals.push(nv);
+        } else if (at >= 0) {
+          st.vitals.splice(at, 1);
+        }
       } else {
-        st.vitals.push({ id: op.id, t: op.t, kind: op.kind, sys: op.sys, dia: op.dia, val: op.val, when: op.when, bf: !!op.bf });
+        st.vitals.push({ id: op.id, t: op.t, kind: op.kind, sys: op.sys, dia: op.dia, val: op.val, when: op.when, pulse: op.pulse, memo: op.memo, bf: !!op.bf });
       }
       return;
     }
@@ -948,8 +967,19 @@
     return x.kind === 'bp' ? x.sys + ' / ' + x.dia : String(x.val);
   }
   function vitalUnit(x) {
-    return x.kind === 'bp' ? 'mmHg · 혈압' : 'mg/dL · 혈당' + (x.when ? ' (' + x.when + ')' : '');
+    return x.kind === 'bp'
+      ? 'mmHg · 혈압' + (x.pulse ? ' · 맥박 ' + x.pulse : '')
+      : 'mg/dL · 혈당' + (x.when ? ' (' + x.when + ')' : '');
   }
+  function vitalIco(x) { return x.kind === 'bp' ? '🩺' : '🩸'; }
+  function nowHM() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  /* 그 날짜에 잰 혈압·혈당 — 최근 시각이 위 */
+  function vitalRecsOfDay(st, day) {
+    return st.vitals.filter(function (x) { return x.t && dayKey(new Date(x.t)) === day; })
+      .sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+  }
+  /* 이 기기 기준으로 그 기록을 적은/고친 시각을 보여 줄 때 쓰는 날짜 */
+  function vitalDay(x) { return x.t ? dayKey(new Date(x.t)) : dayKey(); }
 
   /* 지금 시간대에 해당하는 복약 칸 */
   function pickWindowSlot(enabled) {
@@ -2501,7 +2531,10 @@
       bp: {
         n: bp.length, avgS: Math.round(repAvg(bp, function (x) { return x.sys; })),
         avgD: Math.round(repAvg(bp, function (x) { return x.dia; })),
-        hi: hiOf(bp, function (x) { return x.sys; }), lo: loOf(bp, function (x) { return x.sys; })
+        hi: hiOf(bp, function (x) { return x.sys; }), lo: loOf(bp, function (x) { return x.sys; }),
+        /* v4.3 — 맥박을 적어 둔 기록만 따로 평균 */
+        pn: bp.filter(function (x) { return isFinite(+x.pulse) && +x.pulse > 0; }).length,
+        avgP: Math.round(repAvg(bp.filter(function (x) { return isFinite(+x.pulse) && +x.pulse > 0; }), function (x) { return x.pulse; }) || 0)
       },
       glu: {
         n: glu.length, avg: Math.round(repAvg(glu, function (x) { return x.val; })),
@@ -2552,7 +2585,8 @@
     if (rep.bp.n) {
       html += '<div class="rep-kv"><span class="k">혈압</span><span class="v">평균 <b>' + rep.bp.avgS + '/' + rep.bp.avgD + '</b> mmHg · ' + rep.bp.n + '회 측정</span></div>' +
         '<div class="rep-kv"><span class="k">최고</span><span class="v">' + repBpLine(rep.bp.hi) + ' mmHg</span></div>' +
-        '<div class="rep-kv"><span class="k">최저</span><span class="v">' + repBpLine(rep.bp.lo) + ' mmHg</span></div>';
+        '<div class="rep-kv"><span class="k">최저</span><span class="v">' + repBpLine(rep.bp.lo) + ' mmHg</span></div>' +
+        (rep.bp.pn ? '<div class="rep-kv"><span class="k">맥박</span><span class="v">평균 <b>' + rep.bp.avgP + '</b> 회/분 · ' + rep.bp.pn + '회 측정</span></div>' : '');
     } else {
       html += '<div class="rep-none">이 기간 혈압 기록이 없어요.</div>';
     }
@@ -2615,7 +2649,7 @@
     L.push('');
     if (rep.bp.n) {
       var h = rep.bp.hi, l = rep.bp.lo;
-      L.push('2) 혈압 평균 ' + rep.bp.avgS + '/' + rep.bp.avgD + ' mmHg · 최고 ' + h.sys + '/' + h.dia + ' (' + repDayShort(dayKey(new Date(h.t))) + ') · 최저 ' + l.sys + '/' + l.dia + ' (' + repDayShort(dayKey(new Date(l.t))) + ') · ' + rep.bp.n + '회');
+      L.push('2) 혈압 평균 ' + rep.bp.avgS + '/' + rep.bp.avgD + ' mmHg · 최고 ' + h.sys + '/' + h.dia + ' (' + repDayShort(dayKey(new Date(h.t))) + ') · 최저 ' + l.sys + '/' + l.dia + ' (' + repDayShort(dayKey(new Date(l.t))) + ') · ' + rep.bp.n + '회' + (rep.bp.pn ? ' · 맥박 평균 ' + rep.bp.avgP + '회/분' : ''));
     } else { L.push('2) 혈압 기록 없음'); }
     if (rep.glu.n) {
       var gh = rep.glu.hi, gl = rep.glu.lo;
@@ -2868,30 +2902,57 @@
     return html + '</div>';
   }
 
-  /* 혈압·혈당 1줄 빠른 입력 (일지를 켰을 때만, v3.3: 보고 있는 날짜에 기록) */
+  /* ---- v4.3 혈압·혈당: 혈압과 혈당을 따로 적습니다 ---- */
+  /* [🩺 혈압 입력] [🩸 혈당 입력] — 한 화면에 몰아 넣지 않고 각각 독립 입력 */
+  function vitalAddRow(opts) {
+    opts = opts || {};
+    return '<div class="vadd">' +
+      '<div class="vadd-row">' +
+        '<button type="button" class="vadd-b bp" data-a="vital-new" data-v="bp">' +
+          '<span class="va-ico">🩺</span>' +
+          '<span class="va-t">혈압 입력</span>' +
+          '<span class="va-s">수축기 · 이완기 · 맥박</span>' +
+        '</button>' +
+        '<button type="button" class="vadd-b glu" data-a="vital-new" data-v="glu">' +
+          '<span class="va-ico">🩸</span>' +
+          '<span class="va-t">혈당 입력</span>' +
+          '<span class="va-s">공복 · 식후</span>' +
+        '</button>' +
+      '</div>' +
+      (opts.tip === false ? '' : '<div class="vadd-tip">잰 것만 따로 적으면 돼요. 시각은 지금 시각으로 채워집니다.</div>') +
+    '</div>';
+  }
+
+  /* 혈압·혈당 기록 목록 (기록·통계·설정·오늘 체크 공통) — 꾹 누르거나 ✏️ 로 수정 */
+  function vitalListHTML(list) {
+    var html = '<div class="vlist">';
+    list.forEach(function (x) {
+      html += '<div class="vitem" data-vital="' + esc(x.id) + '">' +
+        '<span class="vi-ico">' + vitalIco(x) + '</span>' +
+        '<span class="vi-main">' +
+          '<b>' + esc(vitalText(x)) + '</b>' +
+          '<span class="vl">' + esc(vitalUnit(x)) + (x.bf ? ' · 보완' : '') + '</span>' +
+          (x.memo ? '<span class="vi-memo">📝 ' + esc(x.memo) + '</span>' : '') +
+        '</span>' +
+        '<span class="vt">' + fmtShort(vitalDay(x)) + ' ' + fmtHM(x.t) + '</span>' +
+        '<button type="button" class="vi-edit" data-a="vital-edit" data-v="' + esc(x.id) + '" aria-label="' + esc(vitalText(x)) + ' 기록 수정·삭제">✏️</button>' +
+      '</div>';
+    });
+    return html + '</div>';
+  }
+
+  /* 오늘 체크 — 보고 있는 날짜의 혈압·혈당 (일지를 켰을 때만) */
   function quickVitals(st, day) {
     day = day || dayKey();
     var isToday = day === dayKey();
     var v = Object.assign({}, DEFAULT_CONFIG.vitals, st.cfg.vitals || {});
     if (!v.on) return '';
-    var vd = App.vd || { sys: '', dia: '', val: '' };
-    var when = App.gluWhen || '공복';
-    return '<section class="sec"><h2 class="sec-title">🩺 ' + (isToday ? '오늘 혈압·혈당' : fmtShort(day) + ' 혈압·혈당') + '<span class="count">1줄 입력</span></h2>' +
-      '<div class="card qv">' +
-        '<div class="qrow">' +
-          '<input id="qBpSys" class="vnum" inputmode="numeric" maxlength="3" placeholder="120" value="' + esc(vd.sys) + '" aria-label="수축기 혈압">' +
-          '<span class="vsep">/</span>' +
-          '<input id="qBpDia" class="vnum" inputmode="numeric" maxlength="3" placeholder="80" value="' + esc(vd.dia) + '" aria-label="이완기 혈압">' +
-          '<input id="qGlu" class="vnum" inputmode="numeric" maxlength="3" placeholder="110" value="' + esc(vd.val) + '" aria-label="혈당">' +
-          '<button class="qsave" type="button" data-a="qvital-save">저장</button>' +
-        '</div>' +
-        '<div class="qfoot"><span>혈압 mmHg · 혈당 mg/dL</span>' +
-          '<span class="segsel qsel">' +
-            ['공복', '식후'].map(function (w) {
-              return '<button type="button" data-a="glu-when" data-v="' + w + '" aria-pressed="' + (when === w ? 'true' : 'false') + '" class="' + (when === w ? 'on' : '') + '">' + w + '</button>';
-            }).join('') +
-          '</span>' +
-        '</div>' +
+    var list = vitalRecsOfDay(st, day);
+    return '<section class="sec"><h2 class="sec-title">🩺 ' + (isToday ? '오늘 혈압·혈당' : fmtShort(day) + ' 혈압·혈당') +
+      '<span class="count">' + (list.length ? list.length + '건' : '따로 적기') + '</span></h2>' +
+      '<div class="card vq">' +
+        vitalAddRow() +
+        (list.length ? vitalListHTML(list) : '<div class="vq-empty">' + (isToday ? '오늘 잰 기록이 아직 없어요.' : '이 날 잰 기록이 없어요.') + '</div>') +
       '</div></section>';
   }
 
@@ -3213,7 +3274,10 @@
       html += '<button class="sr-btn" data-a="sr-close">확인</button>';
     } else if (s.v === 'vitals') {
       html += '<div class="srm-head"><b>혈압·혈당</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
-      html += '<div class="svf">' + vitalForm() + '</div>';
+      html += '<div class="srm-q">무엇을 적을까요?</div>';
+      html += '<button class="sr-btn sv-btn" data-a="vital-new" data-v="bp">🩺 혈압 적기</button>';
+      html += '<button class="sr-btn sv-btn" data-a="vital-new" data-v="glu">🩸 혈당 적기</button>';
+      html += '<button class="srm-back" data-a="sr-close">닫기</button>';
     }
     html += '</div>';
     return html;
@@ -3364,45 +3428,161 @@
     return html;
   }
 
-  /* ---- 혈압·혈당 일지 ---- */
-  function vitalForm() {
-    var vd = App.vd || (App.vd = { sys: '', dia: '', val: '' });
-    var when = App.gluWhen || '공복';
-    return '<div class="vform">' +
-      '<div class="vlab">혈압</div>' +
-      '<div class="vrow">' +
-        '<input id="bpSys" class="vnum" inputmode="numeric" maxlength="3" placeholder="120" value="' + esc(vd.sys) + '" aria-label="수축기 혈압">' +
-        '<span class="vsep">/</span>' +
-        '<input id="bpDia" class="vnum" inputmode="numeric" maxlength="3" placeholder="80" value="' + esc(vd.dia) + '" aria-label="이완기 혈압">' +
-        '<span class="vunit">mmHg</span>' +
-      '</div>' +
-      '<div class="vlab">혈당</div>' +
-      '<div class="vrow">' +
-        '<input id="gluVal" class="vnum" inputmode="numeric" maxlength="3" placeholder="110" value="' + esc(vd.val) + '" aria-label="혈당">' +
-        '<span class="vunit">mg/dL</span>' +
-        '<span class="segsel">' +
-          ['공복', '식후'].map(function (w) {
-            return '<button type="button" data-a="glu-when" data-v="' + w + '" aria-pressed="' + (when === w ? 'true' : 'false') + '" class="' + (when === w ? 'on' : '') + '">' + w + '</button>';
-          }).join('') +
-        '</span>' +
-      '</div>' +
-      '<button class="btn-primary" data-a="vital-save" style="margin-top:12px">기록 저장</button>' +
-    '</div>';
+  /* ---- v4.3 혈압·혈당 입력·수정·삭제 시트 ---- */
+  function openVitalSheet(kind, editId) {
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    var day = curDay();
+    var f = {
+      id: '', kind: kind === 'glu' ? 'glu' : 'bp', day: day, time: nowHM(),
+      sys: '', dia: '', pulse: '', val: '', when: '공복', memo: '', bf: day !== dayKey()
+    };
+    if (editId) {
+      if (App.mode === 'senior') return;   /* 어르신 화면에는 수정·삭제를 열지 않습니다 */
+      var x = st.vitals.filter(function (r) { return r.id === editId; })[0];
+      if (!x) return;
+      f.id = x.id;
+      f.kind = x.kind === 'glu' ? 'glu' : 'bp';
+      f.day = x.t ? dayKey(new Date(x.t)) : day;
+      f.time = x.t ? fmtHM(x.t) : nowHM();
+      f.sys = x.sys != null ? String(x.sys) : '';
+      f.dia = x.dia != null ? String(x.dia) : '';
+      f.pulse = x.pulse != null ? String(x.pulse) : '';
+      f.val = x.val != null ? String(x.val) : '';
+      f.when = x.when === '식후' ? '식후' : '공복';
+      f.memo = x.memo || '';
+      f.bf = !!x.bf;
+    }
+    App.vf = f;
+    App.vfDel = false;
+    renderVitalSheet();
+    document.getElementById('sheet').hidden = false;
+  }
+
+  /* 시트를 다시 그리기 전에 입력 중인 값을 폼에 담아 둡니다 */
+  function collectVitalForm() {
+    var f = App.vf;
+    if (!f) return;
+    var g = function (id) { var el = document.getElementById(id); return el ? el.value : null; };
+    var t = g('vfTime');
+    if (t != null) f.time = t;
+    var nums = { vfSys: 'sys', vfDia: 'dia', vfPulse: 'pulse', vfGlu: 'val' };
+    Object.keys(nums).forEach(function (id) {
+      var val = g(id);
+      if (val != null) f[nums[id]] = String(val).replace(/[^0-9]/g, '');
+    });
+    var m = g('vfMemo');
+    if (m != null) f.memo = m;
+  }
+
+  function renderVitalSheet() {
+    var f = App.vf;
+    if (!f) return;
+    var isBp = f.kind === 'bp';
+    var sheet = document.getElementById('sheet');
+    var nums = isBp
+      ? '<div class="vit-nums">' +
+          '<label class="vit-num"><span class="lab">수축기 (mmHg)</span>' +
+            '<input id="vfSys" class="vnum" inputmode="numeric" maxlength="3" placeholder="120" value="' + esc(f.sys) + '" aria-label="수축기 혈압"></label>' +
+          '<span class="vit-slash">/</span>' +
+          '<label class="vit-num"><span class="lab">이완기 (mmHg)</span>' +
+            '<input id="vfDia" class="vnum" inputmode="numeric" maxlength="3" placeholder="80" value="' + esc(f.dia) + '" aria-label="이완기 혈압"></label>' +
+        '</div>' +
+        '<div class="vit-pulse"><label class="vit-num pulse"><span class="lab">맥박 (선택)</span>' +
+          '<span class="vit-inline">' +
+            '<input id="vfPulse" class="vnum" inputmode="numeric" maxlength="3" placeholder="72" value="' + esc(f.pulse) + '" aria-label="맥박">' +
+            '<span class="vit-unit inline">회/분</span>' +
+          '</span></label></div>'
+      : '<div class="vit-nums one">' +
+          '<label class="vit-num"><span class="lab">혈당 (mg/dL)</span>' +
+            '<input id="vfGlu" class="vnum" inputmode="numeric" maxlength="3" placeholder="110" value="' + esc(f.val) + '" aria-label="혈당"></label>' +
+        '</div>' +
+        '<div class="vit-when"><span class="lab">언제 잰 혈당인가요?</span>' +
+          '<div class="chips vit-when-chips">' +
+            ['공복', '식후'].map(function (w) {
+              return '<button type="button" class="chipbtn' + (f.when === w ? ' on' : '') + '" data-a="vital-when" data-v="' + w + '" aria-pressed="' + (f.when === w ? 'true' : 'false') + '">' + w + '</button>';
+            }).join('') +
+          '</div></div>';
+    sheet.innerHTML = '' +
+      '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner vit-sheet">' +
+        '<div class="sheet-head"><h2>' + (isBp ? '🩺 혈압' : '🩸 혈당') + (f.id ? ' 기록 수정' : ' 적기') + '</h2>' +
+          '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+        '<div class="sheet-sub">' + fmtDay(f.day) + (f.day !== dayKey() ? ' 보완 기록' : '') + ' · 잰 시각을 확인해 주세요</div>' +
+        '<div class="vit-time">' +
+          '<label class="vit-time-l"><span class="lab">잰 시각</span>' +
+            '<input id="vfTime" type="time" value="' + esc(f.time) + '"></label>' +
+          '<button type="button" class="vit-now" data-a="vital-now">⏱ 지금</button>' +
+        '</div>' +
+        nums +
+        '<label class="field" style="margin-top:12px"><span class="lab">메모 (선택)</span>' +
+          '<input id="vfMemo" type="text" maxlength="60" placeholder="예: 아침 약 먹기 전" value="' + esc(f.memo) + '"></label>' +
+        '<button class="btn-primary" data-a="vital-save-sheet">' + (f.id ? '수정 저장' : '기록하기') + '</button>' +
+        (f.id
+          ? '<button type="button" class="btn-danger vit-del' + (App.vfDel ? ' confirm' : '') + '" data-a="vital-del" data-v="' + esc(f.id) + '">' +
+              (App.vfDel ? '🗑 정말 삭제할까요? 한 번 더 눌러 주세요' : '🗑 이 기록 삭제') + '</button>' +
+            '<div class="footnote"' + (App.vfDel ? '' : ' hidden') + '>삭제하면 가족·요양보호사 화면과 그래프에서도 함께 빠져요.</div>'
+          : '') +
+      '</div>';
+  }
+
+  function saveVitalSheet() {
+    collectVitalForm();
+    var f = App.vf;
+    if (!f) return;
+    var hm = String(f.time || '');
+    if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(hm)) hm = nowHM();
+    var hp = hm.split(':');
+    var t = dayStamp(f.day, parseInt(hp[0], 10), parseInt(hp[1], 10));
+    var rec = {
+      kind: f.kind,
+      t: t,
+      memo: String(f.memo || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+      bf: !!f.bf
+    };
+    if (f.kind === 'bp') {
+      var sn = parseInt(f.sys, 10), dn = parseInt(f.dia, 10);
+      if (!(sn >= 60 && sn <= 260) || !(dn >= 30 && dn <= 160)) { toast('수축기·이완기를 두 칸 다 적어 주세요 (예: 128 / 82)'); return; }
+      rec.sys = sn;
+      rec.dia = dn;
+      if (String(f.pulse || '').length) {
+        var pn = parseInt(f.pulse, 10);
+        if (!(pn >= 30 && pn <= 200)) { toast('맥박은 30~200 사이로 적어 주세요'); return; }
+        rec.pulse = pn;
+      }
+    } else {
+      var gn = parseInt(f.val, 10);
+      if (!(gn >= 30 && gn <= 600)) { toast('혈당을 30~600 사이로 적어 주세요'); return; }
+      rec.val = gn;
+      rec.when = f.when === '식후' ? '식후' : '공복';
+    }
+    var wasEdit = !!f.id;
+    if (wasEdit) {
+      /* 수정 op는 원래 기록보다 항상 뒤에 적용되게 시각을 잡습니다(미래 시각으로 적은 기록도 안전) */
+      var orig = (App.st ? App.st.vitals : []).filter(function (x) { return x.id === f.id; })[0];
+      var t0 = orig && orig.t ? orig.t : t;
+      Sync.send({ k: 'vital', date: f.day, t: Math.max(Date.now(), t0 + 1000), edit: f.id, v: rec });
+    } else {
+      var op = { k: 'vital', date: f.day, t: t, bf: !!f.bf, kind: rec.kind, memo: rec.memo };
+      if (rec.kind === 'bp') {
+        op.sys = rec.sys; op.dia = rec.dia;
+        if (rec.pulse) op.pulse = rec.pulse;
+      } else {
+        op.val = rec.val; op.when = rec.when;
+      }
+      Sync.send(op);
+    }
+    App.vf = null;
+    App.vfDel = false;
+    closeSheet();
+    if (App.sr) App.sr = null;
+    render();
+    toast(wasEdit ? '기록을 수정했어요' : (rec.kind === 'bp' ? '혈압을 기록했어요' : '혈당을 기록했어요'));
   }
 
   function vitalList(st) {
     var list = vitalsSorted(st).slice(0, 8);
     if (!list.length) return '<div class="empty" style="padding-top:10px">아직 기록이 없어요.</div>';
-    var html = '';
-    list.forEach(function (x) {
-      html += '<div class="vitem">' +
-        '<b>' + vitalText(x) + '</b>' +
-        '<span class="vl">' + esc(vitalUnit(x)) + (x.bf ? ' · 보완' : '') + '</span>' +
-        '<span class="vt">' + fmtShort(dayKey(new Date(x.t))) + ' ' + fmtHM(x.t) + '</span>' +
-        '<button type="button" class="vx" data-a="vital-del" data-v="' + esc(x.id) + '" aria-label="기록 지우기">✕</button>' +
-      '</div>';
-    });
-    return html;
+    return vitalListHTML(list);
   }
 
   /* ---- v3.1: 혈압·혈당 추이 그래프 (자녀 건강 탭) ---- */
@@ -3634,9 +3814,10 @@
           '<button type="button" class="switch' + (v.on ? ' on' : '') + '" data-a="toggle-vitals" aria-pressed="' + (v.on ? 'true' : 'false') + '" aria-label="혈압·혈당 일지 ' + (v.on ? '끄기' : '켜기') + '"></button>' +
         '</div>';
     if (!v.on) {
-      html += '<div class="footnote" style="text-align:left">필요한 분만 켜서 씁니다. 켜면 혈압·혈당을 숫자로 적어 두고 자녀와 함께 볼 수 있어요. (어르신 화면에는 나타나지 않습니다)</div>';
+      html += '<div class="footnote" style="text-align:left">필요한 분만 켜서 씁니다. 켜면 혈압과 혈당을 따로 적어 두고 자녀와 함께 볼 수 있어요. (어르신 화면에는 나타나지 않습니다)</div>';
     } else {
-      html += vitalForm();
+      html += vitalAddRow();
+      html += '<div class="vitals-tip">기록을 <b>꾹 누르거나 연필(✏️) 버튼</b>을 누르면 고치거나 지울 수 있어요.</div>';
       html += '<div class="row-line"><span class="r-lab" style="font-size:16px">어르신 화면에도 버튼 표시</span>' +
         '<button type="button" class="switch' + (v.seniorBtn ? ' on' : '') + '" data-a="toggle-senior-vitals" aria-pressed="' + (v.seniorBtn ? 'true' : 'false') + '" aria-label="어르신 화면 혈압·혈당 버튼 ' + (v.seniorBtn ? '끄기' : '켜기') + '"></button></div>';
       html += vitalList(st);
@@ -4013,9 +4194,9 @@
     if (v.on) {
       html += '<div class="row-line"><span class="r-lab" style="font-size:16px">어르신 화면에도 버튼 표시</span>' +
         '<button type="button" class="switch' + (v.seniorBtn ? ' on' : '') + '" data-a="toggle-senior-vitals" aria-pressed="' + (v.seniorBtn ? 'true' : 'false') + '" aria-label="어르신 화면 혈압·혈당 버튼 ' + (v.seniorBtn ? '끄기' : '켜기') + '"></button></div>';
-      html += '<div class="footnote" style="text-align:left">기록은 [오늘 체크]의 한 줄 입력에서 남깁니다. 어르신 화면에는 켰을 때만 버튼이 생깁니다.</div>';
+      html += '<div class="footnote" style="text-align:left">기록은 [오늘 체크]의 [혈압 입력]·[혈당 입력] 버튼에서 남깁니다. 어르신 화면에는 켰을 때만 버튼이 생깁니다.</div>';
     } else {
-      html += '<div class="footnote" style="text-align:left">필요한 분만 켜서 씁니다. 켜면 오늘 체크에 혈압·혈당 1줄 입력이 생기고, 기록·통계에 추이 그래프가 그려집니다.</div>';
+      html += '<div class="footnote" style="text-align:left">필요한 분만 켜서 씁니다. 켜면 오늘 체크에 혈압·혈당 입력 버튼이 생기고, 기록·통계에 추이 그래프가 그려집니다.</div>';
     }
     return html + '</div>';
   }
@@ -4097,7 +4278,7 @@
     var list = vitalsSorted(st);
     if (!v.on && !list.length) return '';
     var html = '<div class="card"><h3>🩺 혈압·혈당 기록<span class="side">' + list.length + '건</span></h3>';
-    if (!list.length) html += '<div class="empty">아직 기록이 없어요. [오늘 체크]에서 한 줄로 적어 보세요.</div>';
+    if (!list.length) html += '<div class="empty">아직 기록이 없어요. [오늘 체크]에서 혈압·혈당을 따로 적어 보세요.</div>';
     else html += vitalList(st);
     if (v.on && list.length > 8) html += '<div class="footnote" style="text-align:left">최근 8건만 보입니다.</div>';
     return html + '</div>';
@@ -4496,37 +4677,7 @@
     toast('약 사진을 저장했어요');
   }
 
-  /* ---- 혈압·혈당 저장 ---- */
-  function saveVital() {
-    var get = function (id) {
-      var el = document.getElementById(id);
-      return el ? String(el.value).replace(/[^0-9]/g, '') : '';
-    };
-    var s = get('bpSys'), dd = get('bpDia'), gv = get('gluVal');
-    var day = curDay();
-    var bf = day !== dayKey();
-    var sent = 0;
-    if (s || dd) {
-      var sn = parseInt(s, 10), dn = parseInt(dd, 10);
-      if (!(sn >= 60 && sn <= 260) || !(dn >= 30 && dn <= 160)) {
-        toast('혈압을 두 칸 다 적어 주세요 (예: 128 / 82)');
-        return;
-      }
-      Sync.send({ k: 'vital', date: day, t: opStamp(day), bf: bf, kind: 'bp', sys: sn, dia: dn });
-      sent++;
-    }
-    if (gv) {
-      var gn = parseInt(gv, 10);
-      if (!(gn >= 30 && gn <= 600)) { toast('혈당을 30~600 사이로 적어 주세요'); return; }
-      Sync.send({ k: 'vital', date: day, t: opStamp(day), bf: bf, kind: 'glu', val: gn, when: App.gluWhen });
-      sent++;
-    }
-    if (!sent) { toast('혈압이나 혈당을 먼저 적어 주세요'); return; }
-    App.vd = { sys: '', dia: '', val: '' };
-    App.sr = null;
-    render();
-    toast('혈압·혈당을 기록했어요');
-  }
+  /* ---- 혈압·혈당 저장 위치: v4.3부터는 시트(saveVitalSheet)에서만 저장합니다 ---- */
 
   function toast(msg) {
     var el = document.getElementById('toast');
@@ -4563,32 +4714,36 @@
      · 버튼·입력칸 위에서 시작한 누름은 무시합니다(연필·알람 버튼이 먼저 동작)
      · 10px 넘게 움직이면 스크롤로 보고 취소합니다
      · 취소·스크롤·화면 이동에서도 타이머를 반드시 지웁니다 */
-  var Press = { timer: null, x: 0, y: 0, id: '', el: null };
+  var Press = { timer: null, x: 0, y: 0, id: '', kind: '', el: null };
   function pressClear() {
     if (Press.timer) { clearTimeout(Press.timer); Press.timer = null; }
     if (Press.el) { try { Press.el.classList.remove('press'); } catch (e) {} Press.el = null; }
     Press.id = '';
+    Press.kind = '';
   }
   document.addEventListener('pointerdown', function (e) {
     if (App.mode === 'senior') return;
     if (e.button != null && e.button !== 0) return;
     if (!e.target || !e.target.closest) return;
-    var card = e.target.closest('[data-sched]');
+    var card = e.target.closest('[data-sched], [data-vital]');
     if (!card) return;
     if (e.target.closest('button, a, input, textarea, select, label')) return;
     pressClear();
     Press.x = e.clientX || 0;
     Press.y = e.clientY || 0;
-    Press.id = card.getAttribute('data-sched') || '';
+    Press.kind = card.hasAttribute('data-vital') ? 'vital' : 'sched';
+    Press.id = (Press.kind === 'vital' ? card.getAttribute('data-vital') : card.getAttribute('data-sched')) || '';
     Press.el = card;
     card.classList.add('press');
     Press.timer = setTimeout(function () {
       Press.timer = null;
-      var id = Press.id;
+      var id = Press.id, kind = Press.kind;
       if (Press.el) { try { Press.el.classList.remove('press'); } catch (err) {} Press.el = null; }
       Press.id = '';
+      Press.kind = '';
       try { if (navigator.vibrate) navigator.vibrate(20); } catch (err) {}
-      openSchedSheet(id);
+      if (kind === 'vital') openVitalSheet('', id);
+      else openSchedSheet(id);
     }, 450);
   });
   document.addEventListener('pointermove', function (e) {
@@ -4601,7 +4756,7 @@
   document.addEventListener('scroll', pressClear, true);
   /* 꾹 누를 때 브라우저의 글자 선택·길게 누르기 메뉴가 뜨지 않게 */
   document.addEventListener('contextmenu', function (e) {
-    if (e.target && e.target.closest && e.target.closest('[data-sched]')) e.preventDefault();
+    if (e.target && e.target.closest && e.target.closest('[data-sched], [data-vital]')) e.preventDefault();
   });
 
   document.addEventListener('click', async function (e) {
@@ -5086,31 +5241,6 @@
       return;
     }
 
-    /* v3.2 혈압·혈당 1줄 빠른 입력 */
-    if (a === 'qvital-save') {
-      var qday = curDay();
-      var qbf = qday !== dayKey();
-      var gval = function (id) { var el = document.getElementById(id); return el ? String(el.value).replace(/[^0-9]/g, '') : ''; };
-      var qs = gval('qBpSys'), qd = gval('qBpDia'), qg = gval('qGlu');
-      var qsent = 0;
-      if (qs || qd) {
-        var qsn = parseInt(qs, 10), qdn = parseInt(qd, 10);
-        if (!(qsn >= 60 && qsn <= 260) || !(qdn >= 30 && qdn <= 160)) { toast('혈압을 두 칸 다 적어 주세요 (예: 128 / 82)'); return; }
-        Sync.send({ k: 'vital', date: qday, t: opStamp(qday), bf: qbf, kind: 'bp', sys: qsn, dia: qdn });
-        qsent++;
-      }
-      if (qg) {
-        var qgn = parseInt(qg, 10);
-        if (!(qgn >= 30 && qgn <= 600)) { toast('혈당을 30~600 사이로 적어 주세요'); return; }
-        Sync.send({ k: 'vital', date: qday, t: opStamp(qday), bf: qbf, kind: 'glu', val: qgn, when: App.gluWhen });
-        qsent++;
-      }
-      if (!qsent) { toast('혈압이나 혈당을 먼저 적어 주세요'); return; }
-      App.vd = { sys: '', dia: '', val: '' };
-      toast(qbf ? fmtShort(qday) + ' 혈압·혈당을 보완 기록했어요' : '혈압·혈당을 기록했어요');
-      return;
-    }
-
     /* v3.6 오늘의 인수인계 한 줄 */
     if (a === 'ho-toggle') { App.hoOpen = !App.hoOpen; render(); return; }
     if (a === 'handover-save') {
@@ -5178,14 +5308,37 @@
       }
       Sync.send({ k: 'config', v: cv });
       toast(vkey === 'on'
-        ? (cv.vitals.on ? '혈압·혈당 일지를 켰어요 — 오늘 체크에 1줄 입력이 생겼어요' : '혈압·혈당 일지를 껐어요')
+        ? (cv.vitals.on ? '혈압·혈당 일지를 켰어요 — 오늘 체크에 혈압·혈당 입력 버튼이 생겼어요' : '혈압·혈당 일지를 껐어요')
         : (cv.vitals.seniorBtn ? '어르신 화면에 버튼을 보이게 했어요' : '어르신 화면 버튼을 숨췄어요'));
       return;
     }
-    if (a === 'glu-when') { App.gluWhen = v; render(); return; }
-    if (a === 'vital-save') { saveVital(); return; }
+    /* v4.3 혈압·혈당 — 분리 입력 시트 */
+    if (a === 'vital-new') { openVitalSheet(v, ''); return; }
+    if (a === 'vital-edit') { openVitalSheet('', v); return; }
+    if (a === 'vital-when') {
+      collectVitalForm();
+      if (App.vf) App.vf.when = v === '식후' ? '식후' : '공복';
+      renderVitalSheet();
+      return;
+    }
+    if (a === 'vital-now') {
+      collectVitalForm();
+      if (App.vf) App.vf.time = nowHM();
+      renderVitalSheet();
+      toast('지금 시각으로 채웠어요');
+      return;
+    }
+    if (a === 'vital-save-sheet') { saveVitalSheet(); return; }
     if (a === 'vital-del') {
-      if (window.confirm('이 혈압·혈당 기록을 지울까요?')) Sync.send({ k: 'vital', del: true, ref: v, date: curDay() });
+      if (!App.vfDel) { App.vfDel = true; renderVitalSheet(); return; }
+      var vsrc = App.vf;
+      var vrec = (st.vitals || []).filter(function (x) { return x.id === v; })[0];
+      Sync.send({ k: 'vital', del: true, ref: v, date: vsrc ? vsrc.day : curDay(), t: Math.max(Date.now(), (vrec && vrec.t ? vrec.t : 0) + 1000) });
+      App.vf = null;
+      App.vfDel = false;
+      closeSheet();
+      render();
+      toast('기록을 삭제했어요');
       return;
     }
 
@@ -5487,11 +5640,8 @@
   document.addEventListener('input', function (e) {
     var el = e.target;
     if (!el || !el.id) return;
-    if (el.id === 'bpSys' || el.id === 'bpDia' || el.id === 'gluVal' || el.id === 'qBpSys' || el.id === 'qBpDia' || el.id === 'qGlu') {
-      App.vd = App.vd || { sys: '', dia: '', val: '' };
-      if (el.id === 'bpSys' || el.id === 'qBpSys') App.vd.sys = el.value;
-      else if (el.id === 'bpDia' || el.id === 'qBpDia') App.vd.dia = el.value;
-      else App.vd.val = el.value;
+    if (el.id === 'vfTime' || el.id === 'vfSys' || el.id === 'vfDia' || el.id === 'vfPulse' || el.id === 'vfGlu' || el.id === 'vfMemo') {
+      collectVitalForm();
       return;
     }
     if (el.id.indexOf('al_') === 0 && App.cfgDraft) {

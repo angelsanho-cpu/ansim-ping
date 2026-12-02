@@ -1214,3 +1214,96 @@ body.rep-open{overflow:hidden}
 /* 안내 화면 재시도 · 잠금 복구 안내 */
 .gate-retry{margin-top:14px;min-height:48px;padding:0 18px}
 .lr-hint{margin-top:8px;font-size:12.5px;line-height:1.5;font-weight:700;color:var(--muted)}
+
+/* =========================================================
+   v4.3 — 혈압·혈당 분리 입력 · 잰 시각 자동 채움 · 기록 수정/삭제
+   ========================================================= */
+/* 시트가 어르신 화면(.srm z=60)·요약서(z=70) 위에 뜨도록 */
+.sheet{z-index:75}
+
+/* [🩺 혈압 입력] [🩸 혈당 입력] — 두 버튼을 따로 */
+.vadd-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.vadd-b{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  min-height:98px;padding:10px 6px;border:2px solid var(--line-strong);border-radius:16px;
+  background:#fff;font-family:inherit;text-align:center;
+}
+.vadd-b.bp{border-color:#eccbc7;background:#fdf8f7}
+.vadd-b.glu{border-color:#cbe3d4;background:#f6fcf8}
+.vadd-b:active{transform:scale(.98)}
+.vadd-b .va-ico{font-size:27px;line-height:1.1}
+.vadd-b .va-t{font-size:19px;font-weight:900;letter-spacing:-.5px;color:var(--ink)}
+.vadd-b .va-s{font-size:12.5px;font-weight:800;color:var(--muted)}
+.vadd-tip{margin-top:9px;font-size:13px;font-weight:700;color:var(--muted);text-align:center;line-height:1.45}
+.vq-empty{margin-top:12px;padding:14px 8px;border-top:1px solid #edf1f4;text-align:center;font-size:14.5px;font-weight:700;color:var(--muted)}
+.vitals-tip{
+  margin:10px 0 2px;font-size:13.5px;font-weight:700;color:#24455f;background:var(--blue-soft);
+  border-radius:11px;padding:9px 11px;line-height:1.45;
+}
+.vitals-tip b{font-weight:900;color:#123350}
+
+/* 기록 목록 — 꾹 누르기/연필 */
+.vlist{margin-top:4px}
+.vitem{
+  align-items:center;padding:9px 8px;margin:0 -8px;border-radius:11px;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  transition:background .12s;
+}
+.vitem.press{background:var(--green-soft)}
+.vitem .vi-ico{flex:0 0 auto;font-size:19px;line-height:1}
+.vitem .vi-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
+.vitem .vi-main b{line-height:1.15}
+.vitem .vi-memo{
+  font-size:12.5px;font-weight:700;color:#45535f;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.vitem .vt{flex:0 0 auto}
+.vi-edit{
+  flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  width:46px;height:46px;margin:-6px -4px -6px 4px;border:2px solid var(--line-strong);border-radius:13px;
+  background:#fff;font-size:19px;line-height:1;
+}
+.vi-edit:active{background:#eef2f5}
+
+/* 입력·수정 시트 */
+.sheet-inner.vit-sheet{max-height:92vh;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+.vit-sheet .sheet-sub{margin-bottom:10px}
+.vit-time{display:flex;align-items:flex-end;gap:8px;margin-bottom:12px}
+.vit-time-l{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.vit-time-l .lab{font-size:14px;font-weight:800;color:var(--muted)}
+.vit-time input[type=time]{
+  width:100%;min-height:54px;padding:0 10px;border:2px solid var(--line-strong);border-radius:12px;
+  background:#fff;color:var(--ink);font-family:inherit;font-size:20px;font-weight:900;
+  font-variant-numeric:tabular-nums;
+}
+.vit-now{
+  flex:0 0 auto;min-height:54px;padding:0 14px;border:2px solid var(--line-strong);border-radius:12px;
+  background:#fff;font-family:inherit;font-size:15px;font-weight:900;color:var(--green-deep);
+}
+.vit-now:active{background:var(--green-soft)}
+.vit-nums{display:flex;align-items:flex-end;gap:8px}
+.vit-num{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1 1 0}
+.vit-num .lab{font-size:14px;font-weight:800;color:var(--muted)}
+.vit-sheet .vit-num .vnum{width:100%;min-height:68px;font-size:31px;border-radius:14px}
+.vit-slash{font-size:32px;font-weight:900;color:var(--muted);padding-bottom:17px}
+.vit-nums.one .vit-num{flex:1 1 auto}
+.vit-pulse{margin-top:12px}
+.vit-pulse .vit-num.pulse{flex:0 0 auto}
+.vit-inline{display:flex;align-items:center;gap:8px}
+.vit-sheet .vit-inline .vnum{width:112px;min-height:60px;font-size:27px}
+.vit-unit{font-size:15px;font-weight:800;color:var(--muted)}
+.vit-unit.inline{padding:0}
+.vit-when{margin-top:14px}
+.vit-when>.lab{display:block;font-size:14px;font-weight:800;color:var(--muted);margin-bottom:6px}
+.vit-when-chips{margin-bottom:0}
+.vit-when-chips .chipbtn{min-height:48px;font-size:17px;padding:0 24px}
+.vit-sheet .field .lab{font-size:14px}
+.vit-sheet .field input{min-height:52px}
+.vit-sheet .btn-primary{margin-top:14px}
+.vit-del{width:100%;min-height:56px;margin-top:10px;font-size:17px;border-radius:14px}
+.vit-del.confirm{background:var(--red);border-color:var(--red);color:#fff}
+.vit-sheet .footnote{margin-top:8px}
+
+/* 어르신 화면 — 혈압/혈당 두 버튼 */
+.srm .sr-btn.sv-btn{min-height:112px;font-size:33px}
+.srm .sr-btn.sv-btn+.sr-btn.sv-btn{margin-top:10px}
