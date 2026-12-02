@@ -178,6 +178,142 @@
     return !pinUnlocked();
   }
 
+  /* ---------------- v3.5 이 기기 지문·얼굴인식(WebAuthn) ---------------- */
+  /* 서버 없이, 이 기기에만 저장하는 편의 잠금 해제입니다.
+     - 등록: navigator.credentials.create (플랫폼 인증기·userVerification 필수)
+     - 해제: navigator.credentials.get — 통과하면 PIN과 같은 '이 기기 잠금 해제'로 처리
+     - 저장: localStorage(방별) 에 자격 증명 rawId + 등록 당시 PIN 해시
+       (PIN을 바꾸거나 잠금을 끄면 해시가 달라져 자동 무효 — 재등록 필요) */
+  var BIO_KEY = 'ansim:bio:';
+  function b64u(buf) {
+    var b = new Uint8Array(buf), s = '';
+    for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function unb64u(str) {
+    var s = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), b = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    return b;
+  }
+  function bioKey() { return BIO_KEY + Sync.room; }
+  function bioRaw() {
+    try { var raw = localStorage.getItem(bioKey()); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function bioClear() { try { localStorage.removeItem(bioKey()); } catch (e) {} }
+  function bioSupported() {
+    return !!(window.PublicKeyCredential && navigator.credentials &&
+      typeof navigator.credentials.create === 'function' && typeof navigator.credentials.get === 'function' &&
+      typeof crypto !== 'undefined' && crypto.getRandomValues);
+  }
+  /* 등록 당시 PIN 해시와 지금 해시가 다르면(다른 기기에서 PIN을 바꿈) 자동 무효 */
+  function bioReg(st) {
+    var r = bioRaw();
+    if (!r || !r.id) return null;
+    var p = pinCfg(st || App.st);
+    if (!p.on || String(r.h || '') !== p.h) { bioClear(); return null; }
+    return r;
+  }
+  function bioCheck() {
+    if (!bioSupported() || typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') {
+      App.bioOk = false;
+      return Promise.resolve(false);
+    }
+    return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function (ok) {
+      App.bioOk = !!ok;
+      return !!ok;
+    }).catch(function () { App.bioOk = false; return false; });
+  }
+  function bioDeviceLabel() {
+    var ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/.test(ua)) return 'Face ID · Touch ID';
+    if (/Android/.test(ua)) return '이 기기 지문·얼굴인식';
+    if (/Macintosh/.test(ua)) return 'Touch ID';
+    if (/Windows/.test(ua)) return 'Windows Hello';
+    return '이 기기 지문·얼굴인식';
+  }
+  function bioRegister() {
+    if (App.bioBusy) return;
+    var p = pinCfg(App.st);
+    if (!p.on) { toast('방 잠금 PIN을 먼저 켜 주세요'); return; }
+    if (!bioSupported()) { toast('이 브라우저에서는 지문·얼굴인식을 쓸 수 없어요'); return; }
+    var challenge = crypto.getRandomValues(new Uint8Array(32));
+    var userId = crypto.getRandomValues(new Uint8Array(16));
+    App.bioBusy = true;
+    App.bioMsg = '';
+    render();
+    navigator.credentials.create({
+      publicKey: {
+        challenge: challenge,
+        rp: { name: '안심핑' },
+        user: {
+          id: userId,
+          name: 'ansim-' + Sync.room,
+          displayName: String((App.st.cfg.elder || '어르신')) + ' 방'
+        },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required',
+          residentKey: 'preferred'
+        },
+        timeout: 60000,
+        attestation: 'none'
+      }
+    }).then(function (cred) {
+      if (!cred || !cred.rawId) throw new Error('no-credential');
+      try {
+        localStorage.setItem(bioKey(), JSON.stringify({ id: b64u(cred.rawId), h: p.h, at: Date.now(), dev: bioDeviceLabel() }));
+      } catch (e) { throw new Error('store-failed'); }
+      App.bioTip = false;
+      toast('이 기기에서 지문·얼굴인식으로 열 수 있어요');
+    }).catch(function (e) {
+      var n = e && e.name, m = String((e && e.message) || '');
+      if (m === 'store-failed') toast('등록 정보를 이 기기에 저장하지 못했어요 — 저장 공간을 확인해 주세요');
+      else if (n === 'NotAllowedError') toast('등록을 취소했어요 — 다시 눌러 주세요');
+      else if (n === 'InvalidStateError') toast('이 기기는 이미 등록되어 있어요 — [등록 해제] 후 다시 등록해 주세요');
+      else if (n === 'SecurityError') toast('보안 연결(https)에서만 등록할 수 있어요');
+      else toast('등록하지 못했어요 — 폰의 지문·얼굴인식을 먼저 등록해 주세요');
+    }).then(function () {
+      App.bioBusy = false;
+      render();
+    });
+  }
+  function bioUnlock() {
+    if (App.bioBusy) return;
+    var rec = bioReg();
+    if (!rec) { App.bioMsg = '이 기기 등록이 없어요 — 4자리 PIN으로 열어 주세요'; render(); return; }
+    App.bioBusy = true;
+    App.bioMsg = '';
+    App.pinErr = false;
+    /* 자동 팝업 대신 사용자가 누른 버튼에서 바로 호출 (사용자 동작 안에서 실행) */
+    navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        allowCredentials: [{ type: 'public-key', id: unb64u(rec.id), transports: ['internal'] }],
+        userVerification: 'required',
+        timeout: 60000
+      }
+    }).then(function (cred) {
+      if (!cred) throw new Error('no-credential');
+      pinSetUnlocked(true);
+      App.pinBuf = '';
+      App.pinErr = false;
+      App.bioMsg = '';
+      App.bioTip = false;
+      toast('지문·얼굴인식으로 열었어요');
+    }).catch(function (e) {
+      var n = e && e.name;
+      App.bioMsg = n === 'NotAllowedError' ? '인증이 취소됐어요 — 다시 눌러 주세요'
+        : n === 'SecurityError' ? '보안 연결(https)에서만 지문 인증을 쓸 수 있어요'
+        : '지문·얼굴인식을 확인하지 못했어요 — PIN으로 열어 주세요';
+    }).then(function () {
+      App.bioBusy = false;
+      render();
+    });
+  }
+
   /* ---------------- 상태 계산 ---------------- */
   function emptyDay() {
     return { slots: {}, prn: {}, mood: null, chips: [], memo: '', tasks: {} };
@@ -1105,6 +1241,10 @@
     pinBuf: '',      /* v3.4 잠금 화면에 누른 PIN 숫자 */
     pinErr: false,
     pinRecovery: false,
+    bioOk: null,     /* v3.5 이 기기의 플랫폼 생체인증 지원 여부 (null: 확인 중) */
+    bioBusy: false,  /* 등록·해제 진행 중 */
+    bioMsg: '',      /* 잠금 화면 생체인증 안내 문구 */
+    bioTip: false,   /* PIN으로 연 직후 '지문 등록' 안내 배너 표시 */
     pouchForm: null, /* v3.4 약포지 번호 맞추기 시트 */
     report: null,    /* v3.4 마지막으로 만든 진료용 요약서 */
     cfgSig: ''       /* v3.4 설정 초안이 만들진 당시의 방 설정 서명 */
@@ -1220,16 +1360,27 @@
   function renderLock(st) {
     var buf = String(App.pinBuf || '');
     var modeLabel = App.mode === 'senior' ? '어르신 화면' : App.mode === 'family' ? '자녀 화면' : '요양보호사 화면';
-    var html = '<div class="lock">' +
+    /* v3.5 — 이 기기에 등록된 지문·얼굴인식이 있고, 브라우저가 지원할 때만 버튼을 보입니다 */
+    var bio = (App.bioOk === false) ? null : bioReg(st);
+    var html = '<div class="lock' + (bio ? ' has-bio' : '') + '">' +
       '<div class="lock-top"><span class="brand">안심핑</span><span class="chip" id="syncChip">● 연결 중</span></div>' +
       '<div class="lock-body">' +
         '<div class="lock-ico">🔒</div>' +
         '<div class="lock-title">방이 잠겨 있어요</div>' +
-        '<div class="lock-sub">' + modeLabel + '을 열려면<br>4자리 PIN을 눌러 주세요</div>' +
+        '<div class="lock-sub">' + modeLabel + '을 열려면<br>' + (bio ? '지문·얼굴인식 또는 4자리 PIN' : '4자리 PIN을 눌러 주세요') + '</div>' +
         '<div class="lock-dots' + (App.pinErr ? ' err' : '') + '" role="status" aria-label="PIN ' + buf.length + '자리 입력됨">' +
           [0, 1, 2, 3].map(function (i) { return '<span class="ld' + (i < buf.length ? ' on' : '') + '"></span>'; }).join('') +
         '</div>' +
         '<div class="lock-err">' + (App.pinErr ? 'PIN이 맞지 않아요. 다시 눌러 주세요' : ' ') + '</div>' +
+        (bio
+          ? '<button type="button" class="bio-btn' + (App.bioBusy ? ' busy' : '') + '" data-a="bio-unlock"' + (App.bioBusy ? ' disabled' : '') + '>' +
+              '<span class="bb-ico">👆</span>' +
+              '<span class="bb-txt"><b>지문·얼굴인식으로 열기</b>' +
+                '<small>' + (App.bioBusy ? '지문을 확인하는 중…' : '이 기기에 등록됨 · 한 번만 누르면 열려요') + '</small></span>' +
+            '</button>' +
+            (App.bioMsg ? '<div class="bio-msg">' + esc(App.bioMsg) + '</div>' : '') +
+            '<div class="bio-or"><span>또는 4자리 PIN</span></div>'
+          : '') +
         '<div class="keypad">' +
           PIN_PAD.map(function (k) {
             if (k === '') return '<span class="kp-blank"></span>';
@@ -1281,6 +1432,19 @@
         (today ? fmtHM(t.t) : fmtShort(dayKey(new Date(t.t)))) + '</div>';
     }
     return html + '</div>';
+  }
+
+  /* ---- v3.5 잠금을 PIN으로푼 직후 '이 기기 지문 등록' 안내 배너 ---- */
+  function bioTipBanner(st) {
+    if (!App.bioTip || App.bioBusy) return '';
+    var p = pinCfg(st);
+    if (!p.on || App.bioOk === false || bioReg(st)) return '';
+    return '<div class="bio-tip">' +
+      '<span class="bt-ico">👆</span>' +
+      '<span class="bt-txt">다음부터 지문·얼굴인식으로 열기<span>4자리 PIN 대신 한 번만 누르면 돼요</span></span>' +
+      '<div class="bt-btns"><button type="button" class="bt-go" data-a="bio-reg">등록</button>' +
+      '<button type="button" class="bt-x" data-a="bio-tip-off" aria-label="안내 닫기">✕</button></div>' +
+    '</div>';
   }
 
   /* ---------------- v3.4 ntfy 백그라운드 푸시 ---------------- */
@@ -1748,7 +1912,7 @@
 
   function renderCaregiver(st) {
     var day = App.tab === 'today' ? curDay() : dayKey();
-    var html = topbar() + elderHead(st, '요양보호사 기록', day) + thanksBanner(st) + tabsBar();
+    var html = topbar() + elderHead(st, '요양보호사 기록', day) + thanksBanner(st) + tabsBar() + bioTipBanner(st);
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
@@ -1989,7 +2153,7 @@
   /* ---- 자녀 화면 (v3.2: 탭 4개 / v3.3: 날짜 이동) ---- */
   function renderFamily(st) {
     var day = App.tab === 'today' ? curDay() : dayKey();
-    var html = topbar() + elderHead(st, '자녀 보기', day) + tabsBar();
+    var html = topbar() + elderHead(st, '자녀 보기', day) + tabsBar() + bioTipBanner(st);
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
@@ -2434,6 +2598,28 @@
     return html + '</div>';
   }
 
+  function settingsBio(st) {
+    var p = pinCfg(st);
+    var reg = p.on ? bioReg(st) : null;
+    var sup = App.bioOk === false ? false : bioSupported();
+    var html = '<div class="card"><h3>👆 이 기기 지문·얼굴인식<span class="side">' +
+      (reg ? '등록됨' : sup ? '등록 전' : '지원 안 함') + '</span></h3>';
+    if (!p.on) {
+      html += '<div class="footnote" style="text-align:left">방 잠금 PIN을 켜면, 같은 기기에서 4자리 PIN 대신 <b>지문·얼굴인식</b>으로 바로 열 수 있어요. (위에서 PIN을 먼저 켜 주세요)</div>';
+    } else if (!sup) {
+      html += '<div class="footnote" style="text-align:left">이 브라우저·기기에서는 지문·얼굴인식(WebAuthn)을 쓸 수 없어요. 4자리 PIN으로 열어 주세요.</div>';
+    } else if (reg) {
+      html += '<div class="pin-state">✓ 이 기기에 등록되어 있어요 — 잠금 화면에서 <b>👆 지문·얼굴인식으로 열기</b>를 누르면 됩니다.<br>' +
+        '<span style="color:#5f6b76;font-weight:700">' + esc(reg.dev || '이 기기 지문·얼굴인식') + ' · ' + fmtShort(dayKey(new Date(reg.at || Date.now()))) + ' 등록</span></div>' +
+        '<button type="button" class="btn-danger" style="width:100%;min-height:50px" data-a="bio-off">이 기기 지문 등록 해제</button>';
+    } else {
+      html += '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="bio-reg"' + (App.bioBusy ? ' disabled' : '') + '>' +
+        (App.bioBusy ? '등록하는 중…' : '👆 이 기기 지문·얼굴인식으로 바로 열기 등록') + '</button>';
+    }
+    html += '<div class="footnote" style="text-align:left">등록은 <b>이 기기·이 브라우저에만</b> 저장되고, 지문 정보는 서버로 보내지 않습니다. 방 PIN을 바꾸거나 잠금을 해제하면 등록도 함께 풀려 다시 등록해야 해요.</div>';
+    return html + '</div>';
+  }
+
   function settingsPush(st) {
     var pc = pushCfg(st);
     var html = '<div class="card"><h3>📲 실시간 푸시 알림<span class="side">ntfy</span></h3>';
@@ -2474,6 +2660,9 @@
 
     /* v3.4 방 잠금 PIN */
     html += settingsPin(st);
+
+    /* v3.5 이 기기 지문·얼굴인식 */
+    html += settingsBio(st);
 
     /* 정규 복약 */
     html += '<div class="card"><h3>⏰ 정규 복약<span class="side">켜면 화면에 나와요</span></h3>';
@@ -3138,6 +3327,7 @@
           pinSetUnlocked(true);
           App.pinBuf = '';
           App.pinErr = false;
+          App.bioTip = true;   /* v3.5: 다음부터 지문으로 열기 안내 */
           toast('잠금을 풀었어요');
         } else {
           App.pinBuf = '';
@@ -3161,6 +3351,7 @@
       if (!rVal || rVal !== Sync.room) { toast('방 번호가 달라요 — 링크에 있는 번호를 그대로 넣어 주세요'); return; }
       pinSetUnlocked(true);
       App.pinRecovery = false;
+      App.bioTip = true;
       toast('이 기기에서만 잠금을 풀었어요 — 설정에서 PIN을 새로 정해 주세요');
       render();
       return;
@@ -3182,7 +3373,11 @@
         App.cfgDraft = clone(nextPin);
         App.cfgSig = JSON.stringify(nextPin);
         Sync.send({ k: 'config', v: nextPin });
-        toast('방 잠금을 해제했어요');
+        var hadBioOff = !!bioRaw();
+        bioClear();            /* v3.5: 잠금을 끄면 이 기기 지문 등록도 무효 */
+        App.bioTip = false;
+        toast(hadBioOff ? '방 잠금을 해제했어요 — 이 기기 지문 등록도 풀었어요' : '방 잠금을 해제했어요');
+        render();
         return;
       }
       if (!/^\d{4}$/.test(newPin)) { toast('PIN은 숫자 4자리로 정해 주세요'); return; }
@@ -3191,7 +3386,13 @@
       App.cfgSig = JSON.stringify(nextPin);
       Sync.send({ k: 'config', v: nextPin });
       pinSetUnlocked(true);
-      toast(a === 'pin-change' ? 'PIN을 바꿨어요' : '방 잠금을 켰어요 — 다음에 열 때 PIN을 물어봐요');
+      var hadBioChg = !!bioRaw();
+      if (a === 'pin-change') bioClear();   /* v3.5: PIN을 바꾸면 지문 등록도 무효(재등록) */
+      App.bioTip = !hadBioChg || a !== 'pin-change';
+      toast(a === 'pin-change'
+        ? 'PIN을 바꿨어요' + (hadBioChg ? ' — 이 기기 지문은 다시 등록해 주세요' : '')
+        : '방 잠금을 켰어요 — 다음에 열 때 PIN을 물어봐요');
+      render();
       return;
     }
     if (a === 'pin-senior-free') {
@@ -3204,6 +3405,19 @@
       toast(pv.pin.seniorFree ? '어르신 화면은 PIN 없이 열려요' : '어르신 화면도 PIN을 물어봐요');
       return;
     }
+
+    /* v3.5 이 기기 지문·얼굴인식 */
+    if (a === 'bio-reg') { bioRegister(); return; }
+    if (a === 'bio-unlock') { bioUnlock(); return; }
+    if (a === 'bio-off') {
+      var hadReg = !!bioRaw();
+      bioClear();
+      App.bioMsg = '';
+      toast(hadReg ? '이 기기의 지문 등록을 해제했어요' : '등록된 지문이 없어요');
+      render();
+      return;
+    }
+    if (a === 'bio-tip-off') { App.bioTip = false; render(); return; }
 
     /* v3.4 ntfy 푸시 설정 */
     if (a === 'push-toggle') {
@@ -3630,6 +3844,11 @@
     if (App.form.date === '') App.form.date = dayKey();
     if (!App.room) { render(); return; }
     Sync.start(App.room);
+    /* v3.5 이 기기 플랫폼 생체인증 지원 확인 — 잠금 화면 버튼·설정 카드 표시에 씀 */
+    bioCheck().then(function () {
+      if (App.st && pinNeeded(App.st)) render();
+      else if (App.tab === 'settings' && App.st) render();
+    });
     /* 어르신 화면은 시간대가 바뀌면 '지금 드실 약'이 바뀌어야 합니다 */
     setInterval(function () {
       if (App.mode === 'senior' && document.visibilityState === 'visible' && App.room) render();
