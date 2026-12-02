@@ -1871,6 +1871,8 @@
       var self = this;
       setTimeout(function () {
         if (self.ops.size) return;
+        /* 링크(?k=)로 들어왔는데 방이 비어 있으면 = 삭제됐거나 잘못된 링크 → 새 방을 만들지 않습니다 */
+        if (App.k) return;
         var t = Date.now();
         var cfg = clone(DEFAULT_CONFIG);
         cfg.tokens = { s: randToken(10), c: randToken(10), f: randToken(10) };
@@ -2041,8 +2043,8 @@
     if (!App.room || App.room === DEMO_ROOM) return;
     if (App.mode === 'senior') return;
     var st = App.st || derive(Array.from(Sync.ops.values()));
+    if (!Sync.ops.size) return;   /* 빈 방(잘못된 링크·삭제된 방)에는 토큰을 만들지 않음 */
     if (hasTokens(st)) return;
-    if (!Sync.ops.size) { setTimeout(autoIssueTokens, 1800); return; }
     ensureTokens(st);
   }
 

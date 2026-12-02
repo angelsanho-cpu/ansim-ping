@@ -4,12 +4,12 @@
    - Supabase·ntfy 등 다른 사이트 요청은 건드리지 않습니다
    - 새 버전을 배포하면 CACHE 이름을 올려 예전 캐시를 지웁니다
    ========================================================= */
-var CACHE = 'ansim-v40-5';
+var CACHE = 'ansim-v40-6';
 var ASSETS = [
   './',
   './index.html',
-  './app.js?v=51',
-  './style.css?v=51',
+  './app.js?v=52',
+  './style.css?v=52',
   './manifest.webmanifest',
   './privacy.html',
   './icon-192.png',
