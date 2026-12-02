@@ -1647,6 +1647,7 @@
           this.serverMode = String(info.mode || '');
           this.tokenMismatch = false;
           if (this.roomExists) await this.pullSupa();
+          this.touch();
           return true;
         }
         if (rr.status === 404) { this.rpcReady = false; this.apiMode = 'table'; }        /* 함수 없음 = SQL 미실행 */
@@ -1684,6 +1685,17 @@
         this.probeState = 'neterr';
         return false;
       }
+    },
+
+    /* v4.7 — 보기만 한 방도 '사용'으로 기록 (하루 한 번). SQL(ansim_touch)이 있을 때만 동작 */
+    touch: function () {
+      try {
+        if (Sync.room === DEMO_ROOM || Sync.rpcReady !== true) return;
+        var k = 'ansim:touch:' + Sync.room + ':' + dayKey();
+        if (lsGet(k)) return;
+        lsSet(k, '1');
+        this.callRpc('ansim_touch', { p_room: this.room, p_token: this.tokenNow() || null }).catch(function () {});
+      } catch (e) {}
     },
 
     /* 새 방의 첫 설정이 서버에 올라가도록 — 페이지를 열기만 해도 방이 생깁니다 */

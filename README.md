@@ -31,10 +31,12 @@
 
 캐시: `app.js?v=64` · `style.css?v=64` · `sw.js` `ansim-v47-2`.
 
+SQL 실행 순서(권장): `v4_rls` → `v41_patch` → `v41_purge_cleanup` → `v46_retention_metrics` → **`ansim_ping_v47_touch_purge.sql`** (읽기만 한 방이 180일에 지워지지 않게 — D25).
+
 ### 남은 일 (사람 손)
-- **D22 DB 잠금 SQL 미실행**: `v4_rls` → `v41_patch` → `v41_purge_cleanup` → `v46_retention_metrics`
-- **D25 SQL 보완**: `ansim_pull`은 `updated_at`을 갱신하지 않아 읽기만 한 방도 180일에 지워집니다 → `ansim_touch` RPC 또는 `ansim_room`을 volatile로
-- **C18·C19·C21 약국 QR·인쇄 템플릿·발급 모드**(v4.8) · **D27 요양보호사 약 설정 권한** 정책 결정
+- **D22 DB 잠금 SQL 미실행**: 위 순서대로 Supabase SQL Editor 에서 실행 (실행 전 토큰 없는 방을 가족 링크로 한 번씩 열기)
+- **D26 SQL 보완**: `ansim_push` 의 `keys_at <= v_t` 비교는 폰 시계가 미래로 맞춰졌을 때 재발급을 조용히 무시합니다 → `greatest(서버 now, v_t)` 로 바꾸는 패치 필요
+- **C18·C19·C21 약국 QR·인쇄 템플릿·발급 모드**(v4.8) · **D27 요양보호사 약 설정 권한** 정책 결정 · **A7 12단어 복구 문구**, **A8 방 전환 드롭다운**, **D30 사업자 정보**
 
 ## v4.6 (2026-12-03) — 출시 전 보완 · 데모 분리 · 마케팅 준비
 
