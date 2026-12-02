@@ -2870,6 +2870,7 @@
     var res = await publishRoom(room, [op], tk);
     if (App.phDone && App.phDone.room === room) {
       App.phDone.ok = res.ok; App.phDone.via = res.via; App.phDone.busy = false;
+      try { lsSet('ansim:phissued:' + room, JSON.stringify(App.phDone)); } catch (e) {}
       render();
     }
     if (!res.ok) toast('인터넷 연결을 확인해 주세요 — 다음 화면에서 [다시 올리기]를 누를 수 있어요', 4000);
@@ -6137,7 +6138,7 @@
     if (a === 'open-room') {
       /* v4.9 약국이 만든 방 — 가족 동의 전이라면 발급 카드(QR·링크)를 다시 보여 줍니다 */
       var phRec = lsGet('ansim:phissued:' + v);
-      if (phRec && !consentOk(v)) {
+      if (phRec && !Sync.room && !consentOk(v)) {
         try {
           App.phDone = JSON.parse(phRec);
           App.phDone.ok = true; App.phDone.busy = false;
@@ -6244,6 +6245,7 @@
       publishRoom(App.phDone.room, App.phDone.ops, App.phDone.tokens).then(function (res) {
         if (!App.phDone) return;
         App.phDone.ok = res.ok; App.phDone.via = res.via; App.phDone.busy = false;
+        try { lsSet('ansim:phissued:' + App.phDone.room, JSON.stringify(App.phDone)); } catch (e) {}
         render();
         toast(res.ok ? '서버에 올렸어요 — 가족 링크가 이제 열립니다' : '아직 올리지 못했어요 — 인터넷 연결을 확인해 주세요', 4000);
       });
