@@ -1140,6 +1140,7 @@
       SLOT_DEF.forEach(function (s) {
         var c = ac[s.id];
         if (!c.on || !(st.cfg.slots[s.id] && st.cfg.slots[s.id].on)) return;
+        if (!slotApplies(st.cfg, s.id, today)) return;   /* 격일·주 1회는 그날만 */
         if (d.slots[s.id]) return;
         var hm = c.time.split(':');
         var at = new Date();
@@ -1235,12 +1236,15 @@
       alarmMin: alarmMin
     });
   }
+  var ICS_DOW = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
   function icsMedEvents(st, ac) {
     var out = [];
     var base = parseDay(dayKey());
     SLOT_DEF.forEach(function (s) {
       var c = ac[s.id];
       if (!c.on || !(st.cfg.slots[s.id] && st.cfg.slots[s.id].on)) return;
+      var sc = slotCycleCfg(st.cfg, s.id);
+      var cy = cycleLabel(st.cfg, s.id);
       var d = new Date(base.getTime());
       var hm = c.time.split(':');
       d.setHours(clampInt(hm[0], 0, 23, 8), clampInt(hm[1], 0, 59, 0), 0, 0);
@@ -1248,9 +1252,10 @@
         uid: 'med-' + s.id + '-' + c.time,
         start: d,
         mins: 10,
-        rrule: 'FREQ=DAILY',
+        rrule: sc.cycle === 'weekly' ? 'FREQ=WEEKLY;BYDAY=' + sc.dow.map(function (n) { return ICS_DOW[n]; }).join(',')
+          : sc.cycle === 'every2' ? 'FREQ=DAILY;INTERVAL=2' : 'FREQ=DAILY',
         title: '💊 ' + s.label + ' 약 — ' + st.cfg.elder,
-        desc: '안심핑 복약 알람 · ' + c.time + ' (매일)',
+        desc: '안심핑 복약 알람 · ' + c.time + (cy ? ' (' + cy + ')' : ' (매일)'),
         alarmMin: 0
       }));
     });
