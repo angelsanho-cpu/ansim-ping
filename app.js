@@ -1580,6 +1580,12 @@
     return nt;
   }
   function tokenOnlyOn(st) { return !!(st && st.cfg && st.cfg.tokenOnly); }
+  /* 이 기기에서 마지막으로 쓴 토큰 — 전용 링크만 허용을 켠 뒤에도
+     방 주인이 예전 북마크(?room=)로 들어울 수 있게 합니다. 요양보호사 링크를 재발급하면
+     기기에 남은 예전 토큰은 더 이상 맞지 않으므로 같이 끊깁니다. */
+  function tkStoreKey() { return 'ansim:ktoken:' + Sync.room; }
+  function storedToken() { try { return localStorage.getItem(tkStoreKey()) || ''; } catch (e) { return ''; } }
+  function storeToken(k) { try { if (k) localStorage.setItem(tkStoreKey(), k); } catch (e) {} }
   function modeOfToken(st, k) {
     var t = tokensOf(st);
     if (!k) return '';
@@ -1618,8 +1624,8 @@
   function renderTokenOnly() {
     return '<div class="gate"><div class="gate-ico">🔐</div>' +
       '<div class="gate-t">전용 링크로만 열 수 있어요</div>' +
-      '<div class="gate-s">이 방은 예전 주소(<b>?mode=</b>)로는 열리지 않게 설정되어 있어요.<br>' +
-        '방에서 받은 <b>전용 링크</b>를 다시 열어 주세요.</div>' +
+      '<div class="gate-s">이 방은 방에서 받은 <b>전용 링크</b>로만 열립니다.<br>' +
+        '가족에게 링크를 다시 받아 열어 주세요.</div>' +
       '<div class="gate-room">방 번호 ' + esc(Sync.room) + '</div></div>';
   }
   /* 통과하면 '', 막아야 하면 화면 HTML */
@@ -1629,7 +1635,7 @@
     if (App.k) {
       if (has) {
         var m = modeOfToken(st, App.k);
-        if (m) { App.mode = m; App.kResolved = true; App.kBad = false; return ''; }
+        if (m) { App.mode = m; App.kResolved = true; App.kBad = false; storeToken(App.k); return ''; }
         if (!isDemo) return renderTokenBad();
       } else if (!isDemo) {
         if (!Sync.settled) return renderTokenWait();
@@ -1637,7 +1643,13 @@
       }
       return '';
     }
-    if (!isDemo && has && tokenOnlyOn(st) && App.entryMode) return renderTokenOnly();
+    /* 토큰 없이 연 주소 — 전용 링크만 허용이면 이 기기에 남은 토큰이 맞을 때만 통과 */
+    if (!isDemo && has && tokenOnlyOn(st)) {
+      var stk = storedToken();
+      var sm = stk ? modeOfToken(st, stk) : '';
+      if (sm) { App.k = stk; App.mode = sm; App.kResolved = true; return ''; }
+      return renderTokenOnly();
+    }
     return '';
   }
 
@@ -3140,7 +3152,7 @@
     if (has) {
       html += '<div class="row-line"><span class="r-lab">🔒 전용 토큰 링크만 허용</span>' +
         '<button type="button" class="switch' + (st.cfg.tokenOnly ? ' on' : '') + '" data-a="token-only" aria-pressed="' + (st.cfg.tokenOnly ? 'true' : 'false') + '" aria-label="전용 토큰 링크만 허용 ' + (st.cfg.tokenOnly ? '끄기' : '켜기') + '"></button></div>' +
-        '<div class="footnote" style="text-align:left">켜 두면 예전 <b>?mode=</b> 주소로는 열리지 않습니다. 새 요양보호사에게 새 링크를 주고, 예전 링크는 [재발급]으로 끊으세요.</div>';
+        '<div class="footnote" style="text-align:left">켜 두면 방에서 받은 <b>전용 링크</b>로만 열립니다. 이 기기에서 쓰던 링크는 그대로 열리고, 새 요양보호사에게 새 링크를 주고 예전 링크는 [재발급]으로 끊으세요.</div>';
     } else {
       html += '<button type="button" class="btn-ghost" style="width:100%;min-height:50px" data-a="token-issue">🔐 역할별 전용 링크 만들기</button>' +
         '<div class="footnote" style="text-align:left">한 번 만들면 어르신·요양보호사·자녀 링크가 각각 다른 열쇠를 가집니다.</div>';
