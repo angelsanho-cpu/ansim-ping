@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v4.4';
+  var BUILD = 'v4.5';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -448,8 +448,9 @@
     vitals: { on: false, seniorBtn: false },
     /* v4.4 어르신 스스로 관리 — 부부·혼자 관리하는 분이 어르신 화면에서 기능별로 켜고 끕니다.
        켠 것만 어르신 화면에 나타나고, 기본은 모두 꺼짐(가장 단순한 화면)입니다.
+       v4.5: schedule(📅 일정·병원 예약) 추가 — 켜면 어르신이 일정을 보고 직접 넣고 고칩니다.
        at: 사용자가 이 설정을 처음 켜고 끈 시각 — 0이면 v4.3 이전 방(아직 손대지 않음) */
-    selfcare: { bp: false, glu: false, pouch: false, at: 0 },
+    selfcare: { bp: false, glu: false, pouch: false, schedule: false, at: 0 },
     /* v3.2 약 먹는 알람 — 아침/점심/저녁/취침전 시각과 ON/OFF */
     alarm: {
       fast: { on: false, time: '06:30' },
@@ -1934,7 +1935,8 @@
     standalone: false,
     pinFail: 0,
     pinLockUntil: 0,
-    srDay: ''
+    srDay: '',
+    srStats: null   /* v4.5 어르신 1달 기록·통계 화면 { mode: 'day'|'month' } */
   };
 
   /* ---------------- v3.6 역할별 전용 초대 토큰 ---------------- */
@@ -3179,14 +3181,15 @@
     return html;
   }
 
-  /* ---- v4.4 어르신 스스로 관리 (부부·혼자 관리) ----
-     selfcare: { bp: 혈압 일지, glu: 혈당 일지, pouch: 약 번호(약포지) 입력 } — 기본은 모두 꺼짐.
+  /* ---- v4.4 어르신 스스로 관리 (부부·혼자 관리) — v4.5 일정 추가 ----
+     selfcare: { bp: 혈압 일지, glu: 혈당 일지, pouch: 약 번호(약포지) 입력,
+                 schedule: 📅 일정·병원 예약 } — 기본은 모두 꺼짐.
      v4.3까지는 혈압·혈당 버튼이 vitals.seniorBtn 하나였으므로, 새 설정이 없는 방은 그 값을 이어받습니다. */
   function selfcareCfg(cfg) {
     var c = cfg || {};
     var s = Object.assign({}, DEFAULT_CONFIG.selfcare, c.selfcare || {});
     if (!s.at && c.vitals && c.vitals.on && c.vitals.seniorBtn) { s.bp = true; s.glu = true; }
-    return { bp: !!s.bp, glu: !!s.glu, pouch: !!s.pouch };
+    return { bp: !!s.bp, glu: !!s.glu, pouch: !!s.pouch, schedule: !!s.schedule };
   }
 
   /* 어르신 화면 — 켰을 때만 나오는 혈압·혈당 입력 줄 (오늘 기록 + 입력 버튼) */
@@ -3209,7 +3212,93 @@
         '<button type="button" class="scr-btn" data-a="vital-new" data-v="' + o.k + '">' + o.ico + ' ' + o.t + ' 입력</button>' +
       '</div>';
     });
+    /* v4.5 — 적은 기록이 1달 그래프·통계로 이어지는 길 (기록·통계와 같은 자료) */
+    html += '<button type="button" class="sr-stats-btn" data-a="sr-stats">📊 1달 기록·통계 보기</button>';
     return html + '</div>';
+  }
+
+  /* ---- v4.5 어르신 1달 기록·통계 ----
+     기록·통계(자녀·요양보호사 화면)와 같은 자료·같은 계산·같은 그래프(vtBadges·vtBpBlock·vtGluBlock)를
+     그대로 씁니다. 어르신이 적은 기록과 가족·요양보호사가 적은 기록이 한 목록에 함께 나옵니다.
+     기록을 꾹 누르거나 ✏️ 를 누르면 v4.3 수정·삭제 시트가 그대로 열립니다. */
+  function srVitalRecs(st) {
+    var recs = { bp: [], glu: [] };
+    (st.vitals || []).forEach(function (x) {
+      if (x.kind === 'bp' && isFinite(+x.sys) && isFinite(+x.dia)) recs.bp.push(x);
+      else if (x.kind === 'glu' && isFinite(+x.val)) recs.glu.push(x);
+    });
+    var byT = function (a, b) { return (a.t || 0) - (b.t || 0); };
+    recs.bp.sort(byT);
+    recs.glu.sort(byT);
+    return recs;
+  }
+
+  function renderSeniorStats(st) {
+    var sc = selfcareCfg(st.cfg);
+    var mode = App.srStats && App.srStats.mode === 'month' ? 'month' : 'day';
+    var all = srVitalRecs(st);
+    var from = dayStamp(addDays(dayKey(), -29), 0, 0);
+    var recent = {
+      bp: all.bp.filter(function (x) { return (x.t || 0) >= from; }),
+      glu: all.glu.filter(function (x) { return (x.t || 0) >= from; })
+    };
+    var list = recent.bp.concat(recent.glu).sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+    var view = mode === 'month' ? all : recent;
+    var html = '<div class="srm sr-stats" role="dialog" aria-modal="true" aria-label="1달 기록·통계">' +
+      '<div class="srm-head"><b>📊 1달 기록·통계</b>' +
+        '<button type="button" class="srm-x" data-a="sr-stats-close" aria-label="닫기">✕</button></div>' +
+      '<div class="sr-stats-sub">' + esc(st.cfg.elder) + ' 어르신 · 최근 30일 <b>' + list.length + '건</b></div>' +
+      '<div class="vt-seg" role="group" aria-label="추이 보기 전환">' +
+        [['day', '최근 30일'], ['month', '월별 평균']].map(function (x) {
+          return '<button type="button" data-a="sr-stats-mode" data-v="' + x[0] + '" class="' + (mode === x[0] ? 'on' : '') + '" aria-pressed="' + (mode === x[0] ? 'true' : 'false') + '">' + x[1] + '</button>';
+        }).join('') + '</div>';
+    if (!view.bp.length && !view.glu.length) {
+      html += '<div class="srm-empty">' + (mode === 'month' ? '아직 기록이 없어요.' : '최근 30일 기록이 없어요.') +
+        '<br>' + (sc.bp ? '🩺 혈압' : '🩸 혈당') + '을 적으면 여기에 그래프가 그려져요.</div>';
+    } else {
+      html += vtBadges(all);
+      if (view.bp.length) html += vtBpBlock(view.bp, mode, 30);
+      if (view.glu.length) html += vtGluBlock(view.glu, mode, 30);
+      html += '<div class="footnote" style="text-align:left;margin-top:10px">하루에 여러 번 적으면 그날 평균으로 표시합니다. 점선은 참고 기준일 뿐이니 진료 때 의료진과 함께 보세요.</div>';
+    }
+    if (list.length) {
+      html += '<div class="sr-stats-h">📋 기록 <small>꾹 누르거나 ✏️ 를 누르면 고치거나 지울 수 있어요</small></div>' +
+        vitalListHTML(list) +
+        '<div class="footnote" style="text-align:left;margin-top:6px">어르신이 적은 기록과 가족·요양보호사가 적은 기록이 함께 나옵니다. 지운 기록은 가족 화면·그래프에서도 함께 빠져요.</div>';
+    }
+    html += '<button type="button" class="srm-back" data-a="sr-stats-close">닫기</button>';
+    return html + '</div>';
+  }
+
+  /* ---- v4.5 어르신 화면 — 다가오는 일정 (selfcare.schedule 을 켰을 때만) ----
+     어르신이 직접 일정을 넣고, 카드를 꾹 누르거나 ✏️ 로 고치고 지웁니다.
+     일정 자료는 가족·요양보호사 화면의 [📅 일정]과 같은 st.sched 하나입니다. */
+  function seniorScheduleSection(st) {
+    var today = dayKey();
+    var list = (st.sched || []).filter(function (s) { return s.date >= today; })
+      .sort(function (a, b) { return (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')); });
+    var html = '<div class="sr-sched">' +
+      '<div class="sr-sched-h"><span>📅 다가오는 일정</span>' + (list.length ? '<b>' + list.length + '개</b>' : '') + '</div>';
+    if (!list.length) {
+      html += '<div class="sr-sched-empty">아직 잡힌 일정이 없어요.<br>병원 갈 날이 있으면 아래 버튼으로 넣어 두세요.</div>';
+    } else {
+      list.slice(0, 4).forEach(function (s) {
+        var d = parseDay(s.date);
+        var when = s.date === today ? '오늘' : s.date === addDays(today, 1) ? '내일'
+          : fmtShort(s.date) + ' (' + DOW[d.getDay()] + ')';
+        html += '<div class="sr-sched-item" data-sched="' + esc(s.id) + '">' +
+          '<span class="ssi-ico">' + schedIco(s.type) + '</span>' +
+          '<span class="ssi-txt"><b>' + esc(s.title) + '</b>' +
+            '<small>' + esc(when) + (s.time ? ' · ' + esc(s.time) : '') + '</small></span>' +
+          '<button type="button" class="ssi-edit" data-a="sched-edit" data-v="' + esc(s.id) + '" aria-label="' + esc(s.title) + ' 일정 수정·삭제">✏️</button>' +
+        '</div>';
+      });
+      if (list.length > 4) html += '<div class="sr-sched-more">외 ' + (list.length - 4) + '개 일정이 더 있어요</div>';
+    }
+    html += '<button type="button" class="sr-sched-add" data-a="sched-new">📅 일정 추가 · 관리</button>' +
+      '<div class="sr-sched-tip">일정을 꾹 누르거나 ✏️ 를 누르면 고치거나 지울 수 있어요.</div>' +
+    '</div>';
+    return html;
   }
 
   /* ---- 어르신 초간단 화면 (mode=senior) ---- */
@@ -3220,6 +3309,10 @@
     var d = v.day;
     var sc = selfcareCfg(st.cfg);
     App.srDay = dayKey();
+
+    /* v4.5 — 1달 기록·통계 화면 (켠 혈압·혈당이 모두 꺼지면 저절로 닫힘) */
+    if (App.srStats && !sc.bp && !sc.glu) App.srStats = null;
+    if (App.srStats) return renderSeniorStats(st);
 
     var html = '<div class="senior">';
 
@@ -3237,6 +3330,7 @@
       html += '<div class="sr-main"><div class="sr-badge late">약 시간이 아직 설정되지 않았어요</div>' +
         '<div class="sr-empty">가족이 안심핑 [약 설정]에서<br>약 시간을 정해 주세요</div></div>';
       html += seniorCareRows(st, sc);
+      if (sc.schedule) html += seniorScheduleSection(st);
       html += '<div class="sr-foot">안심핑 · ' + esc(st.cfg.elder) + ' 어르신</div>';
       return html + '</div>';
     }
@@ -3302,6 +3396,9 @@
 
     /* v4.4 스스로 관리 — 켠 것만 (혈압 일지·혈당 일지) */
     html += seniorCareRows(st, sc);
+
+    /* v4.5 — 📅 일정·병원 예약 (켰을 때만) */
+    if (sc.schedule) html += seniorScheduleSection(st);
 
     /* 보조 버튼 — 사진 약 찾기 / (켰는데 약포지 번호가 아직 안 보이는 상태에서만) 번호 맞추기 */
     var pouchInline = sc.pouch && p.on && !tr.empty;
@@ -3372,7 +3469,8 @@
   var SELFCARE_ROWS = [
     { k: 'bp', ico: '🩺', t: '혈압 일지', s: '혈압을 적고 오늘 기록을 봅니다' },
     { k: 'glu', ico: '🩸', t: '혈당 일지', s: '혈당(공복·식후)을 적습니다' },
-    { k: 'pouch', ico: '💊', t: '약 번호 입력', s: '약포지 번호(01/60)를 직접 맞춥니다' }
+    { k: 'pouch', ico: '💊', t: '약 번호 입력', s: '약포지 번호(01/60)를 직접 맞춥니다' },
+    { k: 'schedule', ico: '📅', t: '일정·병원 예약', s: '병원·가족모임 일정을 보고 직접 넣습니다' }
   ];
   function openSelfcareSheet() {
     renderSelfcareSheet();
@@ -3398,7 +3496,7 @@
         '<span class="sc-switch' + (on ? ' on' : '') + '" aria-hidden="true"><span></span></span>' +
       '</button>';
     });
-    html += '<div class="footnote" style="text-align:left">끈다고 지금까지 적은 기록이 지워지지는 않아요. 가족·요양보호사 화면의 [⚙️ 설정]에서도 같은 항목을 켜고 끌 수 있습니다.</div>' +
+    html += '<div class="footnote" style="text-align:left">끈다고 지금까지 적은 기록·일정이 지워지지는 않아요. 가족·요양보호사 화면의 [⚙️ 설정]에서도 같은 항목을 켜고 끌 수 있습니다.</div>' +
       '<button type="button" class="btn-primary" style="margin-top:12px" data-a="close-sheet">확인</button>' +
     '</div>';
     sheet.innerHTML = html;
@@ -3558,7 +3656,8 @@
       sys: '', dia: '', pulse: '', val: '', when: '공복', memo: '', bf: day !== dayKey()
     };
     if (editId) {
-      if (App.mode === 'senior') return;   /* 어르신 화면에는 수정·삭제를 열지 않습니다 */
+      /* v4.5: 어르신 화면은 [1달 기록·통계] 안에서만 고치고 지웁니다 */
+      if (App.mode === 'senior' && !App.srStats) return;
       var x = st.vitals.filter(function (r) { return r.id === editId; })[0];
       if (!x) return;
       f.id = x.id;
@@ -3752,8 +3851,8 @@
       return o;
     });
   }
-  function vtDayPts(list, conv) {
-    return vtGroup(list, function (t) { return dayKey(new Date(t)); }, conv, 10, fmtShort);
+  function vtDayPts(list, conv, limit) {
+    return vtGroup(list, function (t) { return dayKey(new Date(t)); }, conv, limit || 10, fmtShort);
   }
   function vtMonthPts(list, conv) {
     return vtGroup(list, monthKeyOf, conv, 6, function (k) { return Number(k.slice(5)) + '월'; });
@@ -3846,14 +3945,14 @@
   }
 
   /* 혈압 그래프: 수축기(위) · 이완기(아래) 두 줄 + 120/80 기준선 */
-  function vtBpBlock(list, mode) {
+  function vtBpBlock(list, mode, dayLimit) {
     var conv = function (arr) {
       return {
         a: Math.round(vtAvgOf(arr, function (x) { return +x.sys; })),
         b: Math.round(vtAvgOf(arr, function (x) { return +x.dia; }))
       };
     };
-    var pts = mode === 'month' ? vtMonthPts(list, conv) : vtDayPts(list, conv);
+    var pts = mode === 'month' ? vtMonthPts(list, conv) : vtDayPts(list, conv, dayLimit);
     var sys = pts.map(function (p) { return p.a; }), dia = pts.map(function (p) { return p.b; });
     var lo = Math.min(70, Math.min.apply(null, dia) - 6);
     var hi = Math.max(140, Math.max.apply(null, sys) + 12);
@@ -3875,12 +3974,12 @@
   }
 
   /* 혈당 그래프: 측정값 한 줄 + 공복(●)/식후(■) 구분 + 100/140 기준선 */
-  function vtGluBlock(list, mode) {
+  function vtGluBlock(list, mode, dayLimit) {
     var conv = function (arr) {
       var after = arr.some(function (x) { return x.when === '식후'; });
       return { v: Math.round(vtAvgOf(arr, function (x) { return +x.val; })), shape: after ? 'sq' : 'circle', color: after ? VCOL.after : VCOL.glu };
     };
-    var pts = mode === 'month' ? vtMonthPts(list, conv) : vtDayPts(list, conv);
+    var pts = mode === 'month' ? vtMonthPts(list, conv) : vtDayPts(list, conv, dayLimit);
     var vals = pts.map(function (p) { return p.v; });
     var lo = Math.min(90, Math.min.apply(null, vals) - 14);
     var hi = Math.max(150, Math.max.apply(null, vals) + 16);
@@ -4326,7 +4425,7 @@
   function settingsSelfcare(st) {
     var cfg = App.cfgDraft || st.cfg;
     var sc = selfcareCfg(cfg);
-    var onN = (sc.bp ? 1 : 0) + (sc.glu ? 1 : 0) + (sc.pouch ? 1 : 0);
+    var onN = (sc.bp ? 1 : 0) + (sc.glu ? 1 : 0) + (sc.pouch ? 1 : 0) + (sc.schedule ? 1 : 0);
     var html = '<div class="card"><h3>👴 어르신 화면 — 스스로 관리<span class="side">' + (onN ? onN + '개 켜짐' : '모두 꺼짐') + '</span></h3>' +
       '<div class="footnote" style="text-align:left;margin:0 0 8px">부부끼리 또는 혼자서 관리하는 방에서, 어르신 화면에 기능을 하나씩 더 보여 줍니다. 켠 것만 나타나고, 모두 끄면 가장 단순한 화면(약포지 번호 + 약 먹었어요)으로 돌아갑니다.</div>';
     SELFCARE_ROWS.forEach(function (r) {
@@ -4487,8 +4586,10 @@
 
   /* ---- v4.2 일정 수정·삭제 시트 ---- */
   function openSchedSheet(sid) {
-    if (App.mode === 'senior') return;   /* 어르신 화면에는 수정·삭제를 열지 않습니다 */
-    var st = App.st || derive(Array.from(Sync.ops.values()));
+    /* v4.5: 어르신 화면에서는 📅 일정·병원 예약을 켰을 때만 열립니다 (기본은 그대로 막혀 있음) */
+    var stS = App.st || derive(Array.from(Sync.ops.values()));
+    if (App.mode === 'senior' && !selfcareCfg(stS.cfg).schedule) return;
+    var st = stS;
     if (sid) {
       var s = st.sched.filter(function (x) { return x.id === sid; })[0];
       if (!s) return;
@@ -4862,12 +4963,16 @@
     Press.kind = '';
   }
   document.addEventListener('pointerdown', function (e) {
-    if (App.mode === 'senior') return;
     if (e.button != null && e.button !== 0) return;
     if (!e.target || !e.target.closest) return;
     var card = e.target.closest('[data-sched], [data-vital]');
     if (!card) return;
     if (e.target.closest('button, a, input, textarea, select, label')) return;
+    if (App.mode === 'senior') {
+      /* v4.5: 어르신 화면은 [1달 기록·통계]의 혈압·혈당, 그리고 📅 일정을 켰을 때의 일정만 */
+      var scP = selfcareCfg((App.st && App.st.cfg) || {});
+      if (card.hasAttribute('data-vital') ? !App.srStats : !scP.schedule) return;
+    }
     pressClear();
     Press.x = e.clientX || 0;
     Press.y = e.clientY || 0;
@@ -5487,16 +5592,30 @@
     if (a === 'sr-vitals') { App.sr = { v: 'vitals' }; render(); return; }
     /* v4.4 어르신 스스로 관리 — 설정 시트·기능별 켜고 끄기·약포지 번호 */
     if (a === 'sr-settings') { openSelfcareSheet(); return; }
+    if (a === 'sr-stats') {
+      var scStat = selfcareCfg(st.cfg);
+      if (!scStat.bp && !scStat.glu) return;
+      App.srStats = { mode: 'day' };
+      App.sr = null;
+      render();
+      return;
+    }
+    if (a === 'sr-stats-close') { App.srStats = null; render(); return; }
+    if (a === 'sr-stats-mode') {
+      if (App.srStats) { App.srStats.mode = v === 'month' ? 'month' : 'day'; render(); }
+      return;
+    }
     if (a === 'sr-pouch') { openPouchSheet(); return; }
     if (a === 'selfcare-toggle') {
-      var sk = /^(bp|glu|pouch)$/.test(String(v || '')) ? String(v) : '';
+      var sk = /^(bp|glu|pouch|schedule)$/.test(String(v || '')) ? String(v) : '';
       if (!sk) return;
       var sNow = selfcareCfg(st.cfg);
-      var scNext = { bp: sNow.bp, glu: sNow.glu, pouch: sNow.pouch };
+      var scNext = { bp: sNow.bp, glu: sNow.glu, pouch: sNow.pouch, schedule: sNow.schedule };
       scNext[sk] = !scNext[sk];
       var svp = { selfcare: Object.assign({ at: Date.now() }, scNext) };
       if (scNext.bp || scNext.glu) svp.vitals = { on: true };   /* 일지를 켜면 기록·통계에도 보이게 */
       if (sk === 'pouch' && scNext.pouch && !(st.cfg.pouch && st.cfg.pouch.on)) svp.pouch = { on: true };
+      if (sk === 'bp' || sk === 'glu') App.srStats = null;   /* 둘 다 꺼졌으면 1달 기록·통계도 닫기 */
       if (App.cfgDraft) {
         App.cfgDraft.selfcare = Object.assign({}, DEFAULT_CONFIG.selfcare, App.cfgDraft.selfcare || {}, scNext, { at: Date.now() });
         if (svp.vitals) App.cfgDraft.vitals = Object.assign({}, DEFAULT_CONFIG.vitals, App.cfgDraft.vitals || {}, svp.vitals);
@@ -5504,14 +5623,18 @@
         App.cfgSig = JSON.stringify(App.cfgDraft);
       }
       Sync.send({ k: 'config', v: svp });
-      var scName = sk === 'bp' ? '혈압 일지' : sk === 'glu' ? '혈당 일지' : '약 번호 입력';
+      var scName = sk === 'bp' ? '혈압 일지' : sk === 'glu' ? '혈당 일지'
+        : sk === 'schedule' ? '일정·병원 예약' : '약 번호 입력';
+      var scJosa = sk === 'schedule' ? '을' : '를';
       if (App.mode === 'senior') {
         /* 어르신 화면에서는 시트를 가리지 않게 짧게 */
         toast(scName + (scNext[sk] ? ' 켜짐' : ' 꺼짐'));
       } else {
         toast(scNext[sk]
-          ? scName + '를 켰어요' + (sk === 'pouch' ? ' — 어르신이 약포지 번호를 직접 맞출 수 있어요' : ' — 어르신 화면에 버튼이 생겼어요')
-          : scName + '를 껐어요 — 어르신 화면에서 숨췄어요');
+          ? scName + scJosa + ' 켰어요' + (sk === 'pouch' ? ' — 어르신이 약포지 번호를 직접 맞출 수 있어요'
+              : sk === 'schedule' ? ' — 어르신 화면에 다가오는 일정과 [일정 추가]가 생겼어요'
+              : ' — 어르신 화면에 버튼이 생겼어요')
+          : scName + scJosa + ' 껐어요 — 어르신 화면에서 숨쉈어요');
       }
       if (App.mode === 'senior') renderSelfcareSheet(); else render();
       return;

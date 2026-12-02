@@ -1376,3 +1376,68 @@ body.rep-open{overflow:hidden}
   font-size:18px;font-weight:800;letter-spacing:-.3px;color:#3d4a57;
 }
 .sr-pouch-fix:active{background:#eef2f5}
+
+/* ---------- v4.5 어르신 1달 기록·통계 · 일정 ---------- */
+/* 혈압·혈당 줄 아래 [📊 1달 기록·통계 보기] */
+.sr-stats-btn{
+  width:100%;min-height:64px;margin-top:10px;padding:0 16px;
+  border:2px solid #bfe4cf;border-radius:16px;background:var(--green-soft);
+  color:var(--green-deep);font-size:19px;font-weight:900;letter-spacing:-.4px;
+}
+.sr-stats-btn:active{background:#d6ebdd}
+
+/* 1달 기록·통계 화면 — 시트가 아니라 화면 전체(.srm)로 열립니다 */
+.sr-stats{padding-top:14px}
+.sr-stats-sub{font-size:15px;font-weight:700;color:var(--muted);margin:-4px 0 12px}
+.sr-stats-sub b{color:var(--ink);font-weight:900}
+.sr-stats .vt-seg{max-width:100%}
+.sr-stats .vt-seg button{font-size:16px;min-height:44px}
+.sr-stats .vt-badge b{font-size:22px}
+.sr-stats .vt-block-h b{font-size:18px}
+.sr-stats-h{
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;
+  margin:16px 0 2px;font-size:19px;font-weight:900;letter-spacing:-.4px;color:var(--ink);
+}
+.sr-stats-h small{font-size:13px;font-weight:700;color:var(--muted);letter-spacing:0}
+.sr-stats .vitem{padding:12px 8px}
+.sr-stats .vitem b{font-size:22px}
+.sr-stats .vi-ico{font-size:22px}
+.sr-stats .vi-edit{width:56px;height:56px;font-size:22px}
+.sr-stats .srm-back{margin-top:14px}
+
+/* 다가오는 일정 (selfcare.schedule) */
+.sr-sched{width:100%;display:flex;flex-direction:column;gap:8px;margin:14px 0 0;text-align:left}
+.sr-sched-h{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  font-size:18px;font-weight:900;letter-spacing:-.4px;color:var(--ink);
+}
+.sr-sched-h b{font-size:14px;font-weight:800;color:var(--muted);letter-spacing:0}
+.sr-sched-empty{
+  padding:14px 12px;border:2px dashed var(--line-strong);border-radius:16px;
+  background:#fff;font-size:16px;font-weight:700;color:var(--muted);line-height:1.5;text-align:center;
+}
+.sr-sched-item{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;
+  border:2px solid var(--line);border-radius:16px;background:#fff;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  transition:background .12s;
+}
+.sr-sched-item.press{background:var(--green-soft);border-color:#9fd3b6}
+.ssi-ico{font-size:26px;line-height:1;flex:0 0 auto}
+.ssi-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ssi-txt b{font-size:20px;font-weight:900;letter-spacing:-.5px;color:var(--ink);line-height:1.2}
+.ssi-txt small{font-size:15px;font-weight:800;color:var(--green-deep);font-variant-numeric:tabular-nums}
+.ssi-edit{
+  flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  width:56px;height:56px;border:2px solid var(--line-strong);border-radius:14px;
+  background:#fff;font-size:22px;line-height:1;
+}
+.ssi-edit:active{background:#eef2f5}
+.sr-sched-more{font-size:14px;font-weight:700;color:var(--muted);padding-left:4px}
+.sr-sched-add{
+  width:100%;min-height:64px;margin-top:2px;padding:0 16px;
+  border:0;border-radius:16px;background:var(--green);color:#fff;
+  font-size:19px;font-weight:900;letter-spacing:-.4px;
+}
+.sr-sched-add:active{background:var(--green-deep)}
+.sr-sched-tip{font-size:13px;font-weight:700;color:var(--muted);line-height:1.4;text-align:center}
