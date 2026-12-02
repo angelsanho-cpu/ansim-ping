@@ -5410,10 +5410,12 @@
     /* v4.1 역할별 전용 링크 — 열쇠는 #k=(해시), 구형 ?k= 링크도 계속 받습니다 */
     App.k = tokenFromUrl();
     App.entryMode = !!q.get('mode');
-    /* 이 기기에 이미 다른 열쇠가 남아 있으면 검증 뒤에 바꿉니다(멀쩡한 링크를 잃지 않게) */
+    /* 이 기기에 이미 다른 열쇠가 남아 있으면 검증 뒤에 바꿉니다(멀쩡한 링크를 잃지 않게).
+       불러오자마자 저장해 두어야, 서버 응답을 기다리는 사이에 새로고침해도 링크를 잃지 않습니다. */
     if (App.k && App.room) {
-      var tkPrev = storedToken();
-      if (!tkPrev || tkPrev === App.k) storeToken(App.k);
+      var tkKey = 'ansim:ktoken:' + App.room;
+      var tkPrev = lsGet(tkKey) || '';
+      if (!tkPrev || tkPrev === App.k) lsSet(tkKey, App.k);
     }
     /* 주소창에서 즉시 열쇠를 지웁니다 — 카톡 미리보기·방문 기록·Referer에 남지 않게 */
     if (App.k) rewriteUrl(true);
