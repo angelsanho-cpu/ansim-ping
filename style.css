@@ -1070,3 +1070,20 @@ body.rep-open{overflow:hidden}
 .ho-saved{flex:1;min-width:0;font-size:13px;font-weight:700;color:var(--muted)}
 .ho-text{font-size:20px;font-weight:800;letter-spacing:-.4px;line-height:1.45}
 .ho-time{margin-top:6px;font-size:13.5px;font-weight:700;color:var(--muted)}
+
+/* v3.6 인수인계 — 접힌 한 줄 */
+.ho-collapsed{
+  width:100%;display:flex;align-items:center;gap:10px;padding:4px 0;border:0;background:transparent;
+  font-family:inherit;text-align:left;
+}
+.ho-collapsed .ho-ico{font-size:20px;line-height:1;flex:0 0 auto}
+.ho-collapsed .ho-cv{flex:1;min-width:0;font-size:16px;font-weight:800;color:var(--ink);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ho-collapsed .ho-cv b{display:block;font-size:13px;font-weight:800;color:var(--muted);letter-spacing:-.2px}
+.ho-collapsed .ho-cbtn{
+  flex:0 0 auto;min-height:40px;padding:0 14px;border-radius:11px;border:2px solid var(--green);
+  background:var(--green-soft);color:var(--green-deep);font-size:14px;font-weight:900;
+}
+.ho-close{
+  margin-left:auto;min-height:34px;padding:0 12px;border:1px solid var(--line-strong);border-radius:9px;
+  background:#fff;font-family:inherit;font-size:13px;font-weight:800;color:var(--muted);
+}

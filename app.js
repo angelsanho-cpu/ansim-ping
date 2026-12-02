@@ -1548,6 +1548,7 @@
     shareTab: 'caregiver',
     srUndo: null,    /* v3.6 어르신 '방금 누른 거 취소' 30초 창 */
     srTap: 0,        /* v3.6 어르신 버튼 연타 방어 */
+    hoOpen: false,   /* v3.6 인수인계 입력란 펼침 */
     pnForm: null     /* v3.6 새 약봉투(처방 변경) 시트 */
   };
 
@@ -2367,7 +2368,19 @@
           : '<div class="empty">' + (isToday ? '아직 인수인계 메모가 없어요.' : '이 날 인수인계 메모가 없어요.') + '</div>') +
         '</div>';
     }
-    return '<div class="card handover"><h3>📝 ' + title + '<span class="side">한 줄만</span></h3>' +
+    /* 부담 없게 — 평소에는 한 줄로 접혀 있고, [적기]를 누를 때만 입력란이 열립니다 */
+    if (!App.hoOpen) {
+      return '<div class="card handover">' +
+        '<button type="button" class="ho-collapsed" data-a="ho-toggle" aria-expanded="false">' +
+          '<span class="ho-ico">📝</span>' +
+          '<span class="ho-cv"><b>' + title + '</b>' + (ho && ho.v ? esc(ho.v) : '한 줄로 남겨 두세요') + '</span>' +
+          '<span class="ho-cbtn">' + (ho && ho.v ? '고치기' : '적기') + '</span>' +
+        '</button>' +
+        (ho && ho.t ? '<div class="ho-time">마지막 저장 ' + fmtHM(ho.t) + '</div>' : '') +
+      '</div>';
+    }
+    return '<div class="card handover"><h3>📝 ' + title +
+      '<button type="button" class="ho-close" data-a="ho-toggle" aria-expanded="true">접기</button></h3>' +
       '<input class="memo ho-inp" id="handover" type="text" maxlength="80" placeholder="예: 점심 식사 절반 드심, 컨디션 좋음" value="' + esc(ho && ho.v ? ho.v : '') + '">' +
       '<div class="ho-chips">' +
         ['식사 잘하심', '식사 절반 드심', '컨디션 좋음', '잠 못 주무심'].map(function (c) {
@@ -4131,10 +4144,12 @@
     }
 
     /* v3.6 오늘의 인수인계 한 줄 */
+    if (a === 'ho-toggle') { App.hoOpen = !App.hoOpen; render(); return; }
     if (a === 'handover-save') {
       var hoEl = document.getElementById('handover');
       var hoV = (hoEl ? hoEl.value : '').replace(/\s+/g, ' ').trim().slice(0, 80);
       Sync.send({ k: 'handover', date: curDay(), t: opStamp(curDay()), v: hoV });
+      App.hoOpen = false;
       toast(hoV ? '인수인계를 저장했어요 — 자녀 화면에 바로 보여요' : '인수인계 메모를 지웠어요');
       render();
       return;
