@@ -1585,7 +1585,9 @@
      기기에 남은 예전 토큰은 더 이상 맞지 않으므로 같이 끊깁니다. */
   function tkStoreKey() { return 'ansim:ktoken:' + Sync.room; }
   function storedToken() { try { return localStorage.getItem(tkStoreKey()) || ''; } catch (e) { return ''; } }
-  function storeToken(k) { try { if (k) localStorage.setItem(tkStoreKey(), k); } catch (e) {} }
+  function storeToken(k) {
+    try { if (k && localStorage.getItem(tkStoreKey()) !== k) localStorage.setItem(tkStoreKey(), k); } catch (e) {}
+  }
   function modeOfToken(st, k) {
     var t = tokensOf(st);
     if (!k) return '';
