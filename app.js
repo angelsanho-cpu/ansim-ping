@@ -683,7 +683,7 @@
     if (!op.date) return;
     var day = dayOf(st, op.date);
     if (k === 'slot') {
-      if (op.v) day.slots[op.slot] = { t: op.t, p: (op.p == null ? null : op.p), bf: !!op.bf };
+      if (op.v) day.slots[op.slot] = { t: op.t, p: (op.p == null ? null : op.p), bf: !!op.bf, pt: (op.pt == null ? null : op.pt) };
       else delete day.slots[op.slot];
     } else if (k === 'prn') {
       var cur = day.prn[op.id] || { n: 0, t: null };
@@ -913,7 +913,7 @@
 
   function eventLabel(op, st) {
     if (op.k === 'slot') {
-      return slotLabel(op.slot) + ' 약 ' + (op.v ? '복용 완료' + (op.p ? ' (' + pouchShort(op.p, pouchCfg(st).total) + ')' : '') : '체크 취소');
+      return slotLabel(op.slot) + ' 약 ' + (op.v ? '복용 완료' + (op.p ? ' (' + pouchShort(op.p, op.pt || pouchCfg(st).total) + ')' : '') : '체크 취소');
     }
     if (op.k === 'prn') {
       var nm = '필요시 약';
@@ -940,6 +940,7 @@
       (st.sched || []).forEach(function (s) { if (s.id === op.id) title = s.title; });
       return title + ' ' + (op.v ? '완료 체크' : '체크 취소');
     }
+    if (op.k === 'handover') return '인수인계: ' + (op.v || '지움');
     return '기록';
   }
 
@@ -2423,7 +2424,7 @@
           '<span class="dose-lab">' + s.label + '</span>' +
           (s.meal && meal ? '<span class="meal">' + esc(meal) + '</span>' : '') +
           '<span class="dose-st">' + (rec
-            ? (rec.bf ? '보완 기록' : (rec.p ? '<span class="dp">' + pouchShort(rec.p, pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료'))
+            ? (rec.bf ? '보완 기록' : (rec.p ? '<span class="dp">' + pouchShort(rec.p, rec.pt || pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료'))
             : (isToday ? '체크 전' : '눌러서 보완')) + '</span>' +
         '</button>';
       });
@@ -2564,7 +2565,7 @@
     if (App.srUndo && Date.now() - App.srUndo.t < 30000) {
       var leftS = Math.ceil((30000 - (Date.now() - App.srUndo.t)) / 1000);
       html += '<button class="sr-cancel" data-a="sr-cancel">' +
-        '방금 누른 거 실수예요<small>취소하기 · ' + leftS + '초 안에 누르면 되돌려요</small></button>';
+        '방금 누른 거 실수예요<small id="srUndoCd">취소하기 · ' + leftS + '초 안에 누르면 되돌려요</small></button>';
     }
 
     /* 보조 버튼 — 사진 약 찾기 / (설정을 켰을 때만) 혈압·혈당 */
@@ -2662,7 +2663,7 @@
       var rec = d.slots[s.id];
       var meal = cfg.slots[s.id].meal;
       var tag = rec
-        ? (rec.bf ? '보완 기록' : (rec.p ? pouchShort(rec.p, pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료')
+        ? (rec.bf ? '보완 기록' : (rec.p ? pouchShort(rec.p, rec.pt || pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료')
         : (isToday ? '아직' : '눌러서 보완');
       html += '<div class="slot-line' + (rec ? ' done' : '') + (isToday ? '' : ' tap') + '"' +
         (isToday ? '' : ' data-a="slot" data-v="' + s.id + '" role="button" tabindex="0"') + '>' +
@@ -3200,7 +3201,7 @@
     html += '</div>';
 
     /* 약포지 번호 — v3.4: 순번 보정·새 봉투·포장 타입 */
-    html += '<div class="card"><h3>🔢 약포지 번호<span class="side">01/60 자동 매칭</span></h3>';
+    html += '<div class="card"><h3>🔢 약포지 번호<span class="side">01/' + pouchTrack(st).cfg.total + ' 자동 매칭</span></h3>';
     var pk = Object.assign({}, DEFAULT_CONFIG.pouch, cfg.pouch || {});
     var trS = pouchTrack(st);
     html += '<div class="row-line">' +
@@ -4231,7 +4232,7 @@
       var pc0 = pouchCfg(st);
       var tr0 = pouchTrack(st);
       var pn = (vis && pc0.on && !tr0.empty) ? tr0.next : null;
-      Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: pn, t: opStamp(vday, v), bf: !vis });
+      Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: pn, pt: pn ? pc0.total : null, t: opStamp(vday, v), bf: !vis });
       toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : '') + (vis ? '' : ' (보완)'));
       /* v3.4 폰 푸시 — 실패해도 체크는 그대로 저장됩니다 */
       if (vis) pushNotify(st, '💊 ' + slotLabel(v) + ' 약 복용', st.cfg.elder + ' 어르신 · ' + (pn ? pouchShort(pn, pc0.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
@@ -4245,7 +4246,7 @@
       if (App.srTap && nowTap - App.srTap < 1500) return;
       App.srTap = nowTap;
       var pn2 = (sv.tr.cfg.on && !sv.tr.empty) ? sv.tr.next : null;
-      Sync.send({ k: 'slot', date: today(), slot: sv.take.id, v: true, p: pn2 });
+      Sync.send({ k: 'slot', date: today(), slot: sv.take.id, v: true, p: pn2, pt: pn2 ? sv.tr.cfg.total : null });
       App.srUndo = { slot: sv.take.id, t: nowTap };
       toast('확인했어요 — 실수면 아래 큰 버튼을 눌러 주세요');
       pushNotify(st, '💊 ' + sv.take.label + ' 약 복용', st.cfg.elder + ' 어르신 · ' + (pn2 ? pouchShort(pn2, sv.tr.cfg.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
@@ -4544,15 +4545,17 @@
     setInterval(function () {
       if (App.mode === 'senior' && document.visibilityState === 'visible' && App.room) render();
     }, 60000);
-    /* v3.6 어르신 '방금 누른 거 취소' 30초 — 남은 시간을 1초마다 줄여 보여 줍니다 */
+    /* v3.6 어르신 '방금 누른 거 취소' 30초 — 남은 초만 바꿔 그리고, 끝나면 한 번 다시 그립니다 */
     setInterval(function () {
       if (!App.srUndo) return;
-      if (Date.now() - App.srUndo.t > 30000) {
+      var left = 30000 - (Date.now() - App.srUndo.t);
+      if (left <= 0) {
         App.srUndo = null;
         if (App.mode === 'senior') render();
         return;
       }
-      if (App.mode === 'senior' && App.room && document.visibilityState === 'visible') render();
+      var cd = document.getElementById('srUndoCd');
+      if (cd) cd.textContent = '취소하기 · ' + Math.ceil(left / 1000) + '초 안에 누르면 되돌려요';
     }, 1000);
     /* v3.2 알람 — 30초마다 복약·일정 알람 시각을 확인합니다 */
     setInterval(function () { if (App.st) Alarm.check(App.st); }, 30000);
