@@ -4223,7 +4223,13 @@
 
   function renderShareSheet() {
     var st = App.st || derive(Array.from(Sync.ops.values()));
+    /* v4.0 역할별 링크 노출 제한 — 자녀(방 주인)만 세 링크를 모두 보고,
+       요양보호사는 자기·어르신 링크만 봅니다(방 주인 링크로 권한이 올라가는 것을 막음) */
+    var tabs = App.mode === 'family' ? ['senior', 'caregiver', 'family']
+      : App.mode === 'senior' ? ['senior']
+      : ['senior', 'caregiver'];
     var tab = App.shareTab || 'caregiver';
+    if (tabs.indexOf(tab) < 0) tab = tabs.indexOf('caregiver') >= 0 ? 'caregiver' : tabs[0];
     var info = shareRole(tab);
     var link = linkFor(tab, st);
     var tk = tokensOf(st);
@@ -4235,7 +4241,7 @@
         '<div class="sheet-head"><h2>🔗 초대 링크</h2><button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
         '<div class="sheet-sub">링크나 QR 하나면 설치 없이 바로 열립니다.</div>' +
         '<div class="sh-tabs" role="tablist">' +
-          ['senior', 'caregiver', 'family'].map(function (v) {
+          tabs.map(function (v) {
             var r = shareRole(v);
             return '<button type="button" role="tab" aria-selected="' + (tab === v ? 'true' : 'false') + '" class="' + (tab === v ? 'on' : '') + '" data-a="sh-tab" data-v="' + v + '">' +
               r.ico + ' ' + r.name + '</button>';
