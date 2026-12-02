@@ -1394,6 +1394,8 @@
     rpcReady: null,            /* null 모름 · true RPC 있음 · false SQL 미실행 */
     cursor: 0,                 /* ansim_pull 증분 위치(seq) */
     roomExists: false,
+    rowExists: false,
+    serverIds: null,
     serverMode: '',
     tokenMismatch: false,
     quotaWarn: false,
@@ -1489,10 +1491,12 @@
       this.startCloud().then(function () {
         Sync.settled = true;
         Sync.changed();
-        Sync.seedIfEmpty();
-        seedDemo();
-        autoIssueTokens();
-        Sync.flush();
+        Sync.bootstrap().then(function () {
+          Sync.seedIfEmpty();
+          seedDemo();
+          autoIssueTokens();
+          Sync.flush();
+        });
       });
       /* 연결이 늦어도 토큰 링크 대기 화면에 갇히지 않게 8초 뒤에는 확인을 끝냅니다 */
       setTimeout(function () { if (!Sync.settled) { Sync.settled = true; Sync.changed(); } }, 8000);
@@ -1582,9 +1586,15 @@
         var rows = await r.json();
         if (!Array.isArray(rows)) { this.probeState = 'error'; return false; }
         if (this.apiMode !== 'rpc') this.apiMode = 'table';
+        this.rowExists = !!rows[0];
+        this.serverIds = {};
         if (rows[0] && Array.isArray(rows[0].ops)) {
           var n = 0;
-          rows[0].ops.forEach(function (o) { if (Sync.add(o)) n++; });
+          rows[0].ops.forEach(function (o) {
+            if (!o || !o.id) return;
+            Sync.serverIds[o.id] = 1;
+            if (Sync.add(o)) n++;
+          });
           if (n) this.persist(true);
         }
         return true;
@@ -1592,6 +1602,28 @@
         this.probeState = 'neterr';
         return false;
       }
+    },
+
+    /* 새 방의 첫 설정이 서버에 올라가도록 — 페이지를 열기만 해도 방이 생깁니다 */
+    bootstrap: async function () {
+      if (!this.ops.size) return;
+      if (this.adapter !== 'supabase') return;
+      try {
+        if (this.apiMode === 'rpc') {
+          if (this.roomExists) return;
+          var keys = tokensOf(App && App.st ? App.st : { cfg: DEFAULT_CONFIG });
+          if (!(keys.s && keys.c && keys.f)) return;
+          await this.callRpc('ansim_create_room', { p_room: this.room, p_keys: keys });
+          this.roomExists = true;
+          var all = Array.from(this.ops.values()).slice(0, 200);
+          var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: all });
+          if (rr.ok) this.tokenMismatch = false;
+          return;
+        }
+        if (!this.rowExists) { await this.pushTable(0); return; }
+        var missing = Array.from(this.ops.keys()).some(function (id) { return !Sync.serverIds[id]; });
+        if (missing) await this.pushTable(0);
+      } catch (e) {}
     },
 
     /* 증분 동기화 — 마지막으로 받은 seq 이후 것만 */
