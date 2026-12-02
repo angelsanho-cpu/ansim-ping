@@ -1,18 +1,19 @@
 /* =========================================================
-   안심핑 v4.8 서비스 워커
+   안심핑 v4.9 서비스 워커
    - 앱 껍데기(HTML·CSS·JS·아이콘)를 캐시해 지하·비행기 모드에서도 열립니다
    - Supabase·ntfy 등 다른 사이트 요청은 건드리지 않습니다
    - 새 버전을 배포하면 CACHE 이름을 올려 예전 캐시를 지웁니다
    ========================================================= */
-var CACHE = 'ansim-v48-1';
+var CACHE = 'ansim-v49-1';
 var ASSETS = [
   './',
   './index.html',
-  './app.js?v=65',
-  './style.css?v=65',
+  './app.js?v=66',
+  './style.css?v=66',
   './manifest.webmanifest',
   './privacy.html',
   './help.html',
+  './print-kit.html',
   './icon-192.png',
   './icon-512.png',
   './icon-512-maskable.png'

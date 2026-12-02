@@ -1603,3 +1603,183 @@ body.rep-open{overflow:hidden}
   color:#3d4a57;font-size:13.5px;font-weight:800;line-height:1.4;
 }
 .rep-table th:nth-child(4),.rep-table td:nth-child(4){text-align:right}
+
+/* =========================================================
+   v4.9 — 월말 출시 디테일 (2026-12-03)
+   ========================================================= */
+
+/* (A8) 상단 방 바꾸기 */
+.room-sw{position:relative;font-size:17px}
+.room-sw i{position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;
+  background:var(--green);color:#fff;font-size:11px;font-weight:900;font-style:normal;line-height:16px;text-align:center}
+.rooms-sheet{max-height:88vh;padding:14px 14px calc(16px + env(safe-area-inset-bottom))}
+.rooms-sheet .myrooms{margin:4px 0 0}
+.rooms-sheet .mr-open.cur{border-color:#9fd3b6;background:#f3faf5}
+
+/* (A7) 복구 코드 */
+.rc-box{margin:10px 0 0;padding:11px 13px;border-radius:13px;background:#fff;border:1.5px dashed #bfd6c7}
+.rc-lab{font-size:12.5px;font-weight:900;color:var(--muted);letter-spacing:-.2px}
+.rc-code{margin:5px 0 4px;font-size:19px;font-weight:900;letter-spacing:1.2px;color:var(--green-deep);
+  font-variant-numeric:tabular-nums;word-break:break-all}
+.rc-sub{font-size:12.5px;font-weight:700;color:#4f5c68;line-height:1.5}
+.rc-inp{width:100%;margin-top:8px;padding:12px;border:1.5px solid var(--line);border-radius:11px;font-size:16px;
+  text-transform:uppercase;letter-spacing:1px}
+.rc-gate{margin-top:14px;text-align:left;padding:10px 12px;border-radius:13px;background:#fff;border:1px solid var(--line)}
+.rc-gate summary{cursor:pointer;font-size:14px;font-weight:900;color:#123e77;list-style:none}
+.rc-gate summary::-webkit-details-marker{display:none}
+.land-rc{margin:14px 0 0;text-align:left;padding:10px 13px;border-radius:13px;background:#fff;border:1px solid var(--line)}
+.land-rc summary{cursor:pointer;font-size:14.5px;font-weight:900;color:#2b3940}
+.land-pharm{display:block;margin:10px 0 0;font-size:13.5px;font-weight:800;color:#31708f;text-decoration:none}
+.land-pharm::before{content:"· ";color:#9aa7b3}
+
+/* (B17) 첫 방 3단계 */
+.onboard{border-color:#cfe3ea;background:linear-gradient(180deg,#f7fbfd,#fff)}
+.onboard h3{font-size:17px}
+.onboard .ob-x{margin-left:auto;width:34px;height:34px;border:0;border-radius:10px;background:#eef2f5;color:#7b8794;font-size:14px}
+.ob-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #edf1f4}
+.ob-row:first-of-type{border-top:0}
+.ob-n{flex:0 0 26px;width:26px;height:26px;border-radius:50%;background:#e7edf2;color:#5f6b76;
+  font-size:13px;font-weight:900;line-height:26px;text-align:center}
+.ob-row.done .ob-n{background:var(--green);color:#fff}
+.ob-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ob-t b{font-size:15.5px;font-weight:900;letter-spacing:-.3px}
+.ob-t small{font-size:12.5px;font-weight:700;color:var(--muted)}
+.ob-row.done .ob-t b{color:#5f6b76;text-decoration:line-through;text-decoration-color:#b9c7d2}
+.ob-b{flex:0 0 auto;min-height:38px;padding:0 13px;border:1.5px solid #bcd8c6;border-radius:10px;
+  background:#fff;color:var(--green-deep);font-size:13.5px;font-weight:900}
+.ob-tip{margin-top:8px;font-size:12px;font-weight:700;color:#8b98a4}
+
+/* (A5) 오늘 약 모두 완료 배너 */
+.all-done{display:flex;align-items:center;gap:11px;margin-top:12px;padding:13px 14px;border-radius:16px;
+  background:linear-gradient(160deg,#eaf7ef,#f7fdf9);border:1.5px solid #bfe4cf}
+.all-done .ad-ico{font-size:26px;line-height:1}
+.all-done .ad-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.all-done .ad-t b{font-size:16.5px;font-weight:900;color:var(--green-deep);letter-spacing:-.3px}
+.all-done .ad-t span{font-size:13px;font-weight:700;color:#3d4a57;line-height:1.4;
+  overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.all-done .ad-b{flex:0 0 auto;min-height:44px;padding:0 13px;border:0;border-radius:12px;background:var(--green);
+  color:#fff;font-size:13.5px;font-weight:900}
+
+/* (A6) 약포지 번호 안내 */
+.pouch-guide{margin-top:10px;border-radius:13px;background:#fff;border:1px solid var(--line)}
+.pouch-guide summary{cursor:pointer;list-style:none;padding:11px 13px;font-size:14px;font-weight:900;color:#2b3940}
+.pouch-guide summary::-webkit-details-marker{display:none}
+.pg-body{padding:0 12px 12px}
+.pg-q{font-size:13px;font-weight:700;color:var(--muted);margin-bottom:8px;line-height:1.5}
+.pg-b{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;margin-top:7px;
+  padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#fbfcfd;text-align:left}
+.pg-b b{font-size:15px;font-weight:900;color:var(--ink)}
+.pg-b span{font-size:12.5px;font-weight:700;color:var(--muted)}
+.pg-b:active{background:#eef2f5}
+
+/* (A7) 자녀 화면 미복용 안내 */
+.miss-callout{margin:0 0 14px;padding:13px 14px;border-radius:16px;background:#fdf6e8;border:1.5px solid #f0d9a8}
+.miss-callout .mc-h{font-size:15.5px;font-weight:900;color:#7a4b00;margin-bottom:6px}
+.miss-callout .mc-row{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:800;color:#5a3c00;padding:3px 0}
+.miss-callout .mc-row b{font-weight:900}
+.miss-callout .mc-note{margin-top:7px;font-size:12px;font-weight:700;color:#7d6440;line-height:1.5;border-top:1px dashed #ecd6ad;padding-top:7px}
+
+/* (C14) 약국 카드 — 전화·길찾기·상담 */
+.pharm-foot{margin-top:12px;text-align:center;font-size:14px;font-weight:800;color:#3d4a57}
+.pharm-foot .pf-line{margin-bottom:6px}
+.pharm-foot .pf-btns{display:flex;justify-content:center;flex-wrap:wrap;gap:7px}
+.pharm-foot .pf-btns a{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 13px;
+  border:1.5px solid var(--line);border-radius:999px;background:#fff;color:#2b3940;font-size:13.5px;
+  font-weight:900;text-decoration:none}
+.pharm-foot .pf-btns a:active{background:#eef2f5}
+
+/* (B11/C21) 약국 발급 도우미 */
+.ph-helper{max-width:520px;margin:0 auto;padding:4px 0 30px}
+.ph-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.ph-home{font-size:13px;font-weight:800;color:var(--muted);text-decoration:none}
+.ph-h1{font-size:27px;font-weight:900;letter-spacing:-1.2px;line-height:1.28;margin:6px 0 8px}
+.ph-h1 b{color:var(--green-deep)}
+.ph-h1 small{display:block;margin-top:4px;font-size:15px;font-weight:800;color:var(--muted);letter-spacing:0}
+.ph-lead{font-size:14.5px;font-weight:700;color:var(--muted);line-height:1.6;margin:0 0 14px}
+.ph-list{margin:0;padding-left:18px;font-size:13.5px;font-weight:700;color:#3d4a57;line-height:1.6}
+.ph-list li{margin:4px 0}
+.ph-note{background:#f7fafc}
+.ph-go{width:100%;min-height:60px;font-size:18px;margin-top:4px}
+.ph-status{margin:0 0 12px;padding:11px 13px;border-radius:13px;font-size:13.5px;font-weight:800;line-height:1.5}
+.ph-status.wait{background:#eef4ff;color:#123e77}
+.ph-status.ok{background:var(--green-soft);color:var(--green-deep)}
+.ph-status.bad{background:#fdeceb;color:#8d1f19}
+.ph-status .nb-b{margin-left:8px;min-height:36px}
+.ph-warn{margin-top:10px;padding:10px 12px;border-radius:12px;background:#fff8e8;border:1px solid #f0d9a8;
+  color:#6b4a00;font-size:12.5px;font-weight:700;line-height:1.5}
+.ph-sub2{font-size:13px;font-weight:700;color:var(--muted);margin:-4px 0 8px}
+.ph-steps{margin:0 0 8px;padding-left:18px;font-size:14px;font-weight:700;color:#3d4a57;line-height:1.6}
+.ph-steps li{margin:4px 0}
+
+/* (A9) 진료 요약서 안내 */
+.rep-guide{margin-top:10px;padding:9px 11px;border-radius:10px;background:#eef7f1;border:1px solid #cfe8d9;
+  display:flex;flex-direction:column;gap:2px}
+.rep-guide b{font-size:12px;font-weight:900;color:#0b5c34;letter-spacing:-.2px}
+.rep-guide span{font-size:11.5px;font-weight:700;color:#3d4a57;line-height:1.45}
+.rep-guide .rg-sub{color:#5f6b76;font-weight:600}
+
+/* (D6) 혈압·혈당 확인 경고 */
+.vit-warn{margin-top:12px;padding:12px 13px;border-radius:13px;background:#fff8e8;border:1.5px solid #f0d9a8}
+.vit-warn b{display:block;font-size:14px;font-weight:900;color:#7a4b00;margin-bottom:4px}
+.vit-warn span{display:block;font-size:13px;font-weight:700;color:#5a3c00;line-height:1.5}
+.vit-warn .btn-row{margin-top:9px}
+.vit-warn .btn-ghost{width:100%;margin-top:8px}
+
+/* (A4) 어르신 저장 안내 */
+.sr-qnote{margin-top:10px;font-size:13px;font-weight:800;color:#4f6b5b;background:#f0f8f3;
+  border:1px solid #cfe8d9;border-radius:11px;padding:8px 12px}
+
+/* (A3) 큰 글씨 모드 */
+body.bigtext #app{font-size:20px}
+body.bigtext .elder-name{font-size:35px}
+body.bigtext .elder-date{font-size:18.5px}
+body.bigtext .sec-title{font-size:19px}
+body.bigtext .dose{min-height:118px}
+body.bigtext .dose .dose-lab{font-size:26px}
+body.bigtext .dose .dose-st{font-size:17.5px}
+body.bigtext .sr-name{font-size:36px}
+body.bigtext .sr-pouch-num{font-size:clamp(64px,24vw,112px);letter-spacing:-3px;line-height:1.02}
+body.bigtext .sr-pouch-num span{font-size:34px}
+body.bigtext .sr-btn{min-height:148px;font-size:42px;border-radius:28px}
+body.bigtext .sr-badge{font-size:26px}
+body.bigtext .sr-next{font-size:24px}
+body.bigtext .sr-skip{font-size:21px}
+body.bigtext .tab{font-size:16px;min-height:52px}
+body.bigtext .sc-row .sc-txt b{font-size:18px}
+body.bigtext .sc-row .sc-txt small{font-size:14px}
+body.bigtext .rc-code{font-size:22px}
+body.bigtext .slot-line{font-size:20px}
+
+/* 글씨 확대(시스템 설정 포함) 시 잘림 방지 */
+.sr-pouch-num{max-width:100%;overflow:hidden;white-space:nowrap;font-size:clamp(58px,26vw,104px);letter-spacing:-.05em}
+.sr-pouch-num span{letter-spacing:0}
+.sr-btn,.sr-other,.sr-skip{white-space:normal;word-break:keep-all}
+.dose{overflow:hidden}
+.dose .dose-lab,.dose .dose-st{overflow-wrap:anywhere}
+.slot-line{flex-wrap:wrap;row-gap:4px}
+.slot-line .s-time{white-space:normal;text-align:right}
+.ph-h1,.ob-t b,.ad-t b{overflow-wrap:anywhere}
+.sc-code,.rc-code{overflow-wrap:anywhere}
+
+/* 스크롤·모션 배려 */
+@media (prefers-reduced-motion:reduce){
+  *{scroll-behavior:auto!important}
+  .dose:active,.mood:active,.chipbtn:active,.sr-btn:active,.btn-primary:active,.btn-ghost:active{transform:none!important}
+}
+
+/* 인쇄 — 진료 요약서가 페이지 중간에서 잘리지 않게 */
+@media print{
+  .rep-table{page-break-inside:auto}
+  .rep-table tr{page-break-inside:avoid}
+  .rep-table thead{display:table-header-group}
+  .rep-cta,.netbar,.bio-tip,.disclaimer,.toast,.snack{display:none!important}
+  body.rep-open .rep-doc{padding:0 4mm}
+  body.rep-open .rep-sec h2{background:#eef3f7!important}
+}
+
+/* v4.9 약국이 만든 방 안내 */
+.ph-origin{display:flex;align-items:flex-start;gap:8px;margin:0 0 12px;padding:11px 13px;border-radius:14px;
+  background:#f2f9f4;border:1.5px solid #cfe8d9;font-size:13px;font-weight:700;color:#2b4a38;line-height:1.5}
+.ph-origin b{font-weight:900;color:#0b5c34}
+.ph-origin span{flex:1;min-width:0}
+.ph-origin .po-x{flex:0 0 30px;width:30px;height:30px;border:0;border-radius:9px;background:#e3f1e8;color:#4f6b5b;font-size:12px}
