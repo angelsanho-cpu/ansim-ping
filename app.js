@@ -2,7 +2,7 @@
    안심핑 — 어르신 복약·돌봄 실시간 공유
    - 요양보호사: 큰 버튼 한 번으로 복약·컨디션 기록
    - 자녀: 실시간 확인, 약 설정, 일정 관리, 링크 공유
-   동기화: Supabase(테이블 준비 시) → ntfy 실시간 → 기기 저장
+   동기화: Supabase(RPC·테이블) → 기기 저장(못 보낸 기록은 이 기기 대기 큐에 보관)
    ========================================================= */
 (function () {
   'use strict';
@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v4.0';
+  var BUILD = 'v4.1';
   var BUILD_AT = '2026-12-02';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -497,7 +497,6 @@
   var DISCLAIMER = '<b>안내</b> · 본 서비스는 가족과 돌봄 인력 간의 복약·일정 확인 기록용이며, 의학적 진단·처방을 대신하지 않습니다.';
 
   /* ---------------- 동기화 설정 ---------------- */
-  var NTFY = 'https://ntfy.sh';
   var SUPA = {
     url: 'https://dvguhjohruxjlynysams.supabase.co',
     key: 'sb_publishable_-jX_Oqp3PZ1ZOseT0dbODg_6iUHSsol',
@@ -1389,7 +1388,7 @@
     ops: new Map(),
     queue: new Map(),          /* v4.0 오프라인·실패 큐 (아직 서버로 못 보낸 op) */
     status: 'init',
-    adapter: 'local',          /* supabase | ntfy | local */
+    adapter: 'local',          /* supabase | local */
     apiMode: '',               /* rpc | table — v4 SQL 실행 전후 자동 호환 */
     rpcReady: null,            /* null 모름 · true RPC 있음 · false SQL 미실행 */
     cursor: 0,                 /* ansim_pull 증분 위치(seq) */
@@ -1399,7 +1398,6 @@
     serverMode: '',
     tokenMismatch: false,
     quotaWarn: false,
-    lastId: null,
     lastRecv: 0,
     settled: false,   /* v3.6 클라우드 확인이 끝났는지 — 토큰 링크 대기 화면에 씀 */
     probeState: '',   /* '' | neterr | denied | error */
@@ -1409,14 +1407,6 @@
     _pollTimer: null,
     _flushing: false,
 
-    /* 동기화(ntfy) 토픽 — 예전 'ansimping-방번호' 대신 방 비밀키로 만든 난수 이름 */
-    topic: function () {
-      var st = App && App.st;
-      var t = st ? tokensOf(st) : { s: '', c: '', f: '' };
-      var secret = t.c || t.s || t.f || '';
-      if (!secret) return 'ansimping-' + this.room;
-      return 'ansimping-' + fnv16(this.room + ':' + secret);
-    },
     storeKey: function () { return 'ansimping:' + this.room; },
 
     add: function (op) {
@@ -1514,20 +1504,8 @@
         return;
       }
       this.stopPoll();
-      /* Supabase가 없을 때만 ntfy 대체 경로 (SQL 적용 후 토큰 불일치는 ntfy로 숨기지 않음) */
-      if (this.probeState !== 'neterr' && this.probeState !== 'denied') {
-        try {
-          var r = await fetch(NTFY + '/' + this.topic() + '/json?poll=1&since=all', { cache: 'no-store' });
-          if (!r.ok) throw new Error('ntfy ' + r.status);
-          var txt = await r.text();
-          this.ingest(txt);
-          this.adapter = 'ntfy';
-          this.setStatus('live');
-          this.changed();
-          this.loopNtfy();
-          return;
-        } catch (e) {}
-      }
+      /* v4.1 — 공개 중계(ntfy)로 건강정보를 넘기던 대체 경로를 없앴습니다.
+         서버에 못 붙으면 이 기기에 저장하고, 연결되면 대기 큐로 다시 보냅니다. */
       this.adapter = 'local';
       this.setStatus(navigator.onLine ? 'local' : 'offline');
       console.warn('[안심핑] 실시간 연결 실패 — 이 기기에 저장하고 연결되면 다시 보냅니다.', this.probeState);
@@ -1696,74 +1674,6 @@
       }
     },
 
-    ingest: function (txt) {
-      var n = 0;
-      String(txt).split('\n').forEach(function (line) {
-        line = line.trim();
-        if (!line) return;
-        var m;
-        try { m = JSON.parse(line); } catch (e) { return; }
-        if (!m.message) return;
-        if (m.event === 'message' && m.id) Sync.lastId = m.id;
-        var op;
-        try { op = JSON.parse(m.message); } catch (e) { return; }
-        if (Sync.add(op)) n++;
-      });
-      this.lastRecv = Date.now();
-      if (n) { this.persist(); this.changed(); }
-    },
-
-    /* ntfy 스트림을 계속 읽습니다 (끊기면 since=마지막id 로 이어받기) */
-    loopNtfy: async function () {
-      var base = NTFY + '/' + this.topic() + '/json';
-      while (true) {
-        var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-        var killer = null;
-        var timedOut = false;
-        try {
-          var since = this.lastId ? 'since=' + encodeURIComponent(this.lastId) : 'since=all';
-          this._ctrl = ctrl;
-          var r = await fetch(base + '?' + since, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
-          if (r.status === 429) { this.setStatus('local'); await sleep(20000); continue; }
-          if (!r.ok) { await sleep(5000); continue; }
-          this.setStatus('live');
-          this.lastRecv = Date.now();
-          if (!r.body || !r.body.getReader) {
-            await sleep(3000);
-            continue;
-          }
-          var reader = r.body.getReader();
-          var dec = new TextDecoder();
-          var buf = '';
-          var self = this;
-          var arm = function () {
-            if (killer) clearTimeout(killer);
-            if (ctrl) killer = setTimeout(function () { timedOut = true; try { ctrl.abort(); } catch (e) {} }, 90000);
-          };
-          arm();
-          while (true) {
-            var step = await reader.read();
-            if (step.done) break;
-            arm();
-            buf += dec.decode(step.value, { stream: true });
-            var i;
-            while ((i = buf.indexOf('\n')) >= 0) {
-              var line = buf.slice(0, i);
-              buf = buf.slice(i + 1);
-              if (line.trim()) self.ingest(line + '\n');
-            }
-          }
-          if (killer) clearTimeout(killer);
-          await sleep(800);
-        } catch (e) {
-          if (killer) clearTimeout(killer);
-          if (timedOut) { await sleep(500); continue; }
-          this.setStatus('local');
-          await sleep(6000);
-        }
-      }
-    },
-
     /* ---------- v4.0 전송: 응답을 확인하고, 실패는 큐에 보관 ---------- */
     pushOne: async function (op, depth) {
       if (!op || !op.id) return false;
@@ -1815,15 +1725,6 @@
       throw new Error('post ' + po.status);
     },
 
-    pushNtfy: async function (op) {
-      try {
-        var r = await fetch(NTFY + '/' + this.topic(), {
-          method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(op)
-        });
-        return !!r.ok;
-      } catch (e) { return false; }
-    },
-
     /* op 한 건 전송 — 실패하면 큐에 넣고 상태 칩을 바꿉니다 */
     push: async function (op) {
       if (!op || !op.id) return true;
@@ -1837,13 +1738,6 @@
             return true;
           }
         } catch (e) {}
-        this.enqueue(op);
-        this.setStatus('pending');
-        this.changed();
-        return false;
-      }
-      if (this.adapter === 'ntfy') {
-        if (await this.pushNtfy(op)) { this.queue.delete(op.id); this.saveQueue(); return true; }
         this.enqueue(op);
         this.setStatus('pending');
         this.changed();
@@ -1872,7 +1766,7 @@
         var op = list[i];
         var ok = false;
         try {
-          ok = this.adapter === 'supabase' ? await this.pushOne(op) : await this.pushNtfy(op);
+          ok = await this.pushOne(op);
         } catch (e) { ok = false; }
         if (ok) { this.queue.delete(op.id); sent++; }
         else break;   /* 연결이 끊기면 멈추고 다음 기회에 */
@@ -1912,14 +1806,16 @@
       }, 800);
     },
 
-    /* v4.0 방 기록 전체 초기화 — purge op 하나로 모든 기기에서 이전 기록을 감춥니다.
-       설정(토큰·약 시간·PIN)은 그대로 살려 링크가 끊기지 않게 새 config op를 뒤에 넣습니다. */
+    /* v4.1 방 기록 전체 초기화 — purge op 하나로 모든 기기에서 이전 기록을 감춥니다.
+       설정(토큰·약 시간·PIN)은 그대로 살려 링크가 끊기지 않게 새 config op를 뒤에 넣습니다.
+       서버에도 실제로 들어갔는지 확인해서 결과를 돌려줍니다({server, queued}). */
     purge: async function () {
       var st = App.st || derive(Array.from(this.ops.values()));
       var keepCfg = clone(st.cfg);
       var t = Date.now();
       var op = { id: 'purge-' + uid(), t: t, k: 'purge' };
       var cfgOp = { id: 'after-purge-' + uid(), t: t + 1, k: 'config', v: keepCfg };
+      var res = { server: false, queued: false };
       this.ops.clear();
       this.queue.clear();
       this.saveQueue();
@@ -1927,8 +1823,33 @@
       this.ops.set(cfgOp.id, cfgOp);
       lsSet(this.storeKey(), JSON.stringify([op, cfgOp]));
       this.changed();
-      try { await this.pushOne(cfgOp); } catch (e) {}
-      try { await this.push(op); } catch (e) {}
+
+      /* 서버 RPC 모드 — 한 번에 보내고, 서버가 실제로 받아들였는지(삽입 건수)까지 확인합니다.
+         v4.1 SQL은 가족이 아닌 역할의 purge 는 조용히 걸러 내므로 건수로 알 수 있습니다. */
+      if (this.adapter === 'supabase' && this.apiMode === 'rpc' && this.roomExists) {
+        try {
+          var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: [cfgOp, op] });
+          if (rr.ok) {
+            var n = Number(rr.data);
+            if (isFinite(n) && n >= 2) { res.server = true; return res; }
+            this.enqueue(cfgOp);
+            this.enqueue(op);
+            this.setStatus('pending');
+            res.queued = true;
+            return res;
+          }
+          if (rr.status === 404) { this.rpcReady = false; this.apiMode = 'table'; }
+        } catch (e) {}
+      }
+
+      /* 테이블 모드(SQL 실행 전)·연결 실패 — 기존 경로로 보내고, 못 보내면 대기 큐에 둡니다 */
+      var okC = false, okP = false;
+      try { okC = await this.push(cfgOp); } catch (e) {}
+      try { okP = await this.push(op); } catch (e) {}
+      res.server = okC && okP;
+      res.queued = !res.server;
+      this.changed();
+      return res;
     }
   };
 
@@ -2006,6 +1927,11 @@
     var nt = { s: t.s || randToken(10), c: t.c || randToken(10), f: t.f || randToken(10) };
     Sync.send({ k: 'config', v: { tokens: nt } });
     if (App.st && App.st.cfg) App.st.cfg.tokens = nt;
+    /* v4.1 새로 발급받은 열쇠를 이 기기에도 붙입니다 — 주소에서 열쇠를 지우므로 이게 없으면 새로고침 때 잃습니다 */
+    if (!App.k || !modeOfToken({ cfg: { tokens: t } }, App.k)) {
+      var mine = tokenFor({ cfg: { tokens: nt } }, App.mode);
+      if (mine) { App.k = mine; storeToken(mine); }
+    }
     return nt;
   }
   function tokenOnlyOn(st) { return !!(st && st.cfg && st.cfg.tokenOnly); }
@@ -2016,6 +1942,33 @@
   function storedToken() { try { return localStorage.getItem(tkStoreKey()) || ''; } catch (e) { return ''; } }
   function storeToken(k) {
     try { if (k && localStorage.getItem(tkStoreKey()) !== k) localStorage.setItem(tkStoreKey(), k); } catch (e) {}
+  }
+  /* v4.1 주소에서 역할 열쇠 읽기 — 새 링크는 #k=(해시), 구형 ?k= 링크도 계속 받습니다 */
+  function tokenFromUrl() {
+    var k = '';
+    try {
+      var h = String(location.hash || '').replace(/^#/, '');
+      if (h) k = new URLSearchParams(h).get('k') || '';
+    } catch (e) {}
+    if (!k) { try { k = new URLSearchParams(location.search).get('k') || ''; } catch (e) {} }
+    return String(k).replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+  }
+  /* 주소창에서 열쇠를 지웁니다 — 남는 주소는 ?room=… 뿐. keepMode 면 ?mode= 는 남깁니다 */
+  function rewriteUrl(keepMode) {
+    try {
+      var u = new URL(location.href);
+      u.hash = '';
+      u.searchParams.delete('k');
+      if (!keepMode) u.searchParams.delete('mode');
+      var qs = u.searchParams.toString();
+      history.replaceState(null, '', u.pathname + (qs ? '?' + qs : ''));
+    } catch (e) {}
+  }
+  /* 지금 이 기기가 실제로 가진 역할 — 주소 파라미터(?mode=)가 아니라 검증된 열쇠가 기준입니다 */
+  function roleNow(st) {
+    var k = (App && App.k) || storedToken() || '';
+    var m = k ? modeOfToken(st || App.st, k) : '';
+    return m || (App && App.mode) || 'caregiver';
   }
   function modeOfToken(st, k) {
     var t = tokensOf(st);
@@ -2028,10 +1981,11 @@
   function appLink(room, extra) {
     return location.origin + location.pathname + '?room=' + encodeURIComponent(room) + extra;
   }
-  /* 토큰 링크가 있으면 ?k=, 아직 토큰이 없는 방은 예전 ?mode= 링크 */
+  /* v4.1 초대 링크 — 역할 열쇠는 주소 '해시'(#k=…)에 넣습니다. 해시는 서버·Referer·카톡
+     링크 미리보기로 전송되지 않아 열쇠가 방문 기록·미리보기 서버에 남지 않습니다. */
   function linkFor(mode, st) {
     var tk = tokenFor(st, mode);
-    return appLink(Sync.room, tk ? '&k=' + encodeURIComponent(tk) : '&mode=' + mode);
+    return appLink(Sync.room, tk ? '#k=' + encodeURIComponent(tk) : '&mode=' + mode);
   }
 
   /* ---------------- v4.0 민감정보 동의 게이트 ---------------- */
@@ -2049,7 +2003,7 @@
   /* 마지막으로 열었던 방 — 홈 화면 아이콘으로 열었을 때 랜딩으로 떨어지지 않게 */
   function saveLastRoom(room, k) {
     if (!room) return;
-    var url = '?room=' + encodeURIComponent(room) + (k ? '&k=' + encodeURIComponent(k) : '');
+    var url = '?room=' + encodeURIComponent(room) + (k ? '#k=' + encodeURIComponent(k) : '');
     if (lsGet(LAST_ROOM) !== url) lsSet(LAST_ROOM, url);
   }
   function lastRoomUrl() { return lsGet(LAST_ROOM) || ''; }
@@ -2067,15 +2021,18 @@
     lsSet('ansimping:' + id, JSON.stringify([op]));
     setConsent(id);
     saveLastRoom(id, tk.c);
-    location.href = location.pathname + '?room=' + id + '&k=' + tk.c;
+    location.href = location.pathname + '?room=' + id + '#k=' + tk.c;
   }
 
   /* 토큰이 없는 기존 방은 한 번 자동 발급 — v4 SQL(keys)과 맞물리게 */
   function autoIssueTokens() {
     if (!App.room || App.room === DEMO_ROOM) return;
     if (App.mode === 'senior') return;
-    var st = App.st || derive(Array.from(Sync.ops.values()));
     if (!Sync.ops.size) return;   /* 빈 방(잘못된 링크·삭제된 방)에는 토큰을 만들지 않음 */
+    /* v4.1 App.st 를 쓰지 않고 지금 기록으로 다시 계산합니다.
+       (화면이 아직 그려지기 전이면 App.st 가 빈 설정이라, 열기만 해도 토큰을 새로 발급해
+        이미 보낸 링크를 끊어 버리는 일이 있었습니다) */
+    var st = derive(Array.from(Sync.ops.values()));
     if (hasTokens(st)) return;
     ensureTokens(st);
   }
@@ -2149,12 +2106,16 @@
       }
       return '';
     }
-    /* 토큰 없이 연 주소 — 전용 링크만 허용이면 이 기기에 남은 토큰이 맞을 때만 통과 */
-    if (!isDemo && has && tokenOnlyOn(st)) {
+    /* v4.1 열쇠는 주소에서 지웠으므로(v=56부터), 이 기기에 남은 방 토큰으로 역할을 이어 갑니다.
+       ?mode= 로 들어온 예전 링크·미리보기는 화면만 그 모드로 보여 줍니다(권한은 열쇠가 결정). */
+    if (!isDemo && has) {
       var stk = storedToken();
       var sm = stk ? modeOfToken(st, stk) : '';
-      if (sm) { App.k = stk; App.mode = sm; App.kResolved = true; return ''; }
-      return renderTokenOnly();
+      if (sm) {
+        if (!App.entryMode) { App.k = stk; App.mode = sm; App.kResolved = true; return ''; }
+      } else if (tokenOnlyOn(st)) {
+        return renderTokenOnly();
+      }
     }
     return '';
   }
@@ -3763,8 +3724,8 @@
         '<div class="footnote" style="text-align:left">한 번 만들면 어르신·요양보호사·자녀 링크가 각각 다른 열쇠를 가집니다.</div>';
     }
     html += '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn-ghost" data-a="share">🔗 공유·QR 열기</button>' +
-      (has && !isDemo && App.mode === 'family' ? '<button type="button" class="btn-ghost" data-a="token-reissue-c">🔄 요양보호사 재발급</button>' : '') + '</div>';
-    if (has && !isDemo && App.mode !== 'family') {
+      (has && !isDemo && roleNow(st) === 'family' ? '<button type="button" class="btn-ghost" data-a="token-reissue-c">🔄 요양보호사 재발급</button>' : '') + '</div>';
+    if (has && !isDemo && roleNow(st) !== 'family') {
       html += '<div class="footnote" style="text-align:left">요양보호사 링크 재발급은 <b>자녀(방 주인) 링크</b>에서만 할 수 있어요.</div>';
     }
     return html + '</div>';
@@ -3827,7 +3788,7 @@
     return [
       '안심핑 오류 신고',
       '버전: ' + BUILD + ' (' + BUILD_AT + ')',
-      '주소: ' + location.href.replace(/k=[^&]+/, 'k=***'),
+      '주소: ' + location.href.replace(/(k=)[^&#]+/gi, '$1***'),
       '방: ' + Sync.room + ' · 모드: ' + App.mode,
       '연결: ' + Sync.adapter + ' / ' + Sync.apiMode + ' / ' + Sync.status + ' / 대기 ' + Sync.pendingCount(),
       '기기: ' + navigator.userAgent,
@@ -3854,13 +3815,15 @@
       '<div class="footnote" style="text-align:left">기기를 바꾸거나 서비스를 그만둘 때 보관하세요. 병원·보험 제출에도 쓸 수 있어요.</div></div>';
 
     html += '<div class="card"><h3>🗑 방 정리<span class="side">방 ' + esc(Sync.room) + '</span></h3>' +
-      '<div class="btn-row"><button type="button" class="btn-danger" data-a="room-purge">이 방 데이터 전체 초기화</button></div>' +
+      (roleNow(st) === 'family'
+        ? '<div class="btn-row"><button type="button" class="btn-danger" data-a="room-purge">이 방 데이터 전체 초기화</button></div>'
+        : '<div class="footnote" style="text-align:left;margin:0 0 10px">방 초기화는 <b>방 주인(자녀) 링크</b>에서만 할 수 있어요.</div>') +
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:8px;min-height:48px" data-a="room-leave">이 기기에서 방 나가기</button>' +
-      '<div class="footnote" style="text-align:left">초기화는 모든 기기 화면의 기록을 지웁니다(되돌릴 수 없어요). 나가기는 이 기기에 저장된 사본만 지우고 서버 기록은 남습니다.</div></div>';
+      '<div class="footnote" style="text-align:left">초기화는 모든 기기 화면의 기록을 지우고 서버에도 초기화를 보냅니다(설정·링크는 유지, 되돌릴 수 없어요). 나가기는 이 기기에 저장된 사본만 지우고 서버 기록은 남습니다.</div></div>';
 
     html += '<div class="card"><h3>ℹ️ 앱 정보<span class="side">' + BUILD + '</span></h3>' +
       '<div class="kv"><span class="k">빌드</span><span class="v">' + BUILD + ' · ' + BUILD_AT + '</span></div>' +
-      '<div class="kv"><span class="k">연결</span><span class="v">' + (Sync.adapter === 'supabase' ? '클라우드' : Sync.adapter === 'ntfy' ? 'ntfy' : '이 기기') + (Sync.apiMode ? ' · ' + (Sync.apiMode === 'rpc' ? 'RPC' : '테이블') : '') + '</span></div>' +
+      '<div class="kv"><span class="k">연결</span><span class="v">' + (Sync.adapter === 'supabase' ? '클라우드' : '이 기기') + (Sync.apiMode ? ' · ' + (Sync.apiMode === 'rpc' ? 'RPC' : '테이블') : '') + '</span></div>' +
       '<div class="kv"><span class="k">상태</span><span class="v">' + (navigator.onLine ? '온라인' : '오프라인') + ' · 저장 대기 ' + Sync.pendingCount() + '건 · 마지막 동기화 ' + lastSync + '</span></div>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="err-copy">오류 신고 내용 복사</button>' +
       '<a class="btn-ghost" href="mailto:angelsanho@gmail.com" style="text-decoration:none;display:flex;align-items:center;justify-content:center">✉️ 문의</a></div>' +
@@ -4257,8 +4220,9 @@
     var st = App.st || derive(Array.from(Sync.ops.values()));
     /* v4.0 역할별 링크 노출 제한 — 자녀(방 주인)만 세 링크를 모두 보고,
        요양보호사는 자기·어르신 링크만 봅니다(방 주인 링크로 권한이 올라가는 것을 막음) */
-    var tabs = App.mode === 'family' ? ['senior', 'caregiver', 'family']
-      : App.mode === 'senior' ? ['senior']
+    var rn = roleNow(st);
+    var tabs = rn === 'family' ? ['senior', 'caregiver', 'family']
+      : rn === 'senior' ? ['senior']
       : ['senior', 'caregiver'];
     var tab = App.shareTab || 'caregiver';
     if (tabs.indexOf(tab) < 0) tab = tabs.indexOf('caregiver') >= 0 ? 'caregiver' : tabs[0];
@@ -4285,7 +4249,7 @@
           '<div class="sh-qr-cap">휴대폰 카메라로 QR을 찍으면 바로 열려요</div>' +
           '<div class="link-row"><input id="shLink" readonly value="' + esc(link) + '"><button data-a="copy" data-v="' + tab + '">복사</button></div>' +
           '<button type="button" class="btn-ghost sh-open" data-a="mode" data-v="' + tab + '">이 기기에서 이 화면 열기</button>' +
-          (tab === 'caregiver' && !isDemo && App.mode === 'family'
+          (tab === 'caregiver' && !isDemo && rn === 'family'
             ? '<button type="button" class="sh-reissue" data-a="token-reissue-c">🔄 요양보호사 링크 재발급 (기존 링크 끊기)</button>'
             : '') +
         '</div>' +
@@ -4297,7 +4261,7 @@
         '</div>' +
         '<div class="footnote" style="text-align:left">' +
           (has
-            ? (App.mode === 'family'
+            ? (rn === 'family'
               ? '역할마다 전용 열쇠가 붙은 링크입니다. 요양보호사가 바뀌면 [링크 재발급]만 누르면 예전 링크는 바로 열리지 않아요.'
               : '역할마다 전용 열쇠가 붙은 링크입니다. 링크 재발급은 방 주인(자녀)만 할 수 있어요.')
             : '방 번호 ' + esc(Sync.room) + ' · 이 방을 아는 사람만 볼 수 있습니다') +
@@ -4561,15 +4525,12 @@
       var cvT = clone(st.cfg);
       cvT.tokenOnly = !cvT.tokenOnly;
       cvT.tokens = tokensOf(st);
-      /* 이 기기가 지금 ?mode= 로 열려 있다면, 켜는 순간 자기가 잠기지 않게 전용 링크로 옮깁니다 */
+      /* 이 기기가 지금 ?mode= 로 열려 있다면, 켜는 순간 자기가 잠기지 않게 전용 열쇠를 이 기기에 붙입니다 */
       if (cvT.tokenOnly && !App.k) {
         var tkHere = tokenFor(st, App.mode);
-        if (tkHere) {
-          App.k = tkHere;
-          App.entryMode = false;
-          history.replaceState(null, '', '?room=' + encodeURIComponent(Sync.room) + '&k=' + encodeURIComponent(tkHere));
-        }
+        if (tkHere) { App.k = tkHere; App.entryMode = false; storeToken(tkHere); }
       }
+      rewriteUrl(false);
       App.cfgDraft = clone(cvT);
       App.cfgSig = JSON.stringify(cvT);
       Sync.send({ k: 'config', v: cvT });
@@ -4588,7 +4549,7 @@
       if (App.st && App.st.cfg) App.st.cfg.tokens = tkNew;
       if (App.k && App.k === tkOldC) {
         App.k = tkNew.c;
-        history.replaceState(null, '', '?room=' + encodeURIComponent(Sync.room) + '&k=' + encodeURIComponent(tkNew.c));
+        storeToken(tkNew.c);
       }
       renderShareSheet();
       toast('요양보호사 링크를 새로 만들었어요 — 예전 링크는 열리지 않아요');
@@ -4604,7 +4565,16 @@
       App.k = tkGo || '';
       App.entryMode = !tkGo;
       App.kBad = false;
-      history.replaceState(null, '', '?room=' + encodeURIComponent(Sync.room) + (tkGo ? '&k=' + encodeURIComponent(tkGo) : '&mode=' + v));
+      if (tkGo) { storeToken(tkGo); rewriteUrl(false); }
+      else {
+        try {
+          var uM = new URL(location.href);
+          uM.hash = '';
+          uM.searchParams.delete('k');
+          uM.searchParams.set('mode', v);
+          history.replaceState(null, '', uM.pathname + '?' + uM.searchParams.toString());
+        } catch (eM) {}
+      }
       closeSheet();
       render();
       return;
@@ -4896,9 +4866,17 @@
       return;
     }
     if (a === 'room-purge') {
-      if (!window.confirm('이 방의 복약·건강 기록을 모든 기기에서 지울까요? 되돌릴 수 없어요.')) return;
+      if (roleNow(st) !== 'family') { toast('방 초기화는 방 주인(자녀) 링크에서만 할 수 있어요'); return; }
+      if (!window.confirm('이 방의 복약·건강 기록을 모든 기기와 서버에서 지울까요? 되돌릴 수 없어요.')) return;
       if (!window.confirm('정말 지웁니다. 먼저 [내 기록 백업]으로 내려받으셨나요?')) return;
-      Sync.purge().then(function () { toast('방 기록을 초기화했어요'); render(); });
+      Sync.purge().then(function (res) {
+        toast(!res
+          ? '방 기록을 초기화했어요'
+          : res.server ? '모든 기기와 서버에서 기록을 초기화했어요'
+          : navigator.onLine ? '이 기기에서 초기화했어요 — 서버 반영을 다시 시도할게요'
+          : '오프라인이라 이 기기에서만 초기화했어요 — 연결되면 서버에도 보내요');
+        render();
+      });
       return;
     }
     if (a === 'room-leave') {
@@ -5429,9 +5407,28 @@
 
     var q = new URLSearchParams(location.search);
     App.room = (q.get('room') || q.get('r') || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 20);
-    /* v3.6 역할별 전용 토큰 링크 (?room=...&k=...) */
-    App.k = String(q.get('k') || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+    /* v4.1 역할별 전용 링크 — 열쇠는 #k=(해시), 구형 ?k= 링크도 계속 받습니다 */
+    App.k = tokenFromUrl();
     App.entryMode = !!q.get('mode');
+    /* 이 기기에 이미 다른 열쇠가 남아 있으면 검증 뒤에 바꿉니다(멀쩡한 링크를 잃지 않게) */
+    if (App.k && App.room) {
+      var tkPrev = storedToken();
+      if (!tkPrev || tkPrev === App.k) storeToken(App.k);
+    }
+    /* 주소창에서 즉시 열쇠를 지웁니다 — 카톡 미리보기·방문 기록·Referer에 남지 않게 */
+    if (App.k) rewriteUrl(true);
+    /* 같은 탭에 이미 방이 열려 있는데 새 링크(#k=)를 붙여 넣으면 화면 이동 없이 해시만 바뀝니다 — 그때도 역할을 바꿔 줍니다 */
+    addEventListener('hashchange', function () {
+      var hk = tokenFromUrl();
+      if (!hk || !App.room) return;
+      App.k = hk;
+      App.kBad = false;
+      var hs = App.st || derive(Array.from(Sync.ops.values()));
+      var hm = modeOfToken(hs, hk);
+      if (hm) { App.mode = hm; storeToken(hk); }
+      rewriteUrl(true);
+      render();
+    });
     App.mode = (q.get('mode') === 'family' || q.get('mode') === 'senior') ? q.get('mode') : 'caregiver';
     var tb = q.get('tab');
     if (tb === 'today' || tb === 'stats' || tb === 'sched' || tb === 'settings') App.tab = tb;
