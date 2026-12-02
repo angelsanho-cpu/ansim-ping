@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v4.7';
+  var BUILD = 'v4.8';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1958,12 +1958,16 @@
       var op = { id: 'purge-' + uid(), t: t, k: 'purge' };
       var cfgOp = { id: 'after-purge-' + uid(), t: t + 1, k: 'config', v: keepCfg };
       var res = { server: false, queued: false };
+      /* v4.8 동의 기록은 초기화해도 남깁니다(언제 누가 동의했는지는 증빙이라 기록과 함께 지우지 않음) */
+      var keepConsent = [];
+      this.ops.forEach(function (o) { if (o && o.k === 'consent') keepConsent.push(o); });
       this.ops.clear();
       this.queue.clear();
       this.saveQueue();
       this.ops.set(op.id, op);
       this.ops.set(cfgOp.id, cfgOp);
-      lsSet(this.storeKey(), JSON.stringify([op, cfgOp]));
+      keepConsent.forEach(function (o) { Sync.ops.set(o.id, o); });
+      lsSet(this.storeKey(), JSON.stringify([op, cfgOp].concat(keepConsent)));
       this.changed();
 
       /* 서버 RPC 모드 — 한 번에 보내고, 서버가 실제로 받아들였는지(삽입 건수)까지 확인합니다.
@@ -2156,11 +2160,13 @@
      v4.7 — 체험(데모) 모드에서는 서버로 아무것도 보내지 않고,
      SQL(v4.6)이 아직 없는 서버에서는 조용히 건너뜁니다(매 로드 404 콘솔 에러 방지). */
   var TRACK_OK = 'ansim:trackok';
-  function track(ev, oncePerDay) {
+  function track(ev, oncePerDay, force) {
     try {
       if (!/^[a-z_]{2,32}$/.test(ev)) return;
       if (Sync.room === DEMO_ROOM) return;                       /* 체험 모드는 서버와 주고받지 않음 */
-      if (Sync.rpcReady !== true && !lsGet(TRACK_OK)) return;    /* SQL 미실행으로 보이면 보내지 않음 */
+      /* SQL 미실행으로 보이면 보내지 않음 — 단, 퍼널 입구(첫 화면·방 만들기·체험 클릭·약국 QR)는
+         처음 온 기기라 확인 표시가 없을 수밖에 없으므로 기기당 하루 1번은 보냅니다(v4.8) */
+      if (!force && Sync.rpcReady !== true && !lsGet(TRACK_OK)) return;
       if (oncePerDay) {
         var dk = 'ansim:tr:' + ev + ':' + dayKey();
         if (lsGet(dk)) return;
@@ -2204,7 +2210,7 @@
     lsSet('ansimping:' + id, JSON.stringify([op, consentOp('family')]));
     lsSet('ansim:newroom:' + id, '1');   /* v4.7: 가족 링크 보관 안내 카드 한 번 */
     setConsent(id);
-    track('room_created');
+    track('room_created', false, true);
     saveLastRoom(id, tk.f);
     /* v4.7 — 방을 만든 사람이 곧 방 주인(자녀)입니다. 지금까지 요양보호사 열쇠로 열려
        첫 화면이 어색했습니다. 가족 열쇠로 열어 설정·가족 링크 보관을 바로 할 수 있게 합니다. */
@@ -2525,7 +2531,7 @@
         '<p class="sub">오늘 부모님 약, 드셨는지<br><b>멀리서도 한눈에</b> 확인하세요.</p>' +
         (last ? '<button class="btn-primary land-main" data-a="open-last">마지막으로 열었던 방 열기</button>' : '') +
         '<button class="' + (last ? 'btn-ghost land-new' : 'btn-primary land-main') + '" data-a="newroom">무료로 새로 시작하기</button>' +
-        '<a class="btn-ghost land-demo" href="?room=' + DEMO_ROOM + '&mode=family">👀 가입 없이 체험해 보기</a>' +
+        '<a class="btn-ghost land-demo" href="?room=' + DEMO_ROOM + '&mode=family&src=landing">👀 가입 없이 체험해 보기</a>' +
         landingRooms() +
         '<p class="hint">앱 설치·회원가입 없이 <b>카톡 링크 하나</b>로 열립니다.</p>' +
         '<div class="land-who">' +
@@ -4547,6 +4553,9 @@
       '<label class="field"><span class="lab">전화번호 (어르신 화면에 전화 버튼)</span>' +
         '<input id="phPhone" type="tel" maxlength="20" inputmode="tel" placeholder="예: 032-000-0000" value="' + esc(ph.phone) + '"></label>' +
       '<div class="footnote" style="text-align:left">적으면 어르신·자녀 화면 꼬리말과 진료 요약서에 <b>약국 이름·전화</b>가 함께 나옵니다. 비워 두면 표시하지 않아요. [설정 저장]을 눌러야 반영됩니다.</div>' +
+      /* v4.8 약국 카운터·약봉투용 인쇄물 — 적어 둔 약국 이름·전화가 미리 채워집니다 */
+      '<a class="btn-ghost" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin-top:10px;text-decoration:none" target="_blank" rel="noopener" href="print-kit.html' +
+        (ph.name || ph.phone ? '?name=' + encodeURIComponent(ph.name || '') + '&tel=' + encodeURIComponent(ph.phone || '') : '') + '">🖨️ 약국 인쇄 키트 (안내문·QR 카드)</a>' +
     '</div>';
   }
 
@@ -5421,12 +5430,28 @@
 
   /* ---- 혈압·혈당 저장 위치: v4.3부터는 시트(saveVitalSheet)에서만 저장합니다 ---- */
 
-  function toast(msg) {
+  function toast(msg, ms) {
     var el = document.getElementById('toast');
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(el._t);
-    el._t = setTimeout(function () { el.classList.remove('show'); }, 1800);
+    el._t = setTimeout(function () { el.classList.remove('show'); }, ms || 1800);
+  }
+
+  /* v4.8 서버가 이 열쇠를 어떤 역할로 보는지 — RPC 환경이 아니거나 확인 실패면 null(판단 보류) */
+  async function serverRoleOf(token) {
+    if (Sync.apiMode !== 'rpc') return null;
+    try {
+      var rr = await Sync.callRpc('ansim_room', { p_room: Sync.room, p_token: token || null });
+      if (!rr.ok || !rr.data) return null;
+      return String(rr.data.mode || '');
+    } catch (e) { return null; }
+  }
+  /* v4.8 재발급이 서버에 반영되지 않았을 때 — 예전 열쇠를 다시 '최신 설정'으로 올려 모든 기기 화면을 되돌립니다 */
+  async function restoreTokens(old) {
+    var tk = { s: old.s, c: old.c, f: old.f };
+    if (App.st && App.st.cfg) App.st.cfg.tokens = tk;
+    try { await Sync.send({ id: 'cfg-restore-' + uid(), t: Date.now() + 5, k: 'config', v: { tokens: tk } }); } catch (e) {}
   }
 
   /* v4.7 — 되돌리기 버튼이 있는 스낵바 (취소 5초) */
@@ -5690,7 +5715,7 @@
       var tkOld = tokensOf(st);
       var tkOldC = tkOld.c;
       var tkNew = { s: tkOld.s || randToken(10), c: randToken(10), f: tkOld.f || randToken(10) };
-      Sync.send({ k: 'config', v: { tokens: tkNew } });
+      var sentC = Sync.send({ k: 'config', v: { tokens: tkNew } });
       if (App.st && App.st.cfg) App.st.cfg.tokens = tkNew;
       if (App.k && App.k === tkOldC) {
         App.k = tkNew.c;
@@ -5698,6 +5723,17 @@
       }
       renderShareSheet();
       toast('요양보호사 링크를 새로 만들었어요 — 예전 링크는 열리지 않아요');
+      /* v4.8 서버 열쇠가 실제로 바뀌었는지 새 열쇠로 확인 — 안 바뀌었으면 예전 열쇠로 되돌려
+         '화면은 바뀌었는데 서버는 그대로'(예전 링크가 계속 열리고 새 링크는 막힘)를 막습니다 */
+      Promise.resolve(sentC).then(async function (pushedC) {
+        if (!pushedC || Sync.apiMode !== 'rpc') return;
+        var mC = await serverRoleOf(tkNew.c);
+        if (mC === null || mC === 'caregiver') return;
+        await restoreTokens(tkOld);
+        if (App.k === tkNew.c) { App.k = tkOldC; storeToken(tkOldC); }
+        renderShareSheet();
+        toast('서버에서 링크가 바뀌지 않았어요 — 폰 날짜·시각을 확인하고 다시 눌러 주세요 (예전 링크는 그대로예요)', 6000);
+      });
       return;
     }
     if (a === 'token-reissue-f') {
@@ -5728,6 +5764,17 @@
           toast('서버에 바꾸지 못했어요 — 연결을 확인하고 다시 눌러 주세요 (가족 링크는 그대로예요)');
           renderShareSheet();
           return;
+        }
+        /* v4.8 저장은 됐어도 서버 열쇠가 실제로 바뀌었는지 새 열쇠로 확인한 뒤에만 갈아탑니다.
+           (예전 SQL + 시계가 미래인 폰이 한 번이라도 있었으면 저장만 되고 열쇠는 안 바뀜 → 방 주인이 잠김) */
+        if (rpcF) {
+          var mF = await serverRoleOf(tkFNew.f);
+          if (mF !== null && mF !== 'family') {
+            await restoreTokens(tkF);
+            renderShareSheet();
+            toast('서버에서 가족 링크가 바뀌지 않았어요 — 지금 링크는 그대로 쓰시면 돼요. 폰 날짜·시각을 확인하고 다시 눌러 주세요', 6000);
+            return;
+          }
         }
         Sync.add(opF);
         Sync.persist(true);
@@ -6739,9 +6786,12 @@
         return;
       }
       render();
-      track('landing_view', true);
+      track('landing_view', true, true);
+      if (q.get('src') === 'kit') track('kit_scan', true, true);   /* v4.8 약국 인쇄물 QR로 들어옴 */
       return;
     }
+    /* v4.8 첫 화면의 [체험해 보기]를 누른 수 — 체험 방 안에서는 보내지 않으므로 들어가기 직전에 셉니다 */
+    if (App.room === DEMO_ROOM && q.get('src') === 'landing') track('demo_click', true, true);
 
     /* v4.6 첫 화면(랜딩)만 검색에 노출하고, 방 주소는 검색에 올리지 않습니다 */
     try {
