@@ -727,3 +727,199 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}
 .slot-line.tap{min-height:56px;border-radius:10px;padding-left:8px;padding-right:8px;cursor:pointer}
 .slot-line.tap:active{background:#f0f5f8}
 .slot-line.tap .s-time{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+
+/* =========================================================
+   v3.4 — 방 잠금 PIN · 약포지 순번 보정 · 진료용 요약서 · ntfy 푸시
+   ========================================================= */
+
+/* ---------- 방 잠금 화면 ---------- */
+.lock{min-height:calc(100vh - 62px);display:flex;flex-direction:column;padding:6px 0 18px}
+.lock-top{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:4px}
+.lock-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4px 0}
+.lock-ico{font-size:44px;line-height:1}
+.lock-title{font-size:29px;font-weight:900;letter-spacing:-1px;margin-top:8px}
+.lock-sub{font-size:17px;font-weight:700;color:var(--muted);line-height:1.5;margin-top:6px}
+.lock-dots{display:flex;gap:15px;margin:20px 0 0}
+.ld{width:19px;height:19px;border-radius:50%;background:#dfe6ec;border:2px solid var(--line-strong);transition:background .1s}
+.ld.on{background:var(--green);border-color:var(--green-deep)}
+.lock-dots.err .ld{border-color:var(--red);background:var(--red-soft)}
+.lock-err{min-height:22px;font-size:15px;font-weight:800;color:var(--red);margin:6px 0 8px;line-height:1.3}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;width:100%;max-width:296px}
+.kp{
+  min-height:64px;border:2px solid var(--line-strong);border-radius:16px;background:#fff;
+  font-size:27px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;
+}
+.kp:active{background:#eef2f5}
+.kp-x{font-size:23px;color:var(--muted)}
+.kp-blank{min-height:64px}
+.lock-link{
+  margin-top:12px;min-height:48px;border:0;background:transparent;
+  color:var(--muted);font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px;
+}
+.lock-recover{
+  width:100%;max-width:340px;margin-top:12px;background:#fff;border:1px solid var(--line);
+  border-radius:14px;padding:13px;text-align:left;
+}
+.lr-lab{font-size:14px;font-weight:700;color:#3d4a57;line-height:1.45;margin-bottom:8px}
+.lr-inp{
+  width:100%;min-height:50px;border:2px solid var(--line-strong);border-radius:11px;
+  padding:0 12px;font-family:inherit;font-size:17px;font-weight:700;
+}
+.lr-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.lock-foot{text-align:center;font-size:12px;color:#a7b2bd;font-weight:600;margin-top:4px}
+
+/* ---------- 약포지 순번 보정 ---------- */
+.pouch-tools{display:flex;align-items:center;gap:8px;margin:-3px 0 12px}
+.pt-btn{
+  min-height:46px;padding:0 13px;border:2px solid var(--line-strong);border-radius:12px;
+  background:#fff;font-size:15px;font-weight:800;color:#43505c;
+}
+.pt-btn:active{background:#eef2f5}
+.pt-lab{
+  margin-left:auto;font-size:12px;font-weight:800;color:var(--muted);
+  background:#eef2f5;border-radius:999px;padding:4px 10px;white-space:nowrap;
+}
+.ph-pack{
+  margin-top:8px;display:inline-block;font-size:13px;font-weight:800;color:#dff3e7;
+  background:rgba(255,255,255,.18);border-radius:999px;padding:4px 11px;
+}
+.ps-now{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#f5f8fa;
+  border:1px solid #e6ecf1;border-radius:12px;padding:10px 12px;margin-bottom:12px;
+  font-size:14px;font-weight:800;color:var(--muted);
+}
+.ps-now b{font-size:22px;font-weight:900;color:var(--green-deep);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.ps-rem{margin-left:auto;font-size:12px;font-weight:700;white-space:nowrap}
+.ps-step{display:grid;grid-template-columns:58px 1fr 58px;gap:8px;align-items:center;margin-bottom:14px}
+.ps-x{
+  min-height:60px;border:2px solid var(--line-strong);border-radius:14px;background:#fff;
+  font-size:27px;font-weight:800;color:var(--ink);line-height:1;
+}
+.ps-x:active{background:#eef2f5}
+.ps-mid{display:flex;flex-direction:column;align-items:center;gap:1px}
+.ps-mid span{font-size:12px;font-weight:800;color:var(--muted)}
+.ps-mid b{font-size:37px;font-weight:900;letter-spacing:-1.5px;font-variant-numeric:tabular-nums;line-height:1.1}
+.ps-mid b small{font-size:16px;font-weight:800;color:var(--muted);letter-spacing:-.3px;margin-left:3px}
+.ps-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ps-fields .field{margin-bottom:10px}
+.ps-fields .field input{min-height:50px}
+.ps-packs{display:flex;gap:6px;flex-wrap:wrap}
+.ps-packs button{
+  min-height:46px;padding:0 12px;border:2px solid var(--line-strong);border-radius:11px;
+  background:#fff;font-size:13px;font-weight:800;color:#43505c;letter-spacing:-.3px;
+}
+.ps-packs button.on{border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
+
+/* ---------- 설정: PIN · 푸시 ---------- */
+.pin-state{
+  font-size:14px;font-weight:800;color:var(--green-deep);background:var(--green-soft);
+  border-radius:11px;padding:10px 12px;line-height:1.45;margin-bottom:12px;
+}
+.push-row{display:grid;grid-template-columns:1fr auto;gap:8px}
+.push-row input{
+  min-height:52px;border:2px solid var(--line-strong);border-radius:12px;padding:0 12px;
+  font-family:inherit;font-size:16px;font-weight:700;min-width:0;
+}
+.push-row .btn-ghost{min-height:52px;font-size:14px;padding:0 10px}
+.push-sub{
+  font-size:14px;font-weight:700;color:var(--muted);background:#f5f8fa;
+  border:1px solid #e6ecf1;border-radius:11px;padding:10px 12px;margin-bottom:10px;
+  line-height:1.5;word-break:break-all;
+}
+.push-sub b{color:var(--green-deep);font-weight:900}
+
+/* ---------- 자녀 원터치 감사 ---------- */
+.thanks .thanks-sub{font-size:14px;font-weight:600;color:var(--muted);line-height:1.5;margin-bottom:10px}
+.thanks-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.th-btn{
+  min-height:64px;padding:0 8px;border:2px solid #f0d9c9;border-radius:14px;
+  background:#fff8f4;font-size:16px;font-weight:900;color:#8a4b1e;letter-spacing:-.4px;
+}
+.th-btn:active{transform:scale(.98);background:#fdece1}
+.thanks-last{margin-top:10px;font-size:13px;font-weight:700;color:var(--muted)}
+.thanks-banner{
+  display:flex;align-items:center;gap:11px;margin:-4px 0 12px;padding:12px 14px;
+  border-radius:16px;background:linear-gradient(135deg,#fff6ee,#ffe9dc);
+  border:1px solid #f6d3bd;box-shadow:var(--shadow);
+}
+.tb-ico{font-size:26px;line-height:1;flex:0 0 auto}
+.tb-txt{display:flex;flex-direction:column;min-width:0}
+.tb-txt b{font-size:16px;font-weight:900;color:#8a4b1e;letter-spacing:-.3px}
+.tb-txt span{font-size:14px;font-weight:700;color:#9c6136}
+
+/* ---------- 진료용 요약서 진입 카드 ---------- */
+.rep-cta{background:linear-gradient(160deg,#f2f8ff,#eaf3ee);border-color:#d3e3ec}
+.rc-top{display:flex;gap:11px;align-items:flex-start;margin-bottom:10px}
+.rc-ico{font-size:26px;line-height:1.1}
+.rc-t{display:flex;flex-direction:column;min-width:0}
+.rc-t b{font-size:19px;font-weight:900;letter-spacing:-.4px}
+.rc-t span{font-size:14px;font-weight:600;color:var(--muted);line-height:1.45;margin-top:2px}
+.rc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.rc-chip{
+  font-size:13px;font-weight:800;padding:5px 10px;border-radius:999px;
+  background:#fff;border:1px solid #d8e5ee;color:#3d4a57;
+}
+.rc-chip b{color:var(--green-deep);font-size:15px}
+
+/* ---------- 진료용 요약서 화면 ---------- */
+.rep{position:fixed;inset:0;z-index:70;background:#f2f5f7;overflow-y:auto;display:flex;flex-direction:column}
+.rep[hidden]{display:none}
+.rep-bar{
+  position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:7px;
+  padding:8px 10px;background:#fff;border-bottom:1px solid var(--line);
+}
+.rep-x{width:42px;height:42px;flex:0 0 auto;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);font-size:17px}
+.rep-bar-t{flex:1;min-width:0;font-size:15px;font-weight:900;letter-spacing:-.4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rep-b{
+  min-height:42px;padding:0 11px;border:2px solid var(--line-strong);border-radius:11px;
+  background:#fff;font-size:14px;font-weight:900;color:#3d4a57;white-space:nowrap;
+}
+.rep-b.primary{background:var(--green);border-color:var(--green-deep);color:#fff}
+.rep-wrap{flex:1;padding:14px 12px 30px;display:flex;justify-content:center;align-items:flex-start}
+.rep-doc{
+  width:100%;max-width:460px;background:#fff;border-radius:14px;padding:20px 18px 22px;
+  box-shadow:0 6px 20px rgba(15,30,45,.08);color:#12161a;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact;
+}
+.rep-head{border-bottom:2px solid #12161a;padding-bottom:12px;margin-bottom:14px}
+.rep-kicker{font-size:12px;font-weight:800;letter-spacing:.4px;color:var(--green-deep)}
+.rep-title{font-size:24px;font-weight:900;letter-spacing:-1px;margin:4px 0 2px}
+.rep-who{font-size:19px;font-weight:900;letter-spacing:-.4px}
+.rep-period{font-size:13px;font-weight:700;color:#3d4a57;margin-top:2px}
+.rep-made{font-size:11px;font-weight:600;color:#8b98a4;margin-top:4px}
+.rep-sec{margin-bottom:16px}
+.rep-sec h2{font-size:14px;font-weight:900;letter-spacing:-.2px;background:#eef3f7;border-radius:7px;padding:6px 9px;margin:0 0 9px}
+.rep-big{display:flex;align-items:center;gap:12px;margin-bottom:9px}
+.rep-big b{font-size:40px;font-weight:900;letter-spacing:-2px;line-height:1;color:var(--green-deep);font-variant-numeric:tabular-nums}
+.rep-big b small{font-size:18px;letter-spacing:-.5px}
+.rep-big span{font-size:13px;font-weight:700;color:#3d4a57;line-height:1.45}
+.rep-table{width:100%;border-collapse:collapse;font-size:14px}
+.rep-table th{font-size:12px;font-weight:800;color:#5f6b76;text-align:left;padding:5px 4px;border-bottom:1px solid #dfe7ed}
+.rep-table th:nth-child(2),.rep-table td:nth-child(2),
+.rep-table th:nth-child(3),.rep-table td:nth-child(3){text-align:right}
+.rep-table td{font-weight:700;padding:7px 4px;border-bottom:1px solid #eef2f5;font-variant-numeric:tabular-nums}
+.rep-table td.miss{color:var(--red);font-weight:900}
+.rep-kv{display:flex;gap:8px;font-size:14px;padding:5px 0;line-height:1.5}
+.rep-kv .k{flex:0 0 92px;font-size:13px;font-weight:800;color:#5f6b76}
+.rep-kv .v{font-weight:700;min-width:0}
+.rep-kv .v b{font-weight:900;font-size:16px}
+.rep-when{font-size:11px;color:#8b98a4;font-weight:700}
+.rep-none{font-size:13px;font-weight:600;color:#8b98a4;padding:4px 0}
+.rep-memo{font-size:13px;font-weight:700;padding:5px 0;border-bottom:1px dashed #eef2f5;line-height:1.5}
+.rep-memo .d{display:inline-block;min-width:38px;font-weight:900;color:#5f6b76}
+.rep-sign{display:flex;align-items:flex-end;gap:10px;font-size:12px;font-weight:700;color:#5f6b76;margin-top:18px}
+.rep-sign i{flex:1;height:1px;background:#bcc7d1;display:block;margin-bottom:3px}
+.rep-foot{margin-top:14px;padding-top:10px;border-top:1px solid #dfe7ed;font-size:11px;font-weight:600;color:#8b98a4;line-height:1.6}
+
+/* ---------- 인쇄 · PDF 저장 ---------- */
+@media print{
+  html,body{background:#fff!important}
+  body.rep-open #app,body.rep-open #sheet,body.rep-open #toast,body.rep-open .rep-bar{display:none!important}
+  body.rep-open .rep{position:static;display:block;overflow:visible;background:#fff}
+  body.rep-open .rep-wrap{padding:0;display:block}
+  body.rep-open .rep-doc{max-width:none;width:100%;box-shadow:none;border-radius:0;padding:0}
+  .rep-sec{break-inside:avoid;page-break-inside:avoid}
+  @page{margin:14mm}
+}
+
+body.rep-open{overflow:hidden}
