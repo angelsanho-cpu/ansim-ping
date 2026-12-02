@@ -14,6 +14,52 @@
   var uid = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); };
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
+  /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
+  var BUILD = 'v4.0';
+  var BUILD_AT = '2026-12-02';
+  var PRIVACY_URL = 'privacy.html';
+  var CONSENT_KEY = 'ansim:consent:v1';
+  var CONSENT_ROOM = 'ansim:consent:room:';
+  var LAST_ROOM = 'ansim:last_room_url';
+  var POLL_MS = 15000;          /* 화면이 보일 때 동기화 주기 (v3.6: 4초) */
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  /* 화면(UA) 환경 감지 — 인앱 브라우저·아이폰·설치 여부 */
+  function uaInfo() {
+    var ua = navigator.userAgent || '';
+    var inApp = /KAKAOTALK/i.test(ua) ? '카카오톡'
+      : /NAVER/i.test(ua) && /inapp/i.test(ua) ? '네이버'
+      : /Instagram/i.test(ua) ? '인스타그램'
+      : /FBAN|FBAV/i.test(ua) ? '페이스북'
+      : /Line\//i.test(ua) ? '라인'
+      : /; wv\)/i.test(ua) ? '앱 안의 브라우저' : '';
+    var ios = /iPhone|iPad|iPod/.test(ua);
+    var standalone = false;
+    try { standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) {}
+    return { ua: ua, inApp: inApp, ios: ios, standalone: standalone };
+  }
+
+  /* 로컬 저장이 가득 찼을 때: 덮인 약 사진 op·오래된 기록을 덜어 냅니다 (서버 기록은 그대로) */
+  function pruneOps(arr, hard) {
+    var latestMed = {}, out = [], i, o;
+    for (i = 0; i < arr.length; i++) {
+      o = arr[i];
+      if (o && o.k === 'med' && o.mid) latestMed[o.mid] = o.id;
+    }
+    var cut = Date.now() - (hard ? 20 : 90) * 864e5;
+    for (i = 0; i < arr.length; i++) {
+      o = arr[i];
+      if (!o || !o.id) continue;
+      if (o.k === 'med' && o.mid && latestMed[o.mid] !== o.id) continue;  /* 사진 수정으로 덮인 op */
+      if (hard && o.t && o.t < cut && o.k !== 'config' && o.k !== 'sched') continue;
+      out.push(o);
+    }
+    return out;
+  }
+
   function dayKey(d) {
     d = d || new Date();
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -59,7 +105,7 @@
     return dayStamp(k, h, h == null ? null : 0);
   }
 
-  /* 폰 사진을 가로 480px·JPEG 0.72로 줄여 저장 (수십 KB) */
+  /* 폰 사진을 가로 360px·JPEG 0.62로 줄여 저장 (수십 KB → v4.0은 20KB 내외) */
   function compressImage(file, cb) {
     var reader = new FileReader();
     reader.onerror = function () { cb(null); };
@@ -68,7 +114,7 @@
       img.onerror = function () { cb(null); };
       img.onload = function () {
         try {
-          var MAXW = 480, MAXH = 480;
+          var MAXW = 360, MAXH = 360;
           var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
           if (!w || !h) { cb(null); return; }
           var sc = Math.min(1, MAXW / w, MAXH / h);
@@ -80,12 +126,22 @@
           ctx.fillStyle = '#fff';
           ctx.fillRect(0, 0, cw, ch);
           ctx.drawImage(img, 0, 0, cw, ch);
-          cb(cv.toDataURL('image/jpeg', 0.72));
+          cb(cv.toDataURL('image/jpeg', 0.62));
         } catch (e) { cb(null); }
       };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
+  }
+
+  /* 짧은 결정적 해시 — ntfy 토픽 이름을 방 번호 대신 난수처럼 보이게 */
+  function fnv16(s) {
+    var h1 = 0x811c9dc5, h2 = 0x1b873593;
+    String(s).split('').forEach(function (c) {
+      h1 ^= c.charCodeAt(0); h1 = Math.imul(h1, 0x01000193) >>> 0;
+      h2 = (Math.imul(h2 ^ c.charCodeAt(0), 5) + 0x9e3779b9) >>> 0;
+    });
+    return ('0000000' + h1.toString(16)).slice(-8) + ('0000000' + h2.toString(16)).slice(-8);
   }
 
   /* =========================================================
@@ -362,20 +418,21 @@
   var CHIP_DEF = ['식사 잘하심', '어지러워하심', '물 적게 드심', '잠을 못 주무심', '기분 좋아 보이심'];
 
   var DEFAULT_CONFIG = {
-    elder: '김순자',
+    /* v4.0: 가짜 이름('김순자') 없이 시작 — 설정에서 직접 적습니다 (데모 방만 샘플 유지) */
+    elder: '',
     slots: {
-      fast: { on: false, meal: '' },
-      am: { on: true, meal: '식후' },
-      lunch: { on: true, meal: '식후' },
-      dinner: { on: true, meal: '식후' },
-      bed: { on: true, meal: '' }
+      fast: { on: false, meal: '', cycle: 'daily', dow: [1] },
+      am: { on: true, meal: '식후', cycle: 'daily', dow: [1] },
+      lunch: { on: true, meal: '식후', cycle: 'daily', dow: [1] },
+      dinner: { on: true, meal: '식후', cycle: 'daily', dow: [1] },
+      bed: { on: true, meal: '', cycle: 'daily', dow: [1] }
     },
     prn: [
       { id: 'diarrhea', ico: '💧', label: '지사제', on: true },
       { id: 'gastritis', ico: '🛡️', label: '위염약', on: true },
       { id: 'constipation', ico: '🌿', label: '변비약', on: true }
     ],
-    caution: '변비약은 물 한 컵 이상과 함께 드세요.',
+    caution: '',
     /* 약포지 번호(01/60) 자동 매칭 — at: 이 설정으로 번호 세기를 새로 시작한 시각
        pack: 포장 타입 라벨(mixed 혼합 1일 3회 · split 아침·저녁 분리 · none 표시 안 함) */
     pouch: { on: false, total: 60, start: 1, at: 0, pack: 'mixed', memo: '' },
@@ -398,6 +455,41 @@
       bed: { on: true, time: '21:00' }
     }
   };
+
+  /* ---------------- v4.0 복약 주기(매일·격일·주 1회) ---------------- */
+  var CYCLE_OPTS = [
+    { v: 'daily', label: '매일' },
+    { v: 'every2', label: '격일' },
+    { v: 'weekly', label: '주 1회' }
+  ];
+  function slotCycleCfg(cfg, sid) {
+    var c = (cfg && cfg.slots && cfg.slots[sid]) || {};
+    var cy = 'daily';
+    CYCLE_OPTS.forEach(function (o) { if (o.v === c.cycle) cy = o.v; });
+    var dow = Array.isArray(c.dow) && c.dow.length ? c.dow.map(Number).filter(function (n) { return n >= 0 && n <= 6; }) : [1];
+    return { cycle: cy, dow: dow.length ? dow : [1], anchor: /^\d{4}-\d{2}-\d{2}$/.test(String(c.anchor || '')) ? String(c.anchor) : '' };
+  }
+  /* 그 날짜에 이 복약 칸이 원래 있는 날인가 */
+  function slotApplies(cfg, sid, day) {
+    var sc = slotCycleCfg(cfg, sid);
+    if (sc.cycle === 'daily') return true;
+    var d = parseDay(day);
+    if (sc.cycle === 'weekly') return sc.dow.indexOf(d.getDay()) >= 0;
+    var a = sc.anchor || day;
+    var diff = Math.round((parseDay(day).getTime() - parseDay(a).getTime()) / 864e5);
+    return ((diff % 2) + 2) % 2 === 0;
+  }
+  function cycleLabel(cfg, sid) {
+    var sc = slotCycleCfg(cfg, sid);
+    if (sc.cycle === 'weekly') return '주 1회(' + sc.dow.map(function (n) { return DOW[n]; }).join('·') + ')';
+    return sc.cycle === 'every2' ? '격일' : '';
+  }
+  /* 오늘 화면에 보여 줄 칸 (주기가 맞는 날의 칸만) */
+  function activeSlots(cfg, day) {
+    return SLOT_DEF.filter(function (s) {
+      return cfg.slots && cfg.slots[s.id] && cfg.slots[s.id].on && slotApplies(cfg, s.id, day || dayKey());
+    });
+  }
 
   /* 사진으로 찾는 약 — 효능 이름 빠른 칩 */
   var MED_CHIPS = ['변비약', '진통제', '위염약', '소화제', '감기약', '혈압약', '당뇨약', '수면제', '알레르기약', '연고'];
@@ -586,16 +678,22 @@
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   function derive(opsArr) {
-    var st = { cfg: clone(DEFAULT_CONFIG), days: {}, sched: [], events: [], meds: [], medTakes: {}, vitals: [], thanks: null, pouchLog: [] };
+    var st = freshState();
     var list = opsArr.slice().sort(function (a, b) {
       return ((a.t || 0) - (b.t || 0)) || (String(a.id) < String(b.id) ? -1 : 1);
     });
     for (var i = 0; i < list.length; i++) {
       var op = list[i];
+      /* v4.0 방 전체 초기화 — 이 시점 이전 기록은 화면·요약서에서 사라집니다 */
+      if (op.k === 'purge') { st = freshState(); continue; }
       try { applyOp(st, op); } catch (e) { /* 손상된 항목은 건너뜀 */ }
       if (op.date && op.k !== 'config' && op.k !== 'sched' && !op.del) st.events.push(op);
     }
     return st;
+  }
+
+  function freshState() {
+    return { cfg: clone(DEFAULT_CONFIG), days: {}, sched: [], events: [], meds: [], medTakes: {}, vitals: [], thanks: null, pouchLog: [] };
   }
 
   function dayOf(st, k) {
@@ -608,7 +706,13 @@
     if (k === 'config') {
       var v = op.v || {};
       var c = Object.assign({}, st.cfg, v);
-      if (v.slots) c.slots = Object.assign({}, clone(DEFAULT_CONFIG.slots), v.slots);
+      if (v.slots) {
+        var sl = clone(DEFAULT_CONFIG.slots);
+        Object.keys(sl).forEach(function (sid) {
+          sl[sid] = Object.assign({}, sl[sid], (st.cfg.slots && st.cfg.slots[sid]) || {}, (v.slots && v.slots[sid]) || {});
+        });
+        c.slots = sl;
+      }
       if (Array.isArray(v.prn)) c.prn = clone(v.prn);
       c.pouch = Object.assign({}, DEFAULT_CONFIG.pouch, st.cfg.pouch || {}, v.pouch || {});
       c.vitals = Object.assign({}, DEFAULT_CONFIG.vitals, st.cfg.vitals || {}, v.vitals || {});
@@ -633,7 +737,11 @@
       var mx = -1;
       for (var mi = 0; mi < st.meds.length; mi++) if (st.meds[mi].mid === op.mid) mx = mi;
       if (op.v) {
-        var mrec = Object.assign({ mid: op.mid, t: op.t }, op.v);
+        var prevMed = mx >= 0 ? st.meds[mx] : null;
+        var mrec = Object.assign({ mid: op.mid, t: op.t }, prevMed || {}, op.v);
+        /* 사진을 바꾸지 않은 수정은 앞 op의 사진을 그대로 씁니다 (사진 중복 누적 방지) */
+        if (!op.v.photo && prevMed) mrec.photo = prevMed.photo;
+        delete mrec.keepPhoto;
         if (mx >= 0) st.meds[mx] = mrec; else st.meds.push(mrec);
       } else if (mx >= 0) {
         st.meds.splice(mx, 1);
@@ -775,7 +883,7 @@
     var empty = next > p.total;
     var remaining = empty ? 0 : Math.max(0, p.total - next + 1);
     var perDay = SLOT_DEF.filter(function (s) {
-      return st.cfg.slots && st.cfg.slots[s.id] && st.cfg.slots[s.id].on;
+      return st.cfg.slots && st.cfg.slots[s.id] && st.cfg.slots[s.id].on && slotCycleCfg(st.cfg, s.id).cycle === 'daily';
     }).length || 1;
     return {
       cfg: p, max: max, next: next, empty: empty, remaining: remaining,
@@ -861,7 +969,7 @@
     var today = dayKey();
     var d = st.days[today] || emptyDay();
     var cfg = st.cfg;
-    var enabled = SLOT_DEF.filter(function (s) { return cfg.slots[s.id] && cfg.slots[s.id].on; });
+    var enabled = activeSlots(cfg, today);
     var tr = pouchTrack(st);
     var win = pickWindowSlot(enabled);
     var pending = enabled.filter(function (s) { return !d.slots[s.id]; });
@@ -983,7 +1091,7 @@
 
   /* 브라우저 알림 — 앱을 열어 둔 동안 복약·일정 시각에 울립니다 */
   var Alarm = {
-    can: function () { return typeof Notification !== 'undefined'; },
+    can: function () { return typeof Notification !== 'undefined' && !(App.ios && !App.standalone); },
     perm: function () { return this.can() ? Notification.permission : 'unsupported'; },
     permText: function () {
       var p = this.perm();
@@ -1000,6 +1108,10 @@
     },
     ask: function () {
       var self = this;
+      if (App.ios && !App.standalone) {
+        toast('아이폰은 홈 화면에 추가한 뒤에만 알림이 와요 — 지금은 [캘린더에 저장]을 써 주세요');
+        return;
+      }
       if (!this.can()) { toast('이 브라우저는 알림을 지원하지 않아요. [캘린더에 저장]을 쓰세요'); return; }
       if (this.perm() === 'granted') { toast('브라우저 알림이 이미 켜져 있어요'); return; }
       if (this.perm() === 'denied') { toast('브라우저 설정에서 이 사이트 알림을 허용해 주세요'); return; }
@@ -1197,6 +1309,8 @@
       { id: 'v3-med-const', t: t0 - 4000, k: 'med', mid: 'demo-const', v: { label: '변비약', name: '마그밀정 (예시)', photo: demoPhoto('const') } },
       { id: 'v3-med-pain', t: t0 - 3999, k: 'med', mid: 'demo-pain', v: { label: '진통제', name: '쎄레브렉스 (예시)', photo: demoPhoto('pain') } },
       { id: 'v3-cfg-vitals', t: t0 - 3998, k: 'config', v: { vitals: { on: true, seniorBtn: false } } },
+      /* v4.0 데모 전용 — 새 방은 이름이 비어 있고, 데모만 샘플 이름을 씁니다 */
+      { id: 'v4-cfg-elder', t: t0 - 3996, k: 'config', v: { elder: '김순자', caution: '변비약은 물 한 컵 이상과 함께 드세요.' } },
       /* v3.2: 기본 복약 알람 시각 08:00 · 12:30 · 19:00 */
       { id: 'v32-cfg-alarm', t: t0 - 3997, k: 'config', v: { alarm: {
         am: { on: true, time: '08:00' }, lunch: { on: true, time: '12:30' },
@@ -1268,16 +1382,34 @@
   var Sync = {
     room: '',
     ops: new Map(),
+    queue: new Map(),          /* v4.0 오프라인·실패 큐 (아직 서버로 못 보낸 op) */
     status: 'init',
-    adapter: 'local',
+    adapter: 'local',          /* supabase | ntfy | local */
+    apiMode: '',               /* rpc | table — v4 SQL 실행 전후 자동 호환 */
+    rpcReady: null,            /* null 모름 · true RPC 있음 · false SQL 미실행 */
+    cursor: 0,                 /* ansim_pull 증분 위치(seq) */
+    roomExists: false,
+    serverMode: '',
+    tokenMismatch: false,
+    quotaWarn: false,
     lastId: null,
     lastRecv: 0,
     settled: false,   /* v3.6 클라우드 확인이 끝났는지 — 토큰 링크 대기 화면에 씀 */
+    probeState: '',   /* '' | neterr | denied | error */
     _ctrl: null,
     bc: null,
     _renderTimer: null,
+    _pollTimer: null,
+    _flushing: false,
 
-    topic: function () { return 'ansimping-' + this.room; },
+    /* 동기화(ntfy) 토픽 — 예전 'ansimping-방번호' 대신 방 비밀키로 만든 난수 이름 */
+    topic: function () {
+      var st = App && App.st;
+      var t = st ? tokensOf(st) : { s: '', c: '', f: '' };
+      var secret = t.c || t.s || t.f || '';
+      if (!secret) return 'ansimping-' + this.room;
+      return 'ansimping-' + fnv16(this.room + ':' + secret);
+    },
     storeKey: function () { return 'ansimping:' + this.room; },
 
     add: function (op) {
@@ -1286,9 +1418,41 @@
       this.ops.set(op.id, op);
       return true;
     },
-    persist: function () {
-      try { localStorage.setItem(this.storeKey(), JSON.stringify(Array.from(this.ops.values()))); } catch (e) {}
+    persist: function (silent) {
+      var arr = Array.from(this.ops.values());
+      try {
+        localStorage.setItem(this.storeKey(), JSON.stringify(arr));
+        this.quotaWarn = false;
+        return true;
+      } catch (e) {}
+      /* QuotaExceededError — 조용히 삼키지 않고 정리한 뒤 다시 시도합니다 */
+      var ok = false;
+      try { localStorage.setItem(this.storeKey(), JSON.stringify(pruneOps(arr, false))); ok = true; } catch (e2) {}
+      if (!ok) { try { localStorage.setItem(this.storeKey(), JSON.stringify(pruneOps(arr, true))); ok = true; } catch (e3) {} }
+      this.quotaWarn = !ok;
+      if (silent) return ok;
+      if (ok) toast('저장 공간이 부족해 오래된 사진·기록을 이 기기에서만 정리했어요 (서버 기록은 그대로예요)');
+      else toast('이 기기 저장 공간이 가득 찼어요 — [설정→내 기록 백업]으로 내려받고 오래된 사진을 지워 주세요');
+      return ok;
     },
+    qKey: function () { return 'ansim:queue:' + this.room; },
+    cKey: function () { return 'ansim:cursor:' + this.room; },
+    loadQueue: function () {
+      try {
+        var raw = lsGet(this.qKey());
+        if (raw) JSON.parse(raw).forEach(function (o) { if (o && o.id) Sync.queue.set(o.id, o); });
+      } catch (e) {}
+    },
+    saveQueue: function () {
+      lsSet(this.qKey(), JSON.stringify(Array.from(this.queue.values())));
+    },
+    enqueue: function (op) {
+      if (!op || !op.id) return;
+      this.queue.set(op.id, op);
+      this.saveQueue();
+    },
+    pendingCount: function () { return this.queue.size; },
+    tokenNow: function () { return (App && App.k) || storedToken() || ''; },
     load: function () {
       try {
         var raw = localStorage.getItem(this.storeKey());
@@ -1305,76 +1469,193 @@
     start: function (room) {
       this.room = room;
       this.load();
+      this.loadQueue();
+      var cur = parseInt(lsGet(this.cKey()) || '0', 10);
+      this.cursor = isFinite(cur) && cur > 0 ? cur : 0;
       try {
         if (typeof BroadcastChannel !== 'undefined') {
           this.bc = new BroadcastChannel('ansimping:' + room);
           this.bc.onmessage = function (e) {
-            if (Sync.add(e.data)) { Sync.persist(); Sync.changed(); }
+            if (Sync.add(e.data)) { Sync.persist(true); Sync.changed(); }
           };
         }
       } catch (e) {}
       render();
-      this.startCloud().then(function () { Sync.settled = true; Sync.changed(); Sync.seedIfEmpty(); seedDemo(); });
-      /* 연결이 늦어도 토큰 링크 대기 화면에 갇히지 않게 6초 뒤에는 확인을 끝냅니다 */
-      setTimeout(function () { if (!Sync.settled) { Sync.settled = true; Sync.changed(); } }, 6000);
+      this.startCloud().then(function () {
+        Sync.settled = true;
+        Sync.changed();
+        Sync.seedIfEmpty();
+        seedDemo();
+        autoIssueTokens();
+        Sync.flush();
+      });
+      /* 연결이 늦어도 토큰 링크 대기 화면에 갇히지 않게 8초 뒤에는 확인을 끝냅니다 */
+      setTimeout(function () { if (!Sync.settled) { Sync.settled = true; Sync.changed(); } }, 8000);
     },
 
     startCloud: async function () {
-      try {
-        if (await this.probeSupa()) {
-          this.adapter = 'supabase';
-          this.setStatus('live');
-          this.pollSupa();
-          this.changed();
-          return;
-        }
-      } catch (e) {}
-      try {
-        var r = await fetch(NTFY + '/' + this.topic() + '/json?poll=1&since=all', { cache: 'no-store' });
-        if (!r.ok) throw new Error('ntfy ' + r.status);
-        var txt = await r.text();
-        this.ingest(txt);
-        this.adapter = 'ntfy';
+      this._lastTry = Date.now();
+      var ok = false;
+      try { ok = await this.probeSupa(); } catch (e) { ok = false; }
+      if (ok) {
+        this.adapter = 'supabase';
         this.setStatus('live');
+        this.startPoll(true);
         this.changed();
-        this.loopNtfy();
-      } catch (e) {
-        this.setStatus('local');
-        console.warn('[안심핑] 실시간 연결 실패 — 이 기기에만 저장합니다.', e && e.message);
+        return;
       }
+      this.stopPoll();
+      /* Supabase가 없을 때만 ntfy 대체 경로 (SQL 적용 후 토큰 불일치는 ntfy로 숨기지 않음) */
+      if (this.probeState !== 'neterr' && this.probeState !== 'denied') {
+        try {
+          var r = await fetch(NTFY + '/' + this.topic() + '/json?poll=1&since=all', { cache: 'no-store' });
+          if (!r.ok) throw new Error('ntfy ' + r.status);
+          var txt = await r.text();
+          this.ingest(txt);
+          this.adapter = 'ntfy';
+          this.setStatus('live');
+          this.changed();
+          this.loopNtfy();
+          return;
+        } catch (e) {}
+      }
+      this.adapter = 'local';
+      this.setStatus(navigator.onLine ? 'local' : 'offline');
+      console.warn('[안심핑] 실시간 연결 실패 — 이 기기에 저장하고 연결되면 다시 보냅니다.', this.probeState);
+    },
+
+    /* Supabase RPC 호출 — SQL(v4) 실행 여부를 스스로 판단합니다 */
+    callRpc: async function (fn, body) {
+      var base = SUPA.url.replace(/\/$/, '') + '/rest/v1/rpc/' + fn;
+      var res = { ok: false, status: 0, data: null };
+      try {
+        var r = await fetch(base, {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body || {})
+        });
+        res.status = r.status;
+        res.ok = r.ok;
+        try { res.data = await r.json(); } catch (e) { res.data = null; }
+      } catch (e) { res.status = 0; res.ok = false; }
+      return res;
     },
 
     probeSupa: async function () {
-      var r = await fetch(SUPA.url + '/rest/v1/' + SUPA.table + '?select=id,ops&id=eq.' + encodeURIComponent(this.room), {
-        headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key }
-      });
-      if (!r.ok) return false;
-      var rows = await r.json();
-      if (!Array.isArray(rows)) return false;
-      if (rows[0] && Array.isArray(rows[0].ops)) {
-        var self = this;
-        rows[0].ops.forEach(function (o) { self.add(o); });
-        this.persist();
+      this.probeState = '';
+      var tok = this.tokenNow();
+
+      /* (1) v4 SQL이 실행된 환경: 토큰을 서버가 확인합니다 */
+      if (this.rpcReady !== false) {
+        var rr = await this.callRpc('ansim_room', { p_room: this.room, p_token: tok || null });
+        if (rr.ok) {
+          this.rpcReady = true;
+          this.apiMode = 'rpc';
+          var info = rr.data || {};
+          this.roomExists = !!info.exists;
+          this.serverMode = String(info.mode || '');
+          this.tokenMismatch = false;
+          if (this.roomExists) await this.pullSupa();
+          return true;
+        }
+        if (rr.status === 404) { this.rpcReady = false; this.apiMode = 'table'; }        /* 함수 없음 = SQL 미실행 */
+        else if (rr.status === 0) { this.probeState = 'neterr'; return false; }
+        else if (rr.status === 401 || rr.status === 403) { this.probeState = 'denied'; return false; }
+        else { this.probeState = 'error'; }
       }
+
+      /* (2) v3.6 호환: 테이블 직접 읽기 (SQL 실행 전 라이브가 깨지지 않게) */
+      try {
+        var r = await fetch(SUPA.url + '/rest/v1/' + SUPA.table + '?select=id,ops&id=eq.' + encodeURIComponent(this.room), {
+          headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key }, cache: 'no-store'
+        });
+        if (!r.ok) {
+          this.probeState = (r.status === 401 || r.status === 403) ? 'denied' : 'error';
+          return false;
+        }
+        var rows = await r.json();
+        if (!Array.isArray(rows)) { this.probeState = 'error'; return false; }
+        if (this.apiMode !== 'rpc') this.apiMode = 'table';
+        if (rows[0] && Array.isArray(rows[0].ops)) {
+          var n = 0;
+          rows[0].ops.forEach(function (o) { if (Sync.add(o)) n++; });
+          if (n) this.persist(true);
+        }
+        return true;
+      } catch (e) {
+        this.probeState = 'neterr';
+        return false;
+      }
+    },
+
+    /* 증분 동기화 — 마지막으로 받은 seq 이후 것만 */
+    pullSupa: async function () {
+      if (this.apiMode !== 'rpc') return false;
+      var rr = await this.callRpc('ansim_pull', {
+        p_room: this.room, p_token: this.tokenNow() || null,
+        p_after: this.cursor || 0, p_limit: 300
+      });
+      if (!rr.ok) {
+        if (rr.status === 401 || rr.status === 403) this.tokenMismatch = true;
+        return false;
+      }
+      this.tokenMismatch = false;
+      var d = rr.data || {};
+      var ops = Array.isArray(d.ops) ? d.ops : [];
+      var n = 0;
+      ops.forEach(function (o) { if (Sync.add(o)) n++; });
+      if (typeof d.cursor === 'number' && d.cursor >= 0) {
+        this.cursor = d.cursor;
+        lsSet(this.cKey(), String(d.cursor));
+      }
+      this.lastRecv = Date.now();
+      if (n) { this.persist(true); this.changed(); }
       return true;
     },
 
-    pollSupa: async function () {
-      while (true) {
-        try {
+    /* 폴링 — 화면이 보일 때만, 15초마다 (v3.6: 4초·백그라운드도 계속) */
+    startPoll: function (immediate) {
+      if (this.adapter !== 'supabase') return;
+      if (immediate) this.pollOnce();
+      this.schedulePoll(POLL_MS);
+    },
+    schedulePoll: function (ms) {
+      var self = this;
+      if (this._pollTimer) clearTimeout(this._pollTimer);
+      this._pollTimer = setTimeout(function () {
+        self._pollTimer = null;
+        self.pollOnce().then(function () {
+          if (self.adapter === 'supabase' && document.visibilityState !== 'hidden') self.schedulePoll(POLL_MS);
+        });
+      }, ms || POLL_MS);
+    },
+    stopPoll: function () {
+      if (this._pollTimer) { clearTimeout(this._pollTimer); this._pollTimer = null; }
+    },
+    pollOnce: async function () {
+      if (document.visibilityState === 'hidden') return;
+      if (!navigator.onLine) { this.setStatus('offline'); return; }
+      try {
+        if (this.apiMode === 'rpc') {
+          var ok = await this.pullSupa();
+          if (!ok && (this.probeState === 'denied' || this.tokenMismatch)) { this.setStatus('local'); return; }
+        } else {
           var r = await fetch(SUPA.url + '/rest/v1/' + SUPA.table + '?select=ops&id=eq.' + encodeURIComponent(this.room), {
             headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key }, cache: 'no-store'
           });
-          if (r.ok) {
-            var rows = await r.json();
-            var n = 0;
-            if (rows[0] && Array.isArray(rows[0].ops)) {
-              rows[0].ops.forEach(function (o) { if (Sync.add(o)) n++; });
-              if (n) { this.persist(); this.changed(); }
-            }
+          if (!r.ok) throw new Error('poll ' + r.status);
+          var rows = await r.json();
+          var n = 0;
+          if (rows[0] && Array.isArray(rows[0].ops)) {
+            rows[0].ops.forEach(function (o) { if (Sync.add(o)) n++; });
+            if (n) { this.persist(true); this.changed(); }
           }
-        } catch (e) {}
-        await sleep(4000);
+          this.lastRecv = Date.now();
+        }
+        if (this.status !== 'pending') this.setStatus('live');
+      } catch (e) {
+        if (this.status !== 'pending') this.setStatus(navigator.onLine ? 'local' : 'offline');
       }
     },
 
@@ -1446,29 +1727,127 @@
       }
     },
 
-    pushSupa: async function (op) {
-      try {
-        var url = SUPA.url + '/rest/v1/' + SUPA.table;
-        var h = { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' };
-        var r = await fetch(url + '?select=ops&id=eq.' + encodeURIComponent(this.room), { headers: h, cache: 'no-store' });
-        var rows = r.ok ? await r.json() : [];
-        var mine = Array.from(this.ops.values());
-        if (rows[0]) {
-          var serverOps = Array.isArray(rows[0].ops) ? rows[0].ops : [];
-          var seen = {};
-          serverOps.forEach(function (o) { if (o && o.id) seen[o.id] = 1; });
-          mine.forEach(function (o) { if (o && o.id && !seen[o.id]) { serverOps.push(o); seen[o.id] = 1; } });
-          await fetch(url + '?id=eq.' + encodeURIComponent(this.room), {
-            method: 'PATCH', headers: Object.assign({ Prefer: 'return=minimal' }, h),
-            body: JSON.stringify({ ops: serverOps, updated_at: new Date().toISOString() })
-          });
-        } else {
-          await fetch(url, {
-            method: 'POST', headers: Object.assign({ Prefer: 'return=minimal' }, h),
-            body: JSON.stringify({ id: this.room, ops: mine })
-          });
+    /* ---------- v4.0 전송: 응답을 확인하고, 실패는 큐에 보관 ---------- */
+    pushOne: async function (op, depth) {
+      if (!op || !op.id) return false;
+      if (this.apiMode === 'rpc') {
+        var keys = tokensOf(App && App.st ? App.st : { cfg: DEFAULT_CONFIG });
+        var hasKeys = keys.s && keys.c && keys.f;
+        if (!this.roomExists && hasKeys && (depth || 0) < 1) {
+          await this.callRpc('ansim_create_room', { p_room: this.room, p_keys: keys });
+          this.roomExists = true;
         }
-      } catch (e) {}
+        var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: [op] });
+        if (rr.ok) { this.tokenMismatch = false; return true; }
+        if (rr.status === 401 || rr.status === 403) { this.tokenMismatch = true; return false; }
+        if (rr.status === 404) { this.rpcReady = false; this.apiMode = 'table'; }
+        else if (rr.status === 0) throw new Error('net');
+        else return false;
+      }
+      return this.pushTable(depth || 0);
+    },
+
+    /* v3.6 호환 경로 — 테이블 전체 배열에 합쳐 PATCH (응답 코드를 반드시 확인) */
+    pushTable: async function (depth) {
+      var url = SUPA.url + '/rest/v1/' + SUPA.table;
+      var h = { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' };
+      var r = await fetch(url + '?select=ops&id=eq.' + encodeURIComponent(this.room), { headers: h, cache: 'no-store' });
+      if (r.status === 401 || r.status === 403) { this.probeState = 'denied'; return false; }
+      if (!r.ok) throw new Error('get ' + r.status);
+      var rows = await r.json();
+      var mine = Array.from(this.ops.values());
+      if (rows[0]) {
+        var serverOps = Array.isArray(rows[0].ops) ? rows[0].ops : [];
+        var seen = {};
+        serverOps.forEach(function (o) { if (o && o.id) seen[o.id] = 1; });
+        mine.forEach(function (o) { if (o && o.id && !seen[o.id]) { serverOps.push(o); seen[o.id] = 1; } });
+        var pr = await fetch(url + '?id=eq.' + encodeURIComponent(this.room), {
+          method: 'PATCH', headers: Object.assign({ Prefer: 'return=minimal' }, h),
+          body: JSON.stringify({ ops: serverOps, updated_at: new Date().toISOString() })
+        });
+        if (!pr.ok) throw new Error('patch ' + pr.status);
+        return true;
+      }
+      var po = await fetch(url, {
+        method: 'POST', headers: Object.assign({ Prefer: 'return=minimal' }, h),
+        body: JSON.stringify({ id: this.room, ops: mine })
+      });
+      if (po.ok) return true;
+      if (po.status === 409 && (depth || 0) < 2) return this.pushTable((depth || 0) + 1);  /* 그 사이 방이 생김 */
+      if (po.status === 401 || po.status === 403) { this.probeState = 'denied'; return false; }
+      throw new Error('post ' + po.status);
+    },
+
+    pushNtfy: async function (op) {
+      try {
+        var r = await fetch(NTFY + '/' + this.topic(), {
+          method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(op)
+        });
+        return !!r.ok;
+      } catch (e) { return false; }
+    },
+
+    /* op 한 건 전송 — 실패하면 큐에 넣고 상태 칩을 바꿉니다 */
+    push: async function (op) {
+      if (!op || !op.id) return true;
+      if (this.adapter === 'supabase') {
+        try {
+          if (await this.pushOne(op)) {
+            this.queue.delete(op.id);
+            this.saveQueue();
+            if (this.status !== 'pending') this.setStatus('live');
+            this.schedulePoll(1500);   /* 내 기록이 다른 화면에 보이는지 짧게 확인 */
+            return true;
+          }
+        } catch (e) {}
+        this.enqueue(op);
+        this.setStatus('pending');
+        this.changed();
+        return false;
+      }
+      if (this.adapter === 'ntfy') {
+        if (await this.pushNtfy(op)) { this.queue.delete(op.id); this.saveQueue(); return true; }
+        this.enqueue(op);
+        this.setStatus('pending');
+        this.changed();
+        return false;
+      }
+      /* 클라우드 연결 전 — 기기에는 저장되어 있고, 연결되면 큐에서 자동 전송 */
+      this.enqueue(op);
+      this.setStatus(navigator.onLine ? 'local' : 'offline');
+      this.changed();
+      return false;
+    },
+
+    /* 큐에 쌓인 op를 순서대로 다시 보냅니다 */
+    flush: async function () {
+      if (this._flushing || !this.queue.size) return;
+      if (!navigator.onLine) { this.setStatus('offline'); return; }
+      if (this.adapter === 'local') {
+        if (Date.now() - (this._lastTry || 0) < 20000) return;   /* 20초에 한 번만 재연결 시도 */
+        try { await this.startCloud(); } catch (e) {}
+        if (this.adapter === 'local') return;
+      }
+      this._flushing = true;
+      var list = Array.from(this.queue.values()).slice(0, 30);
+      var sent = 0;
+      for (var i = 0; i < list.length; i++) {
+        var op = list[i];
+        var ok = false;
+        try {
+          ok = this.adapter === 'supabase' ? await this.pushOne(op) : await this.pushNtfy(op);
+        } catch (e) { ok = false; }
+        if (ok) { this.queue.delete(op.id); sent++; }
+        else break;   /* 연결이 끊기면 멈추고 다음 기회에 */
+      }
+      this.saveQueue();
+      this._flushing = false;
+      if (this.queue.size) this.setStatus('pending');
+      else {
+        this.setStatus('live');
+        if (sent) toast('밀린 기록 ' + sent + '건을 보냈어요');
+      }
+      this.changed();
     },
 
     send: async function (op) {
@@ -1478,39 +1857,39 @@
       this.persist();
       this.changed();
       if (this.bc) { try { this.bc.postMessage(op); } catch (e) {} }
-      if (!fresh) return;
-      if (this.adapter === 'ntfy') {
-        try {
-          await fetch(NTFY + '/' + this.topic(), {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify(op)
-          });
-        } catch (e) {
-          this.setStatus('local');
-        }
-      } else if (this.adapter === 'supabase') {
-        this.pushSupa(op);
-      }
+      if (!fresh) return true;
+      return this.push(op);
     },
 
+    /* v4.0: 빈 방이면 설정만 만듭니다 — 가짜 이름·가짜 일정은 넣지 않습니다 */
     seedIfEmpty: function () {
       var self = this;
       setTimeout(function () {
         if (self.ops.size) return;
         var t = Date.now();
-        self.send({ id: 'seed-config', t: t, k: 'config', v: Object.assign({}, DEFAULT_CONFIG, {
-          tokens: { s: randToken(10), c: randToken(10), f: randToken(10) }
-        }) });
-        var today = new Date();
-        var plus3 = new Date(Date.now() + 3 * 864e5);
-        self.send({
-          id: 'seed-sched', t: t + 1, k: 'sched', v: [
-            { id: 's1', type: 'bath', title: '방문목욕', date: dayKey(today), time: '14:00', memo: '' },
-            { id: 's2', type: 'hospital', title: '내과 방문', date: dayKey(plus3), time: '10:30', memo: '' }
-          ]
-        });
+        var cfg = clone(DEFAULT_CONFIG);
+        cfg.tokens = { s: randToken(10), c: randToken(10), f: randToken(10) };
+        self.send({ id: 'seed-config', t: t, k: 'config', v: cfg });
       }, 800);
+    },
+
+    /* v4.0 방 기록 전체 초기화 — purge op 하나로 모든 기기에서 이전 기록을 감춥니다.
+       설정(토큰·약 시간·PIN)은 그대로 살려 링크가 끊기지 않게 새 config op를 뒤에 넣습니다. */
+    purge: async function () {
+      var st = App.st || derive(Array.from(this.ops.values()));
+      var keepCfg = clone(st.cfg);
+      var t = Date.now();
+      var op = { id: 'purge-' + uid(), t: t, k: 'purge' };
+      var cfgOp = { id: 'after-purge-' + uid(), t: t + 1, k: 'config', v: keepCfg };
+      this.ops.clear();
+      this.queue.clear();
+      this.saveQueue();
+      this.ops.set(op.id, op);
+      this.ops.set(cfgOp.id, cfgOp);
+      lsSet(this.storeKey(), JSON.stringify([op, cfgOp]));
+      this.changed();
+      try { await this.pushOne(cfgOp); } catch (e) {}
+      try { await this.push(op); } catch (e) {}
     }
   };
 
@@ -1549,7 +1928,18 @@
     srUndo: null,    /* v3.6 어르신 '방금 누른 거 취소' 30초 창 */
     srTap: 0,        /* v3.6 어르신 버튼 연타 방어 */
     hoOpen: false,   /* v3.6 인수인계 입력란 펼침 */
-    pnForm: null     /* v3.6 새 약봉투(처방 변경) 시트 */
+    pnForm: null,    /* v3.6 새 약봉투(처방 변경) 시트 */
+    /* ---- v4.0 ---- */
+    consentChk: { a: false, b: false },
+    consentOpen: false,
+    inApp: '',
+    inAppOff: false,
+    netOff: false,
+    ios: false,
+    standalone: false,
+    pinFail: 0,
+    pinLockUntil: 0,
+    srDay: ''
   };
 
   /* ---------------- v3.6 역할별 전용 초대 토큰 ---------------- */
@@ -1605,6 +1995,71 @@
     return appLink(Sync.room, tk ? '&k=' + encodeURIComponent(tk) : '&mode=' + mode);
   }
 
+  /* ---------------- v4.0 민감정보 동의 게이트 ---------------- */
+  function consentOk(room) {
+    if (lsGet(CONSENT_KEY)) return true;
+    if (room && lsGet(CONSENT_ROOM + room)) return true;
+    return false;
+  }
+  function setConsent(room) {
+    var at = new Date().toISOString();
+    lsSet(CONSENT_KEY, at);
+    if (room) lsSet(CONSENT_ROOM + room, at);
+  }
+
+  /* 마지막으로 열었던 방 — 홈 화면 아이콘으로 열었을 때 랜딩으로 떨어지지 않게 */
+  function saveLastRoom(room, k) {
+    if (!room) return;
+    var url = '?room=' + encodeURIComponent(room) + (k ? '&k=' + encodeURIComponent(k) : '');
+    if (lsGet(LAST_ROOM) !== url) lsSet(LAST_ROOM, url);
+  }
+  function lastRoomUrl() { return lsGet(LAST_ROOM) || ''; }
+
+  /* 새 방 만들기 — 동의 후, 전용 토큰 링크로 바로 들어갑니다 (tokenOnly 기본 켜짐) */
+  function createRoom() {
+    var id = randToken(8);
+    var tk = { s: randToken(10), c: randToken(10), f: randToken(10) };
+    var cfg = clone(DEFAULT_CONFIG);
+    cfg.tokens = tk;
+    cfg.tokenOnly = true;
+    cfg.elder = '';
+    cfg.caution = '';
+    var op = { id: 'seed-config', t: Date.now(), k: 'config', v: cfg };
+    lsSet('ansimping:' + id, JSON.stringify([op]));
+    setConsent(id);
+    saveLastRoom(id, tk.c);
+    location.href = location.pathname + '?room=' + id + '&k=' + tk.c;
+  }
+
+  /* 토큰이 없는 기존 방은 한 번 자동 발급 — v4 SQL(keys)과 맞물리게 */
+  function autoIssueTokens() {
+    if (!App.room || App.room === DEMO_ROOM) return;
+    if (App.mode === 'senior') return;
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    if (hasTokens(st)) return;
+    if (!Sync.ops.size) { setTimeout(autoIssueTokens, 1800); return; }
+    ensureTokens(st);
+  }
+
+  /* ---------- v4.0 알림 띠 (오프라인·저장 대기·인앱 브라우저) ---------- */
+  function netBanner() {
+    if (App.netOff) return '';
+    if (!navigator.onLine) {
+      return '<div class="netbar off"><span>📴 인터넷이 끊겨 있어요 — 지금 누른 기록은 연결되면 자동으로 보내 드려요</span></div>';
+    }
+    var q = Sync.pendingCount();
+    if (q) {
+      return '<div class="netbar wait"><span>⏳ 저장 대기 ' + q + '건 — 연결되면 자동으로 보내 드려요</span>' +
+        '<button type="button" class="nb-b" data-a="retry-now">지금 보내기</button></div>';
+    }
+    return '';
+  }
+  function inAppBanner() {
+    if (!App.inApp || App.inAppOff) return '';
+    return '<div class="netbar warn"><span>📱 ' + esc(App.inApp) + ' 안에서 열렸어요 — 홈 화면 추가·지문·알림은 <b>크롬/사파리</b>로 열어야 정상 작동해요.</span>' +
+      '<button type="button" class="nb-x" data-a="inapp-off" aria-label="안내 닫기">✕</button></div>';
+  }
+
   function renderTokenWait() {
     return '<div class="gate"><div class="gate-ico">🔗</div>' +
       '<div class="gate-t">링크를 확인하고 있어요</div>' +
@@ -1621,7 +2076,15 @@
     return '<div class="gate"><div class="gate-ico">❓</div>' +
       '<div class="gate-t">방을 찾지 못했어요</div>' +
       '<div class="gate-s">링크가 잘려 있거나 방이 삭제되었을 수 있어요.<br>가족에게 링크를 다시 받아 주세요.</div>' +
-      '<div class="gate-room">방 번호 ' + esc(Sync.room) + '</div></div>';
+      '<div class="gate-room">방 번호 ' + esc(Sync.room) + '</div>' +
+      '<button type="button" class="btn-ghost gate-retry" data-a="retry-now">다시 확인</button></div>';
+  }
+  /* v4.0 네트워크가 느리거나 끊긴 것과 '방 없음(404)'을 구분 */
+  function renderNetSlow() {
+    return '<div class="gate"><div class="gate-ico">📶</div>' +
+      '<div class="gate-t">연결이 느려요</div>' +
+      '<div class="gate-s">전화가 인터넷에 붙는 중이에요. 잠시 뒤에 다시 확인해 주세요.<br>지하·엘리베이터에서는 연결이 늦을 수 있어요.</div>' +
+      '<button type="button" class="btn-ghost gate-retry" data-a="retry-now">다시 확인</button></div>';
   }
   function renderTokenOnly() {
     return '<div class="gate"><div class="gate-ico">🔐</div>' +
@@ -1634,6 +2097,8 @@
   function tokenGate(st) {
     var isDemo = Sync.room === DEMO_ROOM;
     var tk = tokensOf(st), has = hasTokens(st);
+    /* v4.0 서버가 링크 열쇠를 거절한 경우 — 바로 안내 */
+    if (App.k && Sync.tokenMismatch && Sync.settled) return renderTokenBad();
     if (App.k) {
       if (has) {
         var m = modeOfToken(st, App.k);
@@ -1641,7 +2106,7 @@
         if (!isDemo) return renderTokenBad();
       } else if (!isDemo) {
         if (!Sync.settled) return renderTokenWait();
-        if (!Sync.ops.size) return renderTokenMissing();
+        if (!Sync.ops.size) return Sync.probeState === 'neterr' ? renderNetSlow() : renderTokenMissing();
       }
       return '';
     }
@@ -1659,16 +2124,56 @@
   function updateSyncChip() {
     var el = document.getElementById('syncChip');
     if (!el) return;
-    var s = Sync.status;
-    el.className = 'chip ' + (s === 'live' ? '' : 'local');
-    el.textContent = s === 'live' ? '● 실시간 공유' : s === 'local' ? '● 이 기기 저장' : '● 연결 중';
+    var q = Sync.pendingCount();
+    var cls = 'chip', txt = '● 연결 중';
+    if (!navigator.onLine) { cls += ' local'; txt = '● 오프라인 저장'; }
+    else if (q) { cls += ' wait'; txt = '◐ 저장 대기 ' + q; }
+    else if (Sync.status === 'live') { txt = '● 실시간 공유'; }
+    else if (Sync.status === 'pending') { cls += ' wait'; txt = '◐ 저장 대기'; }
+    else if (Sync.status === 'local') { cls += ' local'; txt = '● 이 기기만 저장'; }
+    else if (Sync.status === 'offline') { cls += ' local'; txt = '● 오프라인 저장'; }
+    el.className = cls;
+    el.textContent = txt;
+  }
+
+  /* v4.0 민감정보 동의 화면 — 동의 없이는 이름·복약 입력을 받지 않습니다 */
+  function renderConsent() {
+    var a = !!App.consentChk.a, b = !!App.consentChk.b;
+    return '<div class="consent">' +
+      '<div class="cs-top"><span class="brand">안심핑</span>' +
+        (App.consentFrom === 'view' ? '<button class="icon-btn" data-a="cs-cancel" aria-label="닫기">✕</button>' : '') + '</div>' +
+      '<div class="cs-hero">🔐</div>' +
+      '<h1 class="cs-title">시작하기 전에<br>확인해 주세요</h1>' +
+      '<p class="cs-lead">안심핑은 어르신의 <b>건강 정보</b>를 가족·요양보호사가 함께 보는 앱이에요. 아래 내용에 동의해 주셔야 기록을 남길 수 있어요.</p>' +
+      '<label class="cs-chk' + (a ? ' on' : '') + '">' +
+        '<input type="checkbox" id="csA" data-a="cs-a"' + (a ? ' checked' : '') + '>' +
+        '<span><b>(필수)</b> 어르신의 성함·복약 기록·복용 약 사진·혈압·혈당을 <b>가족과 요양보호사가 함께 보는 것</b>에 동의해요.' +
+        '<i>보유기간: 이용 중 또는 삭제를 요청할 때까지</i></span>' +
+      '</label>' +
+      '<label class="cs-chk' + (b ? ' on' : '') + '">' +
+        '<input type="checkbox" id="csB" data-a="cs-b"' + (b ? ' checked' : '') + '>' +
+        '<span><b>(필수)</b> 이 기록이 <b>클라우드(Supabase)</b>에 저장되고, 알림을 켜면 <b>ntfy</b>로 전송되는 것에 동의해요.' +
+        '<i>서버가 국외에 있을 수 있어요 · 처리방침에 상세히 적었어요</i></span>' +
+      '</label>' +
+      '<div class="cs-note">본 서비스는 복약·일정 <b>기록 도구</b>이며 의학적 진단·처방을 대신하지 않아요. 기록은 언제든 [설정]에서 내려받거나 지울 수 있어요.</div>' +
+      '<a class="cs-link" href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침 · 이용약관 자세히 보기 →</a>' +
+      '<button class="btn-primary cs-go" data-a="cs-ok"' + (a && b ? '' : ' disabled') + '>동의하고 시작</button>' +
+      (App.consentFrom === 'view' ? '<button class="btn-ghost cs-back" data-a="cs-cancel">돌아가기</button>' : '') +
+    '</div>';
   }
 
   function render() {
     var st = derive(Array.from(Sync.ops.values()));
     App.st = st;
     if (!App.room) {
-      $('#app').innerHTML = renderLanding();
+      $('#app').innerHTML = App.consentOpen ? renderConsent() : renderLanding();
+      updateSyncChip();
+      return;
+    }
+    /* v4.0 민감정보 동의 — 방에 처음 들어왔을 때 (데모 방은 체험용으로 통과) */
+    if (App.consentOpen || (Sync.room !== DEMO_ROOM && !consentOk(Sync.room))) {
+      $('#app').innerHTML = renderConsent();
+      updateSyncChip();
       return;
     }
     /* v3.6 역할 토큰 — 링크 열쇠가 맞아야 화면을 그립니다 */
@@ -1684,6 +2189,8 @@
       updateSyncChip();
       return;
     }
+    /* 이 기기의 마지막 방 기억 — 홈 화면 아이콘·새로고침용 */
+    saveLastRoom(Sync.room, App.k || storedToken());
     var active = document.activeElement;
     var keep = active && active.id ? { id: active.id, val: active.value, pos: active.selectionStart } : null;
     $('#app').innerHTML = App.mode === 'senior' ? renderSenior(st)
@@ -1701,7 +2208,7 @@
   }
 
   function topbar(modeLabel) {
-    return '' +
+    return netBanner() + inAppBanner() +
       '<div class="topbar">' +
         '<div class="brand">안심핑</div>' +
         '<div class="topbar-actions">' +
@@ -1734,17 +2241,21 @@
 
   /* ---- 시작 화면 ---- */
   function renderLanding() {
-    return '' +
+    var last = lastRoomUrl();
+    return netBanner() + inAppBanner() +
       '<div class="landing">' +
         '<div class="logo">💊</div>' +
         '<h1>안심핑</h1>' +
         '<p class="sub">어르신 복약과 돌봄 일정을<br>가족과 한 화면에서 함께 확인합니다.</p>' +
-        '<button class="btn-primary" data-a="newroom">새로 시작하기</button>' +
+        (last ? '<button class="btn-primary land-main" data-a="open-last">마지막으로 열었던 방 열기</button>' : '') +
+        '<button class="' + (last ? 'btn-ghost land-new' : 'btn-primary land-main') + '" data-a="newroom">새로 시작하기</button>' +
         '<p class="hint">링크 하나만 보내면 요양보호사도<br>설치 없이 바로 씁니다.</p>' +
         '<div class="demo">' +
           '<b>이렇게 씁니다</b>' +
           '<div style="font-size:16px;line-height:1.6">1. 요양보호사에게 <b>요양보호사 링크</b>를 보냅니다.<br>2. 어르신 약을 드시면 큰 버튼을 한 번 누릅니다.<br>3. 자녀는 <b>자녀 링크</b>에서 바로 확인합니다.</div>' +
         '</div>' +
+        '<div class="land-links"><a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침 · 이용약관</a></div>' +
+        '<div class="land-ver">안심핑 ' + BUILD + ' · ' + BUILD_AT + '</div>' +
       '</div>';
   }
 
@@ -1772,6 +2283,8 @@
   var PIN_PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
   function renderLock(st) {
     var buf = String(App.pinBuf || '');
+    var lockLeft = Math.ceil(((App.pinLockUntil || 0) - Date.now()) / 1000);
+    if (lockLeft < 0) lockLeft = 0;
     var modeLabel = App.mode === 'senior' ? '어르신 화면' : App.mode === 'family' ? '자녀 화면' : '요양보호사 화면';
     /* v3.5 — 이 기기에 등록된 지문·얼굴인식이 있고, 브라우저가 지원할 때만 버튼을 보입니다 */
     var bio = (App.bioOk === false) ? null : bioReg(st);
@@ -1784,7 +2297,7 @@
         '<div class="lock-dots' + (App.pinErr ? ' err' : '') + '" role="status" aria-label="PIN ' + buf.length + '자리 입력됨">' +
           [0, 1, 2, 3].map(function (i) { return '<span class="ld' + (i < buf.length ? ' on' : '') + '"></span>'; }).join('') +
         '</div>' +
-        '<div class="lock-err">' + (App.pinErr ? 'PIN이 맞지 않아요. 다시 눌러 주세요' : ' ') + '</div>' +
+        '<div class="lock-err">' + (lockLeft > 0 ? '입력을 여러 번 틀렸어요 — ' + lockLeft + '초 뒤에 다시 해 주세요' : (App.pinErr ? 'PIN이 맞지 않아요. 다시 눌러 주세요' : ' ')) + '</div>' +
         (bio
           ? '<button type="button" class="bio-btn' + (App.bioBusy ? ' busy' : '') + '" data-a="bio-unlock"' + (App.bioBusy ? ' disabled' : '') + '>' +
               '<span class="bb-ico">👆</span>' +
@@ -1798,22 +2311,23 @@
           PIN_PAD.map(function (k) {
             if (k === '') return '<span class="kp-blank"></span>';
             if (k === 'del') return '<button type="button" class="kp kp-x" data-a="pin-del" aria-label="한 자리 지우기">⌫</button>';
-            return '<button type="button" class="kp" data-a="pin-key" data-v="' + k + '">' + k + '</button>';
+            return '<button type="button" class="kp" data-a="pin-key" data-v="' + k + '"' + (lockLeft > 0 ? ' disabled' : '') + '>' + k + '</button>';
           }).join('') +
         '</div>';
     if (App.pinRecovery) {
       html += '<div class="lock-recover">' +
-        '<div class="lr-lab">방 번호를 넣으면 <b>이 기기에서만</b> 잠금을 풀 수 있어요</div>' +
-        '<input id="pkRoom" class="lr-inp" type="text" placeholder="방 번호" autocomplete="off" autocapitalize="off">' +
+        '<div class="lr-lab">가족(방 주인이 받은) 링크를 붙여넣으면 <b>이 기기에서만</b> 잠금이 풀려요</div>' +
+        '<input id="pkToken" class="lr-inp" type="text" placeholder="가족 링크 또는 열쇠" autocomplete="off" autocapitalize="off">' +
         '<div class="lr-row"><button type="button" class="btn-ghost" data-a="pin-recover">잠금 풀기</button>' +
         '<button type="button" class="btn-ghost" data-a="pin-recovery-off">취소</button></div>' +
+        '<div class="lr-hint">방 번호만으로는 풀리지 않아요. 방을 만든 기기(자녀 링크)에서 [설정 → 🔗 공유·QR]로 링크를 확인해 주세요.</div>' +
       '</div>';
     } else {
       html += '<button type="button" class="lock-link" data-a="pin-forgot">PIN을 잊으셨나요?</button>';
     }
     return html +
       '</div>' +
-      '<div class="lock-foot">방 ' + esc(Sync.room) + ' · 이 기기 화면을 가리는 잠금입니다</div>' +
+      '<div class="lock-foot">이 기기 화면을 가리는 잠금입니다</div>' +
     '</div>';
   }
 
@@ -1884,10 +2398,40 @@
   }
 
   /* ---------------- v3.4 진료용 한 달 요약서 ---------------- */
-  function repRange() {
-    var end = dayKey(), start = addDays(end, -29), days = [];
-    for (var i = 0; i < 30; i++) days.push(addDays(start, i));
-    return { start: start, end: end, days: days, from: dayStamp(start, 0, 0), to: dayStamp(end, 23, 59) };
+  /* 기록이 시작된 날(또는 방을 만든 날) — 30일 고정 대신 실제 기록 기간을 씁니다 */
+  function firstRecordDay(st) {
+    var cand = [];
+    Object.keys((st && st.days) || {}).forEach(function (k) {
+      var d = st.days[k];
+      if (d && (Object.keys(d.slots || {}).length || Object.keys(d.prn || {}).length || d.mood ||
+        (d.chips && d.chips.length) || d.memo || d.handover || Object.keys(d.tasks || {}).length)) cand.push(k);
+    });
+    ((st && st.vitals) || []).forEach(function (x) { if (x.t) cand.push(dayKey(new Date(x.t))); });
+    Object.keys((st && st.medTakes) || {}).forEach(function (mid) {
+      (st.medTakes[mid] || []).forEach(function (ts) { cand.push(dayKey(new Date(ts))); });
+    });
+    ((st && st.pouchLog) || []).forEach(function (e) { if (e.at) cand.push(dayKey(new Date(e.at))); });
+    (st && st.sched || []).forEach(function (s) { if (s.date) cand.push(s.date); });
+    var firstOp = null;
+    Sync.ops.forEach(function (o) { if (o && o.t && o.k !== 'purge' && (!firstOp || o.t < firstOp)) firstOp = o.t; });
+    if (firstOp) cand.push(dayKey(new Date(firstOp)));
+    cand = cand.filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= dayKey(); });
+    if (!cand.length) return dayKey();
+    cand.sort();
+    return cand[0];
+  }
+  /* 기록 시작일 ~ 오늘 (최대 30일) */
+  function repRange(st) {
+    var end = dayKey();
+    var floor = addDays(end, -29);
+    var first = st ? firstRecordDay(st) : end;
+    var start = first > floor ? first : floor;
+    var days = [];
+    for (var k = start; k <= end; k = addDays(k, 1)) {
+      days.push(k);
+      if (days.length > 400) break;
+    }
+    return { start: start, end: end, days: days, from: dayStamp(start, 0, 0), to: dayStamp(end, 23, 59), first: first, limited: first <= floor };
   }
   function repAvg(arr, f) {
     if (!arr.length) return 0;
@@ -1899,18 +2443,22 @@
   function inRange(ts, r) { return !!ts && ts >= r.from && ts <= r.to; }
 
   function buildReport(st) {
-    var r = repRange();
+    var r = repRange(st);
     var onSlots = SLOT_DEF.filter(function (s) { return st.cfg.slots[s.id] && st.cfg.slots[s.id].on; });
-    var perSlot = onSlots.map(function (s) { return { id: s.id, ico: s.ico, label: s.label, done: 0, miss: 0 }; });
-    var doneAll = 0;
+    var perSlot = onSlots.map(function (s) { return { id: s.id, ico: s.ico, label: s.label, done: 0, miss: 0, expect: 0 }; });
+    var doneAll = 0, expected = 0;
+    var nowMin = new Date().getHours() * 60 + new Date().getMinutes();
     r.days.forEach(function (k) {
       var d = st.days[k] || emptyDay();
+      var isToday = k === dayKey();
       perSlot.forEach(function (o) {
+        if (!slotApplies(st.cfg, o.id, k)) return;          /* 격일·주 1회: 그날이 아니면 분모 제외 */
+        if (isToday && SLOT_HOUR[o.id] * 60 > nowMin) return; /* 오늘 아직 안 온 시간대는 누락이 아님 */
+        o.expect++;
+        expected++;
         if (d.slots[o.id]) { o.done++; doneAll++; } else { o.miss++; }
       });
     });
-    var expected = r.days.length * perSlot.length;
-
     var bp = st.vitals.filter(function (x) { return x.kind === 'bp' && inRange(x.t, r) && isFinite(+x.sys) && isFinite(+x.dia); })
       .sort(function (a, b) { return a.t - b.t; });
     var glu = st.vitals.filter(function (x) { return x.kind === 'glu' && inRange(x.t, r) && isFinite(+x.val); })
@@ -1946,7 +2494,8 @@
       .filter(function (x) { return x.m; }).reverse().slice(0, 3);
 
     return {
-      start: r.start, end: r.end, days: r.days,
+      start: r.start, end: r.end, days: r.days, first: r.first, limited: r.limited,
+      asOf: fmtHM(Date.now()),
       expected: expected, done: doneAll, pct: expected ? Math.round((doneAll / expected) * 100) : 0,
       perSlot: perSlot,
       bp: {
@@ -1977,19 +2526,22 @@
         '<div class="rep-kicker">안심핑 · 병원 진료용</div>' +
         '<h1 class="rep-title">한 달 복약·건강 요약</h1>' +
         '<div class="rep-who">' + esc(st.cfg.elder) + ' 어르신</div>' +
-        '<div class="rep-period">' + fmtLong(rep.start) + ' ~ ' + fmtLong(rep.end) + ' · 최근 30일</div>' +
+        '<div class="rep-period">' + fmtLong(rep.start) + ' ~ ' + fmtLong(rep.end) + ' · ' + (rep.limited ? '최근 30일' : '기록 시작부터') + '</div>' +
+        '<div class="rep-asof">기록 시작 ' + rep.start.replace(/-/g, '.') + ' · 오늘은 ' + rep.asOf + ' 기준 (아직 오지 않은 시간대는 누락에서 뺐어요)</div>' +
         '<div class="rep-made">' + fmtLong(dayKey()) + ' ' + fmtHM(Date.now()) + ' 작성 · 안심핑 방 ' + esc(Sync.room) + '</div>' +
       '</div>';
 
     html += '<section class="rep-sec"><h2>1. 복약 순응도</h2>' +
       '<div class="rep-big"><b>' + rep.pct + '<small>%</small></b>' +
         '<span>체크 ' + rep.done + ' / ' + rep.expected + '회<br>' +
-        (rep.expected ? (rep.pct >= 90 ? '아주 잘 지키셨어요' : rep.pct >= 70 ? '대체로 잘 지키셨어요' : '빠진 약이 적지 않아요') : '켜 둔 복약 시간이 없어 계산하지 못했어요') +
+        (rep.expected ? (rep.pct >= 90 ? '아주 잘 지키셨어요' : rep.pct >= 70 ? '대체로 잘 지키셨어요' : rep.expected < 4 ? '아직 기록이 적어 순응도를 판단하기 일러요' : '빠진 약이 적지 않아요') : '켜 둔 복약 시간이 없어 계산하지 못했어요') +
         '</span></div>';
     if (rep.perSlot.length) {
       html += '<table class="rep-table"><thead><tr><th>복용 시간</th><th>체크</th><th>누락</th></tr></thead><tbody>';
       rep.perSlot.forEach(function (o) {
-        html += '<tr><td>' + o.ico + ' ' + o.label + '</td><td>' + o.done + ' / ' + rep.days.length + '</td>' +
+        var cy = cycleLabel(st.cfg, o.id);
+        html += '<tr><td>' + o.ico + ' ' + o.label + (cy ? ' <span class="rep-cy">' + cy + '</span>' : '') + '</td>' +
+          '<td>' + o.done + ' / ' + o.expect + '</td>' +
           '<td class="' + (o.miss ? 'miss' : '') + '">' + o.miss + '회</td></tr>';
       });
       html += '</tbody></table>';
@@ -2055,10 +2607,11 @@
   function reportText(st, rep) {
     var L = [];
     L.push('[안심핑] 병원 진료용 한 달 요약');
-    L.push(st.cfg.elder + ' 어르신 · ' + rep.start.replace(/-/g, '.') + ' ~ ' + rep.end.replace(/-/g, '.') + ' (최근 30일)');
+    L.push(st.cfg.elder + ' 어르신 · ' + rep.start.replace(/-/g, '.') + ' ~ ' + rep.end.replace(/-/g, '.') + (rep.limited ? ' (최근 30일)' : ' (기록 시작부터)'));
+    L.push('* 오늘은 ' + rep.asOf + ' 기준이며, 오늘 아직 오지 않은 복약 시간대는 누락에 넣지 않았습니다.');
     L.push('');
     L.push('1) 복약 순응도 ' + rep.pct + '% (' + rep.done + '/' + rep.expected + '회)');
-    rep.perSlot.forEach(function (o) { L.push('   · ' + o.label + ' ' + o.done + '/' + rep.days.length + ' · 누락 ' + o.miss); });
+    rep.perSlot.forEach(function (o) { L.push('   · ' + o.label + (cycleLabel(st.cfg, o.id) ? ' (' + cycleLabel(st.cfg, o.id) + ')' : '') + ' ' + o.done + '/' + o.expect + ' · 누락 ' + o.miss); });
     L.push('');
     if (rep.bp.n) {
       var h = rep.bp.hi, l = rep.bp.lo;
@@ -2276,7 +2829,7 @@
     day = day || dayKey();
     var isToday = day === dayKey();
     var d = st.days[day] || emptyDay();
-    var slots = SLOT_DEF.filter(function (s) { return st.cfg.slots[s.id] && st.cfg.slots[s.id].on; });
+    var slots = activeSlots(st.cfg, day);
     var doneN = slots.filter(function (s) { return d.slots[s.id]; }).length;
     var tr = pouchTrack(st);
     var lastV = null;
@@ -2418,23 +2971,32 @@
     return html;
   }
 
+  /* v4.0 어르신 성함이 비어 있을 때 온보딩 카드 (가짜 이름을 미리 넣지 않음) */
+  function namePrompt(st) {
+    if (st.cfg.elder) return '';
+    return '<div class="card name-card">' +
+      '<h3>👋 어르신 성함을 적어 주세요</h3>' +
+      '<div class="nc-sub">아직 이름이 없어서 화면·진료 요약서에 <b>성함이 빈칸</b>으로 나와요. 먼저 적어 주세요.</div>' +
+      '<button class="btn-primary" data-a="goto-name">성함 적기</button>' +
+    '</div>';
+  }
+
   /* 요양보호사: 오늘 체크 탭 (v3.3: 날짜 이동·과거 보완 입력) */
   function caregiverToday(st) {
     var day = curDay();
     var isToday = day === dayKey();
     var d = st.days[day] || emptyDay();
     var cfg = st.cfg;
-    var slots = SLOT_DEF.filter(function (s) { return cfg.slots[s.id] && cfg.slots[s.id].on; });
+    var slots = activeSlots(cfg, day);
     var doneN = slots.filter(function (s) { return d.slots[s.id]; }).length;
     var prns = (cfg.prn || []).filter(function (p) { return p.on; });
     var dayTasks = st.sched.filter(function (s) { return s.date === day; });
     var pc = pouchCfg(st);
 
-    var html = todayStrip(st, day);
+    var html = namePrompt(st) + todayStrip(st, day);
     html += pouchFixRow(st);
     /* v3.6 오늘의 인수인계 — 화면 위쪽에서 한 줄로 남깁니다 */
     html += handoverCard(st, day, true);
-
     /* 정규 복약 — 큰 버튼 */
     html += '<section class="sec">' +
       '<h2 class="sec-title">' + (isToday ? '오늘 약 드셨어요?' : fmtShort(day) + ' 약 드셨어요?') + '<span class="count">' + doneN + '/' + slots.length + '</span></h2>';
@@ -2450,6 +3012,7 @@
           '<span class="dose-ico">' + s.ico + '</span>' +
           '<span class="dose-lab">' + s.label + '</span>' +
           (s.meal && meal ? '<span class="meal">' + esc(meal) + '</span>' : '') +
+          (cycleLabel(cfg, s.id) ? '<span class="cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
           '<span class="dose-st">' + (rec
             ? (rec.bf ? '보완 기록' : (rec.p ? '<span class="dp">' + pouchShort(rec.p, rec.pt || pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료'))
             : (isToday ? '체크 전' : '눌러서 보완')) + '</span>' +
@@ -2522,9 +3085,11 @@
     var tr = v.tr;
     var p = tr.cfg;
     var d = v.day;
+    App.srDay = dayKey();
 
     var html = '<div class="senior">';
 
+    html += netBanner() + inAppBanner();
     html += '<div class="sr-head">' +
       '<div class="sr-name">' + esc(st.cfg.elder) + '<small>어르신</small></div>' +
       '<div class="sr-date">' + fmtKo(dayKey()) + '</div>' +
@@ -2674,14 +3239,13 @@
     var isToday = day === dayKey();
     var d = st.days[day] || emptyDay();
     var cfg = st.cfg;
-    var slots = SLOT_DEF.filter(function (s) { return cfg.slots[s.id] && cfg.slots[s.id].on; });
+    var slots = activeSlots(cfg, day);
     var prns = (cfg.prn || []).filter(function (p) { return p.on; });
 
-    var html = todayStrip(st, day);
+    var html = namePrompt(st) + todayStrip(st, day);
     html += pouchFixRow(st);
     html += handoverCard(st, day, false);
     html += thanksCard(st);
-
     /* 정규 복약 — 확인 (지난 날짜는 눌러서 보완) */
     html += '<div class="card"><h3>💊 ' + (isToday ? '오늘 정규 복약' : fmtShort(day) + ' 정규 복약') +
       '<span class="side">' + (isToday ? fmtDay(day) : relDay(day)) + '</span></h3>';
@@ -2697,6 +3261,7 @@
         '<span class="s-ico">' + s.ico + '</span>' +
         '<span class="s-name">' + s.label + '</span>' +
         (s.meal && meal ? '<span class="s-badge">' + esc(meal) + '</span>' : '') +
+        (cycleLabel(cfg, s.id) ? '<span class="s-badge cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
         '<span class="s-time">' + tag + '</span>' +
       '</div>';
     });
@@ -3160,8 +3725,107 @@
         '<div class="footnote" style="text-align:left">한 번 만들면 어르신·요양보호사·자녀 링크가 각각 다른 열쇠를 가집니다.</div>';
     }
     html += '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn-ghost" data-a="share">🔗 공유·QR 열기</button>' +
-      (has && !isDemo ? '<button type="button" class="btn-ghost" data-a="token-reissue-c">🔄 요양보호사 재발급</button>' : '') + '</div>';
+      (has && !isDemo && App.mode === 'family' ? '<button type="button" class="btn-ghost" data-a="token-reissue-c">🔄 요양보호사 재발급</button>' : '') + '</div>';
+    if (has && !isDemo && App.mode !== 'family') {
+      html += '<div class="footnote" style="text-align:left">요양보호사 링크 재발급은 <b>자녀(방 주인) 링크</b>에서만 할 수 있어요.</div>';
+    }
     return html + '</div>';
+  }
+
+  /* ---------------- v4.0 데이터 · 백업 · 앱 정보 ---------------- */
+  function downloadFile(name, text, mime) {
+    try {
+      var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { try { URL.revokeObjectURL(url); a.remove(); } catch (e) {} }, 1500);
+      return true;
+    } catch (e) { return false; }
+  }
+  function opsBytes() {
+    var s = '';
+    try { s = JSON.stringify(Array.from(Sync.ops.values())); } catch (e) { return 0; }
+    return s.length;
+  }
+  function exportJson(st) {
+    var payload = {
+      app: '안심핑', build: BUILD, exported_at: new Date().toISOString(),
+      room: Sync.room,
+      consent_at: lsGet(CONSENT_ROOM + Sync.room) || lsGet(CONSENT_KEY) || '',
+      config: st.cfg, sched: st.sched, days: st.days, meds: st.meds, vitals: st.vitals,
+      ops: Array.from(Sync.ops.values())
+    };
+    var ok = downloadFile('ansim-' + Sync.room + '-' + dayKey() + '.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+    toast(ok ? '기록을 JSON으로 내려받았어요' : '내보내지 못했어요');
+  }
+  function csvEsc(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
+  function exportCsv(st) {
+    var rows = [['날짜', '시간', '구분', '내용', '약포지', '비고']];
+    st.events.slice().sort(function (a, b) { return (a.t || 0) - (b.t || 0); }).forEach(function (o) {
+      rows.push([
+        o.date || '',
+        o.t ? fmtHM(o.t) : '',
+        o.k === 'slot' ? '정규 복약' : o.k === 'vital' ? '혈압·혈당' : o.k === 'medtake' ? '약 복용' : o.k === 'prn' ? '필요시 약' : o.k === 'mood' ? '컨디션' : o.k === 'task' ? '일정' : o.k === 'handover' ? '인수인계' : o.k === 'memo' ? '메모' : o.k,
+        eventLabel(o, st),
+        o.p ? pouchShort(o.p, o.pt || pouchCfg(st).total) : '',
+        o.v === false || o.delta < 0 ? '취소·되돌림' : ''
+      ]);
+    });
+    Object.keys(st.days).sort().forEach(function (k) {
+      var d = st.days[k];
+      if (d.memo) rows.push([k, '', '한 줄 메모', d.memo, '', '']);
+      if (d.handover && d.handover.v) rows.push([k, '', '인수인계', d.handover.v, '', '']);
+    });
+    var txt = '\ufeff' + rows.map(function (r) { return r.map(csvEsc).join(','); }).join('\r\n');
+    var ok = downloadFile('ansim-' + Sync.room + '-' + dayKey() + '.csv', txt, 'text/csv;charset=utf-8');
+    toast(ok ? '표(CSV)로 내려받았어요' : '내보내지 못했어요');
+  }
+  function errorReport(st) {
+    var errs = (window.__errs || []).slice(-10);
+    return [
+      '안심핑 오류 신고',
+      '버전: ' + BUILD + ' (' + BUILD_AT + ')',
+      '주소: ' + location.href.replace(/k=[^&]+/, 'k=***'),
+      '방: ' + Sync.room + ' · 모드: ' + App.mode,
+      '연결: ' + Sync.adapter + ' / ' + Sync.apiMode + ' / ' + Sync.status + ' / 대기 ' + Sync.pendingCount(),
+      '기기: ' + navigator.userAgent,
+      '시각: ' + new Date().toISOString(),
+      '오류: ' + (errs.length ? errs.join(' | ') : '없음')
+    ].join('\n');
+  }
+  function settingsData(st) {
+    var kb = Math.round(opsBytes() / 102.4) / 10;
+    var consentAt = lsGet(CONSENT_ROOM + Sync.room) || lsGet(CONSENT_KEY) || '';
+    var lastSync = Sync.lastRecv ? fmtHM(Sync.lastRecv) : '—';
+    var html = '';
+    html += '<div class="card"><h3>🔐 개인정보 · 동의<span class="side">' + (consentAt ? '동의함' : '확인 필요') + '</span></h3>' +
+      '<div class="kv"><span class="k">동의 시각</span><span class="v">' + (consentAt ? esc(String(consentAt).slice(0, 10)) + ' ' + esc(String(consentAt).slice(11, 16)) : '—') + '</span></div>' +
+      '<div class="btn-row"><a class="btn-ghost" href="' + PRIVACY_URL + '" target="_blank" rel="noopener" style="text-decoration:none;display:flex;align-items:center;justify-content:center">📄 처리방침·약관</a>' +
+      '<button type="button" class="btn-ghost" data-a="consent-view">동의 내용 보기</button></div></div>';
+
+    html += '<div class="card"><h3>📦 내 기록 백업<span class="side">' + kb + 'KB</span></h3>' +
+      '<div class="kv"><span class="k">저장 대기</span><span class="v">' + Sync.pendingCount() + '건 · 마지막 동기화 ' + lastSync + '</span></div>' +
+      '<div class="btn-row"><button type="button" class="btn-ghost" data-a="export-json">JSON으로 내려받기</button>' +
+      '<button type="button" class="btn-ghost" data-a="export-csv">표(CSV)로 내려받기</button></div>' +
+      '<div class="footnote" style="text-align:left">기기를 바꾸거나 서비스를 그만둘 때 보관하세요. 병원·보험 제출에도 쓸 수 있어요.</div></div>';
+
+    html += '<div class="card"><h3>🗑 방 정리<span class="side">방 ' + esc(Sync.room) + '</span></h3>' +
+      '<div class="btn-row"><button type="button" class="btn-danger" data-a="room-purge">이 방 데이터 전체 초기화</button></div>' +
+      '<button type="button" class="btn-ghost" style="width:100%;margin-top:8px;min-height:48px" data-a="room-leave">이 기기에서 방 나가기</button>' +
+      '<div class="footnote" style="text-align:left">초기화는 모든 기기 화면의 기록을 지웁니다(되돌릴 수 없어요). 나가기는 이 기기에 저장된 사본만 지우고 서버 기록은 남습니다.</div></div>';
+
+    html += '<div class="card"><h3>ℹ️ 앱 정보<span class="side">' + BUILD + '</span></h3>' +
+      '<div class="kv"><span class="k">빌드</span><span class="v">' + BUILD + ' · ' + BUILD_AT + '</span></div>' +
+      '<div class="kv"><span class="k">연결</span><span class="v">' + (Sync.adapter === 'supabase' ? '클라우드' : Sync.adapter === 'ntfy' ? 'ntfy' : '이 기기') + (Sync.apiMode ? ' · ' + (Sync.apiMode === 'rpc' ? 'RPC' : '테이블') : '') + '</span></div>' +
+      '<div class="kv"><span class="k">상태</span><span class="v">' + (navigator.onLine ? '온라인' : '오프라인') + ' · 저장 대기 ' + Sync.pendingCount() + '건 · 마지막 동기화 ' + lastSync + '</span></div>' +
+      '<div class="btn-row"><button type="button" class="btn-ghost" data-a="err-copy">오류 신고 내용 복사</button>' +
+      '<a class="btn-ghost" href="mailto:angelsanho@gmail.com" style="text-decoration:none;display:flex;align-items:center;justify-content:center">✉️ 문의</a></div>' +
+      '<div class="footnote" style="text-align:left">문의 angelsanho@gmail.com · <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></div></div>';
+    return html;
   }
 
   function settingsTab(st) {
@@ -3198,6 +3862,7 @@
     html += '<div class="card"><h3>⏰ 정규 복약<span class="side">켜면 화면에 나와요</span></h3>';
     SLOT_DEF.forEach(function (s) {
       var c = cfg.slots[s.id] || { on: false, meal: '식후' };
+      var sc = slotCycleCfg(cfg, s.id);
       html += '<div class="row-line">' +
         '<span class="r-lab">' + s.ico + ' ' + (s.id === 'fast' ? '아침 공복(식전) 약' : s.label) + '</span>' +
         (s.meal ? '<span class="segsel" data-slot-meal="' + s.id + '">' +
@@ -3206,8 +3871,22 @@
           }).join('') + '</span>' : '') +
         '<button type="button" class="switch' + (c.on ? ' on' : '') + '" data-a="toggle-slot" data-v="' + s.id + '" aria-pressed="' + (c.on ? 'true' : 'false') + '" aria-label="' + s.label + ' 복약 ' + (c.on ? '끄기' : '켜기') + '"></button>' +
       '</div>';
+      if (c.on) {
+        html += '<div class="cyc-row" data-slot-cyc="' + s.id + '">' +
+          '<span class="cyc-lab">복용 주기</span>' +
+          CYCLE_OPTS.map(function (o) {
+            return '<button type="button" class="cyc-btn' + (sc.cycle === o.v ? ' on' : '') + '" data-a="slot-cycle" data-slot="' + s.id + '" data-v="' + o.v + '">' + o.label + '</button>';
+          }).join('') +
+        '</div>';
+        if (sc.cycle === 'weekly') {
+          html += '<div class="dow-row"><span class="cyc-lab">요일</span>' + DOW.map(function (dn, di) {
+            return '<button type="button" class="dow-btn' + (sc.dow.indexOf(di) >= 0 ? ' on' : '') + '" data-a="slot-dow" data-slot="' + s.id + '" data-v="' + di + '">' + dn + '</button>';
+          }).join('') + '</div>';
+        }
+      }
     });
-    html += '<div class="footnote" style="text-align:left">🌄 <b>아침 공복(식전) 약</b>은 갑상선약·골다공증약처럼 아침에 드시는 약이에요. 켜면 아침보다 먼저 크게 뜨고, 어르신 화면·오늘 체크·진료 요약서에도 함께 들어갑니다.</div>';
+    html += '<div class="footnote" style="text-align:left">🌄 <b>아침 공복(식전) 약</b>은 갑상선약·골다공증약처럼 아침에 드시는 약이에요. 켜면 아침보다 먼저 크게 뜨고, 어르신 화면·오늘 체크·진료 요약서에도 함께 들어갑니다.' +
+      '<br>🗓️ <b>격일·주 1회</b> 약은 주기를 정하면 그날이 아닌 날은 화면·순응도 계산에서 빠집니다.</div>';
     html += '</div>';
 
     /* 약 먹는 알람 */
@@ -3221,10 +3900,16 @@
       '</div>';
     });
     html += '<div class="btn-row">' +
-      '<button type="button" class="btn-ghost" data-a="notif-perm">🔔 브라우저 알림 ' + (Alarm.perm() === 'granted' ? '켜짐' : '켜기') + '</button>' +
-      '<button type="button" class="btn-ghost" data-a="ics-meds">📅 캘린더에 저장</button>' +
+      (App.ios && !App.standalone
+        ? '<button type="button" class="btn-ghost primary" data-a="ics-meds">📅 캘린더에 저장 (아이폰 알림)</button>'
+        : '<button type="button" class="btn-ghost" data-a="notif-perm">🔔 브라우저 알림 ' + (Alarm.perm() === 'granted' ? '켜짐' : '켜기') + '</button>' +
+          '<button type="button" class="btn-ghost" data-a="ics-meds">📅 캘린더에 저장</button>') +
     '</div>';
-    html += '<div class="footnote" style="text-align:left">앱을 열어 둔 동안 시각에 맞춰 알려 드려요. 폰이 잠겨 있어도 받으려면 [캘린더에 저장]으로 폰 캘린더에 넣어 주세요. 바꾼 뒤에는 [설정 저장]을 눌러 주세요.</div>';
+    html += '<div class="footnote" style="text-align:left">' +
+      (App.ios && !App.standalone
+        ? '아이폰은 <b>홈 화면에 추가한 앱</b>에서만 브라우저 알림이 와요. 지금은 [캘린더에 저장]으로 폰 알람을 맞춰 주세요. (사파리 공유 버튼 → 홈 화면에 추가)'
+        : '앱을 열어 둔 동안 시각에 맞춰 알려 드려요. 폰이 잠겨 있어도 받으려면 [캘린더에 저장]으로 폰 캘린더에 넣어 주세요. 바꾼 뒤에는 [설정 저장]을 눌러 주세요.') +
+    '</div>';
     html += '</div>';
 
     /* 약포지 번호 — v3.4: 순번 보정·새 봉투·포장 타입 */
@@ -3312,6 +3997,7 @@
       '</div>';
 
     html += '<button class="btn-primary" data-a="savecfg">설정 저장</button>';
+    html += settingsData(st);
     return html;
   }
 
@@ -3426,7 +4112,7 @@
     if (!keys.length) return html + '<div class="empty">아직 기록이 없어요.</div></div>';
     keys.forEach(function (k) {
       var day = st.days[k] || emptyDay();
-      var slots = SLOT_DEF.filter(function (s) { return st.cfg.slots[s.id] && st.cfg.slots[s.id].on; });
+      var slots = activeSlots(st.cfg, k);
       var doneN = slots.filter(function (s) { return day.slots[s.id]; }).length;
       var evs = map[k].slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); }).slice(0, 8);
       html += '<div class="daygrp"><div class="dg-h"><b>' + fmtShort(k) + ' (' + DOW[parseDay(k).getDay()] + ')</b>' +
@@ -3553,7 +4239,7 @@
           '<div class="sh-qr-cap">휴대폰 카메라로 QR을 찍으면 바로 열려요</div>' +
           '<div class="link-row"><input id="shLink" readonly value="' + esc(link) + '"><button data-a="copy" data-v="' + tab + '">복사</button></div>' +
           '<button type="button" class="btn-ghost sh-open" data-a="mode" data-v="' + tab + '">이 기기에서 이 화면 열기</button>' +
-          (tab === 'caregiver' && !isDemo
+          (tab === 'caregiver' && !isDemo && App.mode === 'family'
             ? '<button type="button" class="sh-reissue" data-a="token-reissue-c">🔄 요양보호사 링크 재발급 (기존 링크 끊기)</button>'
             : '') +
         '</div>' +
@@ -3561,7 +4247,7 @@
           '<div class="sh-g-h">📲 어르신 폰에 앱 아이콘으로 넣기 (10초)</div>' +
           '<div class="sh-g-row"><b>아이폰 · 사파리</b><span>아래 공유 버튼 → <b>홈 화면에 추가</b> → 추가</span></div>' +
           '<div class="sh-g-row"><b>안드로이드 · 크롬</b><span>오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> → 추가</span></div>' +
-          '<div class="sh-g-tip">홈 화면 아이콘을 누르면 주소창 없이 큰 화면으로 열립니다.</div>' +
+          '<div class="sh-g-tip">홈 화면 아이콘을 누르면 주소창 없이 열리고, <b>마지막으로 열었던 방</b>이 그대로 뜽니다. (방을 바꿨다면 그 방을 한 번 열어 두세요)</div>' +
         '</div>' +
         '<div class="footnote" style="text-align:left">' +
           (has
@@ -3687,7 +4373,11 @@
     var label = (f.label || '').trim();
     if (!label) { toast('쉬운 이름을 적어 주세요 (예: 변비약)'); return; }
     if (!f.photo) { toast('약 사진을 먼저 찍어 주세요'); return; }
-    Sync.send({ k: 'med', mid: f.mid, v: { label: label, name: (f.name || '').trim(), photo: f.photo, prn: !!f.prn } });
+    /* 사진을 바꾸지 않았으면 이미지 본문을 다시 보내지 않습니다 (용량·중복 누적 방지) */
+    var prevM = App.st ? findMed(App.st, f.mid) : null;
+    var payload = { label: label, name: (f.name || '').trim(), prn: !!f.prn };
+    if (!prevM || prevM.photo !== f.photo) payload.photo = f.photo;
+    Sync.send({ k: 'med', mid: f.mid, v: payload });
     App.medForm = null;
     closeSheet();
     toast('약 사진을 저장했어요');
@@ -3764,8 +4454,52 @@
     var d = st.days[curDay()] || emptyDay();
 
     if (a === 'newroom') {
-      var id = Math.random().toString(36).slice(2, 8);
-      location.href = location.pathname + '?room=' + id + '&mode=caregiver';
+      if (!consentOk('')) {
+        App.consentFrom = 'new';
+        App.consentChk = { a: false, b: false };
+        App.consentOpen = true;
+        render();
+        return;
+      }
+      createRoom();
+      return;
+    }
+    if (a === 'open-last') {
+      var lu = lastRoomUrl();
+      if (lu) location.href = location.pathname + lu; else render();
+      return;
+    }
+    if (a === 'retry-now') {
+      Sync.probeState = '';
+      Sync.tokenMismatch = false;
+      Sync.settled = false;
+      toast('다시 연결해 볼게요');
+      Sync.startCloud().then(function () { Sync.settled = true; Sync.changed(); Sync.flush(); });
+      render();
+      return;
+    }
+    if (a === 'inapp-off') { App.inAppOff = true; render(); return; }
+    if (a === 'cs-ok') {
+      if (!(App.consentChk.a && App.consentChk.b)) return;
+      if (!App.room) { App.consentOpen = false; createRoom(); return; }
+      setConsent(Sync.room);
+      App.consentOpen = false;
+      App.consentFrom = '';
+      render();
+      return;
+    }
+    if (a === 'cs-cancel') {
+      if (App.consentFrom !== 'view') return;
+      App.consentOpen = false;
+      App.consentFrom = '';
+      render();
+      return;
+    }
+    if (a === 'consent-view') {
+      App.consentChk = { a: true, b: true };
+      App.consentFrom = 'view';
+      App.consentOpen = true;
+      render();
       return;
     }
     if (a === 'share') { openSheet(); return; }
@@ -3981,6 +4715,7 @@
 
     /* v3.4 방 잠금 PIN */
     if (a === 'pin-key') {
+      if (App.pinLockUntil && Date.now() < App.pinLockUntil) { toast('잠시 뒤에 다시 눌러 주세요'); return; }
       var pc0 = pinCfg(st);
       if (!App.pinBuf) App.pinBuf = '';
       App.pinErr = false;
@@ -3990,11 +4725,19 @@
           pinSetUnlocked(true);
           App.pinBuf = '';
           App.pinErr = false;
+          App.pinFail = 0;
+          App.pinLockUntil = 0;
           App.bioTip = true;   /* v3.5: 다음부터 지문으로 열기 안내 */
           toast('잠금을 풀었어요');
         } else {
           App.pinBuf = '';
           App.pinErr = true;
+          App.pinFail = (App.pinFail || 0) + 1;
+          if (App.pinFail >= 5) {
+            App.pinLockUntil = Date.now() + 30000;
+            App.pinFail = 0;
+            toast('5번 틀려서 30초 동안 입력을 막았어요');
+          }
         }
       }
       render();
@@ -4009,11 +4752,24 @@
     if (a === 'pin-forgot') { App.pinRecovery = true; render(); return; }
     if (a === 'pin-recovery-off') { App.pinRecovery = false; render(); return; }
     if (a === 'pin-recover') {
-      var rEl = document.getElementById('pkRoom');
-      var rVal = String(rEl ? rEl.value : '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (!rVal || rVal !== Sync.room) { toast('방 번호가 달라요 — 링크에 있는 번호를 그대로 넣어 주세요'); return; }
+      var rEl = document.getElementById('pkToken');
+      var rawTk = String(rEl ? rEl.value : '').trim();
+      var tkn = rawTk;
+      if (/[?&]k=/.test(rawTk)) {
+        try { tkn = new URL(rawTk, location.href).searchParams.get('k') || ''; } catch (e) {}
+      }
+      tkn = tkn.replace(/[^a-zA-Z0-9]/g, '');
+      var pm = tkn ? modeOfToken(st, tkn) : '';
+      if (pm !== 'family') {
+        toast(hasTokens(st)
+          ? '가족 링크가 아니에요 — 방을 만든 기기의 자녀 링크를 붙여넣어 주세요'
+          : '이 방에는 아직 가족 링크가 없어요 — 방을 만든 기기에서 [🔗 공유 → 링크 만들기] 후 다시 시도해 주세요');
+        return;
+      }
       pinSetUnlocked(true);
       App.pinRecovery = false;
+      App.pinFail = 0;
+      App.pinLockUntil = 0;
       App.bioTip = true;
       toast('이 기기에서만 잠금을 풀었어요 — 설정에서 PIN을 새로 정해 주세요');
       render();
@@ -4081,6 +4837,31 @@
       return;
     }
     if (a === 'bio-tip-off') { App.bioTip = false; render(); return; }
+
+    /* v4.0 데이터 · 백업 · 방 정리 */
+    if (a === 'export-json') { exportJson(st); return; }
+    if (a === 'export-csv') { exportCsv(st); return; }
+    if (a === 'err-copy') {
+      copyText(errorReport(st)).then(function (ok) {
+        toast(ok ? '오류 신고 내용을 복사했어요 — 메일로 붙여넣어 보내 주세요' : '복사하지 못했어요');
+      });
+      return;
+    }
+    if (a === 'room-purge') {
+      if (!window.confirm('이 방의 복약·건강 기록을 모든 기기에서 지울까요? 되돌릴 수 없어요.')) return;
+      if (!window.confirm('정말 지웁니다. 먼저 [내 기록 백업]으로 내려받으셨나요?')) return;
+      Sync.purge().then(function () { toast('방 기록을 초기화했어요'); render(); });
+      return;
+    }
+    if (a === 'room-leave') {
+      if (!window.confirm('이 기기에서 방을 나갈까요? (서버 기록은 남습니다)')) return;
+      var rmR = Sync.room;
+      ['ansimping:' + rmR, 'ansim:queue:' + rmR, 'ansim:cursor:' + rmR, 'ansim:ktoken:' + rmR,
+        'ansim:bio:' + rmR, PIN_SESSION + rmR, CONSENT_ROOM + rmR].forEach(lsDel);
+      if (lsGet(LAST_ROOM) && lsGet(LAST_ROOM).indexOf(rmR) >= 0) lsDel(LAST_ROOM);
+      location.href = location.pathname;
+      return;
+    }
 
     /* v3.4 ntfy 푸시 설정 */
     if (a === 'push-toggle') {
@@ -4276,7 +5057,7 @@
       App.srTap = nowTap;
       var pn2 = (sv.tr.cfg.on && !sv.tr.empty) ? sv.tr.next : null;
       Sync.send({ k: 'slot', date: today(), slot: sv.take.id, v: true, p: pn2, pt: pn2 ? sv.tr.cfg.total : null });
-      App.srUndo = { slot: sv.take.id, t: nowTap };
+      App.srUndo = { slot: sv.take.id, t: nowTap, day: today() };
       toast('확인했어요 — 실수면 아래 큰 버튼을 눌러 주세요');
       pushNotify(st, '💊 ' + sv.take.label + ' 약 복용', st.cfg.elder + ' 어르신 · ' + (pn2 ? pouchShort(pn2, sv.tr.cfg.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
       render();
@@ -4284,7 +5065,8 @@
     }
     if (a === 'sr-cancel') {
       if (!App.srUndo) return;
-      Sync.send({ k: 'slot', date: today(), slot: App.srUndo.slot, v: false });
+      var unDay = App.srUndo.day || today();   /* 자정을 넘겨도 체크했던 날짜로 취소 */
+      Sync.send({ k: 'slot', date: unDay, slot: App.srUndo.slot, v: false });
       App.srUndo = null;
       App.srTap = 0;
       toast('알려 주셔서 고마워요 — 눌렀던 기록을 되돌렸어요');
@@ -4292,7 +5074,7 @@
       return;
     }
     if (a === 'sr-undo') {
-      Sync.send({ k: 'slot', date: today(), slot: v, v: false });
+      Sync.send({ k: 'slot', date: App.srDay || today(), slot: v, v: false });
       App.srUndo = null;
       App.srTap = 0;
       toast('기록을 취소했어요');
@@ -4331,6 +5113,36 @@
       cfg.slots[v] = cfg.slots[v] || { on: false, meal: '식후' };
       cfg.slots[v].on = !cfg.slots[v].on;
       render();
+      return;
+    }
+    if (a === 'slot-cycle' || a === 'slot-dow') {
+      var sidC = t.dataset.slot;
+      if (!sidC || !cfg.slots[sidC]) return;
+      var scC = cfg.slots[sidC];
+      if (a === 'slot-cycle') {
+        scC.cycle = v;
+        scC.anchor = dayKey();
+        if (v === 'weekly' && (!scC.dow || !scC.dow.length)) scC.dow = [1];
+      } else {
+        var dnC = Number(v);
+        var arrC = (scC.dow || []).slice();
+        var ixC = arrC.indexOf(dnC);
+        if (ixC >= 0) arrC.splice(ixC, 1); else arrC.push(dnC);
+        arrC.sort(function (x, y) { return x - y; });
+        if (!arrC.length) { toast('요일은 하루 이상 골라 주세요'); return; }
+        scC.dow = arrC;
+      }
+      render();
+      return;
+    }
+    if (a === 'goto-name') {
+      App.tab = 'settings';
+      App.cfgDraft = clone(st.cfg);
+      App.cfgSig = JSON.stringify(st.cfg || {});
+      render();
+      var nnEl = document.getElementById('elderName');
+      if (nnEl) { try { nnEl.focus(); } catch (e) {} }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (a === 'toggle-slot-alarm') {
@@ -4468,6 +5280,14 @@
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (!el || !el.id) return;
+    if (el.id === 'csA' || el.id === 'csB') {
+      App.consentChk[el.id === 'csA' ? 'a' : 'b'] = !!el.checked;
+      var go = document.querySelector('[data-a="cs-ok"]');
+      if (go) go.disabled = !(App.consentChk.a && App.consentChk.b);
+      var lab = el.parentNode;
+      if (lab && lab.classList) lab.classList.toggle('on', !!el.checked);
+      return;
+    }
     if (el.id === 'medPhoto' || el.id === 'medCam') {
       var file = el.files && el.files[0];
       el.value = '';
@@ -4554,8 +5374,13 @@
 
   /* ---------------- 시작 ---------------- */
   function boot() {
+    var ui = uaInfo();
+    App.inApp = ui.inApp;
+    App.ios = ui.ios;
+    App.standalone = ui.standalone;
+
     var q = new URLSearchParams(location.search);
-    App.room = (q.get('room') || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 20);
+    App.room = (q.get('room') || q.get('r') || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 20);
     /* v3.6 역할별 전용 토큰 링크 (?room=...&k=...) */
     App.k = String(q.get('k') || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
     App.entryMode = !!q.get('mode');
@@ -4563,7 +5388,18 @@
     var tb = q.get('tab');
     if (tb === 'today' || tb === 'stats' || tb === 'sched' || tb === 'settings') App.tab = tb;
     if (App.form.date === '') App.form.date = dayKey();
-    if (!App.room) { render(); return; }
+
+    if (!App.room) {
+      var last = lastRoomUrl();
+      /* v4.0 홈 화면 아이콘(설치 모드)으로 열었으면 마지막에 연 방을 바로 엽니다 */
+      if (last && (App.standalone || q.get('src') === 'pwa')) {
+        location.replace(location.pathname + last);
+        return;
+      }
+      render();
+      return;
+    }
+
     Sync.start(App.room);
     /* v3.5 이 기기 플랫폼 생체인증 지원 확인 — 잠금 화면 버튼·설정 카드 표시에 씀 */
     bioCheck().then(function () {
@@ -4589,12 +5425,38 @@
     /* v3.2 알람 — 30초마다 복약·일정 알람 시각을 확인합니다 */
     setInterval(function () { if (App.st) Alarm.check(App.st); }, 30000);
     setTimeout(function () { if (App.st) Alarm.check(App.st); }, 6000);
+    /* v4.0 저장 대기 큐 — 15초마다 재전송 시도 */
+    setInterval(function () { if (Sync.pendingCount()) Sync.flush(); }, 15000);
+
+    /* v4.0 오프라인 ↔ 온라인 복구 */
+    addEventListener('online', function () {
+      App.netOff = false;
+      updateSyncChip();
+      if (Sync.adapter === 'local') Sync.startCloud().then(function () { Sync.flush(); Sync.changed(); });
+      else Sync.flush();
+      Sync.changed();
+    });
+    addEventListener('offline', function () {
+      Sync.stopPoll();
+      Sync.setStatus('offline');
+      Sync.changed();
+    });
+
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState !== 'visible') return;
-      if (Date.now() - (Sync.lastRecv || 0) > 25000 && Sync._ctrl) {
-        try { Sync._ctrl.abort(); } catch (e) {}
+      if (document.visibilityState === 'hidden') {
+        /* 가려지면 폴링을 멈춥니다 (배터리·데이터 절약) */
+        Sync.stopPoll();
+        return;
       }
       Sync.changed();
+      if (!navigator.onLine) { Sync.setStatus('offline'); return; }
+      if (Sync.adapter === 'supabase') {
+        Sync.pollOnce();
+        Sync.schedulePoll(2000);   /* 다시 보이면 즉시 동기화 */
+      } else if (Sync.adapter === 'local') {
+        Sync.startCloud().then(function () { Sync.flush(); });
+      }
+      Sync.flush();
     });
   }
 

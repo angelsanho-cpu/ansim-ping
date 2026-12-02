@@ -15,11 +15,19 @@
 <meta name="apple-mobile-web-app-title" content="안심핑">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=44">
+<link rel="stylesheet" href="style.css?v=50">
 <script>
   window.__errs = [];
   addEventListener('error', function (e) { window.__errs.push(String(e.message || e)); });
   addEventListener('unhandledrejection', function (e) { window.__errs.push('rejection: ' + String((e.reason && e.reason.message) || e.reason)); });
+  /* v4.0 오프라인 앱 껍데기 — sw.js */
+  if ('serviceWorker' in navigator) {
+    addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function (e) {
+        window.__errs.push('sw: ' + String((e && e.message) || e));
+      });
+    });
+  }
 </script>
 </head>
 <body>
@@ -27,6 +35,6 @@
 <div id="sheet" class="sheet" hidden></div>
 <div id="report" class="rep" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=44"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>

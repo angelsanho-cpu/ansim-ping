@@ -1087,3 +1087,92 @@ body.rep-open{overflow:hidden}
   margin-left:auto;min-height:34px;padding:0 12px;border:1px solid var(--line-strong);border-radius:9px;
   background:#fff;font-family:inherit;font-size:13px;font-weight:800;color:var(--muted);
 }
+
+/* =========================================================
+   v4.0 — 동의 게이트 · 네트워크 띠 · 복용 주기 · 백업 카드
+   ========================================================= */
+
+/* 상단 알림 띠 (오프라인 · 저장 대기 · 인앱 브라우저) */
+.netbar{
+  display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:11px 13px;border-radius:14px;
+  font-size:14px;font-weight:800;line-height:1.45;letter-spacing:-.2px;
+}
+.netbar span{flex:1;min-width:0}
+.netbar b{font-weight:900}
+.netbar.off{background:#fdeceb;color:#8d1f19;border:1px solid #f3c9c6}
+.netbar.wait{background:var(--amber-soft);color:#7a4b00;border:1px solid #f0d9a8}
+.netbar.warn{background:#eef4ff;color:#123e77;border:1px solid #c6d8f5}
+.netbar .nb-b{
+  flex:0 0 auto;min-height:36px;padding:0 12px;border-radius:9px;border:1.5px solid #d8b06a;
+  background:#fff;color:#7a4b00;font-family:inherit;font-size:13px;font-weight:900;
+}
+.netbar .nb-x{
+  flex:0 0 auto;width:32px;height:32px;border-radius:9px;border:0;background:rgba(0,0,0,.06);
+  color:inherit;font-size:14px;font-weight:900;
+}
+.chip.wait{background:var(--amber-soft);color:#7a4b00}
+
+/* 민감정보 동의 게이트 */
+.consent{
+  min-height:100vh;padding:18px 18px 40px;background:linear-gradient(180deg,#f2f8f4 0%,#eef2f5 42%);
+  display:flex;flex-direction:column;max-width:520px;margin:0 auto;
+}
+.cs-top{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.cs-top .brand{font-size:17px;font-weight:900;color:var(--green);letter-spacing:-.4px}
+.cs-hero{
+  width:64px;height:64px;margin:14px 0 10px;border-radius:20px;background:#fff;box-shadow:var(--shadow);
+  display:flex;align-items:center;justify-content:center;font-size:32px;
+}
+.cs-title{font-size:27px;line-height:1.24;margin:0 0 10px;letter-spacing:-1.2px}
+.cs-lead{margin:0 0 16px;font-size:15px;line-height:1.6;color:#3d4a56;font-weight:700}
+.cs-chk{
+  display:flex;align-items:flex-start;gap:11px;margin:0 0 10px;padding:14px 14px;border-radius:16px;
+  background:#fff;border:2px solid var(--line);
+}
+.cs-chk.on{border-color:#8fd1ae;background:#f7fdf9}
+.cs-chk input{
+  flex:0 0 auto;width:26px;height:26px;margin:1px 0 0;accent-color:var(--green);
+}
+.cs-chk span{flex:1;min-width:0;font-size:14.5px;line-height:1.5;font-weight:700;color:#26313b}
+.cs-chk span b{font-weight:900}
+.cs-chk span i{display:block;margin-top:4px;font-style:normal;font-size:12.5px;font-weight:700;color:var(--muted)}
+.cs-note{
+  margin:6px 0 12px;padding:12px 13px;border-radius:13px;background:#f4f7fa;border:1px solid #e2e8ee;
+  font-size:13.5px;line-height:1.55;font-weight:700;color:#42505d;
+}
+.cs-link{display:inline-block;margin:0 0 14px;font-size:14px;font-weight:900;color:var(--blue);text-decoration:none}
+.cs-go{width:100%}
+.cs-go[disabled]{opacity:.45}
+.cs-back{width:100%;margin-top:9px;min-height:50px}
+
+/* 랜딩 */
+.land-main{width:100%}
+.land-new{width:100%;margin-top:10px;min-height:54px}
+.land-links{text-align:center;margin-top:18px;font-size:13.5px;font-weight:800}
+.land-links a{color:#54636f;text-decoration:underline}
+.land-ver{text-align:center;margin-top:8px;font-size:12.5px;font-weight:700;color:#8b98a4}
+
+/* 어르신 성함 온보딩 */
+.name-card{border:2px solid #e6b64c;background:#fffdf6}
+.name-card h3{margin-bottom:6px}
+.nc-sub{font-size:15px;line-height:1.55;font-weight:700;color:#4b5560;margin-bottom:12px}
+.name-card .btn-primary{width:100%}
+
+/* 복용 주기 (격일 · 주 1회) */
+.cyc-row,.dow-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:2px 0 10px}
+.cyc-lab{font-size:12.5px;font-weight:900;color:var(--muted);margin-right:2px}
+.cyc-btn,.dow-btn{
+  min-height:36px;padding:0 11px;border-radius:9px;border:1.5px solid var(--line-strong);
+  background:#fff;font-family:inherit;font-size:13.5px;font-weight:900;color:var(--muted);
+}
+.cyc-btn.on,.dow-btn.on{border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
+.dow-btn{min-width:36px;padding:0 0}
+.dose .cyc,.s-badge.cyc{background:#eef4ff;color:#123e77;border-color:#c6d8f5}
+
+/* 진료 요약서 — 기록 기준 표시 */
+.rep-asof{margin-top:4px;font-size:12.5px;font-weight:700;color:#5f6b76;line-height:1.5}
+.rep-cy{display:inline-block;margin-left:4px;font-size:11.5px;font-weight:900;color:#123e77;background:#eef4ff;border-radius:6px;padding:1px 5px}
+
+/* 안내 화면 재시도 · 잠금 복구 안내 */
+.gate-retry{margin-top:14px;min-height:48px;padding:0 18px}
+.lr-hint{margin-top:8px;font-size:12.5px;line-height:1.5;font-weight:700;color:var(--muted)}
