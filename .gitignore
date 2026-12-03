@@ -1,0 +1,7 @@
+# 안심핑 — 비밀값은 저장소에 넣지 않습니다 (공개 저장소)
+supabase/.vapid_private_key.txt
+supabase/*.vapid.json
+.vapid_private_key*.txt
+!supabase/.vapid_private_key.example.txt
+.env
+.env.*

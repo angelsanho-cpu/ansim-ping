@@ -1,15 +1,16 @@
 /* =========================================================
-   안심핑 v4.9 서비스 워커
+   안심핑 v5.0 서비스 워커
    - 앱 껍데기(HTML·CSS·JS·아이콘)를 캐시해 지하·비행기 모드에서도 열립니다
    - Supabase·ntfy 등 다른 사이트 요청은 건드리지 않습니다
+   - v5.0: 무료 웹 푸시(push)를 받아 잠금 화면에 표시하고, 누르면 그 방을 엽니다
    - 새 버전을 배포하면 CACHE 이름을 올려 예전 캐시를 지웁니다
    ========================================================= */
-var CACHE = 'ansim-v49-1';
+var CACHE = 'ansim-v50-1';
 var ASSETS = [
   './',
   './index.html',
-  './app.js?v=66',
-  './style.css?v=66',
+  './app.js?v=67',
+  './style.css?v=67',
   './manifest.webmanifest',
   './privacy.html',
   './help.html',
@@ -44,6 +45,64 @@ self.addEventListener('activate', function (e) {
 
 self.addEventListener('message', function (e) {
   if (e.data === 'ansim:skip-waiting') self.skipWaiting();
+});
+
+/* ---------------- v5.0 무료 웹 푸시 ----------------
+   서버(Edge Function)가 보낸 JSON {title, body, url, tag} 을 잠금 화면에 띄웁니다.
+   payload 가 없거나 깨져도 빈 알림을 띄우지 않고 안내 문구로 대신합니다. */
+self.addEventListener('push', function (e) {
+  var d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) {
+    try { d = { body: e.data ? e.data.text() : '' }; } catch (err2) { d = {}; }
+  }
+  if (!d || typeof d !== 'object') d = {};
+  var title = String(d.title || '🔔 안심핑 알림').slice(0, 80);
+  var body = String(d.body || '새 소식이 있어요. 앱을 열어 확인해 주세요.').slice(0, 180);
+  var url = String(d.url || './');
+  var tag = String(d.tag || 'ansim-notice');
+  e.waitUntil(
+    self.registration.showNotification(title, {
+      body: body,
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
+      tag: tag,
+      renotify: true,
+      vibrate: [80, 40, 80],
+      lang: 'ko',
+      data: { url: url }
+    }).catch(function () {
+      /* 아이콘을 못 읽는 등으로 실패하면 아이콘 없이 한 번 더 */
+      return self.registration.showNotification(title, { body: body, data: { url: url } });
+    })
+  );
+});
+
+/* 알림을 누르면 안심핑 탭을 찾아 그 방으로 보냅니다.
+   열려 있는 탭이 없으면 새 창으로 엽니다. (방 열쇠는 그 기기 저장소에 있어요) */
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var target = (e.notification.data && e.notification.data.url) || './';
+  var abs;
+  /* 앱 껍데기 기준으로 주소를 만듭니다 (sw.js 기준이면 sw.js?room=… 이 됩니다) */
+  try { abs = new URL(target, self.registration.scope).href; } catch (err) { abs = self.location.origin + '/'; }
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (wins) {
+      var i, w;
+      for (i = 0; i < wins.length; i++) {
+        w = wins[i];
+        try {
+          if (new URL(w.url).origin !== self.location.origin) continue;
+          if (w.navigate) {
+            return w.navigate(abs).then(function (c) {
+              return (c && c.focus) ? c.focus() : (w.focus ? w.focus() : null);
+            }).catch(function () { return w.focus ? w.focus() : null; });
+          }
+          return w.focus ? w.focus() : null;
+        } catch (err) {}
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(abs);
+    })
+  );
 });
 
 /* 화면 이동은 앱 껍데기로 대체합니다. 단 help·privacy 처럼 따로 캐시한 페이지는

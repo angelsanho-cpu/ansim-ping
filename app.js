@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v4.9';
+  var BUILD = 'v5.0';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -610,6 +610,10 @@
   };
   /* v3.4 백그라운드 푸시 — ntfy.sh 에 토픽으로 발행 (구독은 폰 ntfy 앱) */
   var PUSH_URL = 'https://ntfy.sh';
+  /* v5.0 무료 웹 푸시 — VAPID 공개키(서버 시크릿의 비밀키와 짝) + Edge Function 주소 */
+  var VAPID_PUBLIC = 'BBTuGRHeOyEq7yw0K3Pmsl0tha0uwI2AIlWKAuEStt3fzqwlogtJczezcJtjStwUtc0nD1scqwfVCzZfksO_6iI';
+  var PUSH_FN = SUPA.url.replace(/\/$/, '') + '/functions/v1/ansim-push';
+  var PW_KEY = 'ansim:webpush:';
 
   /* ---------------- v3.4 방 잠금 PIN ---------------- */
   var PIN_SESSION = 'ansim:unlocked:';
@@ -2150,6 +2154,8 @@
     slotCancelArm: null, /* v4.7 완료 약 두 번 누르기 확인 { slot, day, t } */
     newRoomTip: '',      /* 방을 막 만든 기기 — 가족 링크 보관 안내 */
     lastCfgBy: null,     /* 마지막 약 설정을 바꾼 사람 { by, t } */
+    /* ---- v5.0 ---- */
+    pw: null,            /* 무료 웹 푸시 상태 { checked, busy, sub, perm, msg, at } */
     /* ---- v4.9 ---- */
     pharm: false,        /* ?mode=pharmacy 약국 발급 도우미 */
     phForm: null,        /* 발급 도우미 입력값 */
@@ -3069,6 +3075,231 @@
   function pushWho(st) {
     var p = (st && st.cfg && st.cfg.push) || {};
     return p.noname ? '복약 체크' : whoOf(st);
+  }
+
+  /* ---------------- v5.0 무료 웹 푸시 (이 기기) ---------------- */
+  /* ntfy 앱 설치·공개 토픽 없이, 이 브라우저가 직접 구독합니다.
+     - 구독 정보(endpoint·키)는 서버 ansim_push_subs 에만 쌓이고, 방 열쇠로만 저장·삭제됩니다
+     - 앱을 닫아도 잠금 화면에 오고, 누르면 그 방이 열립니다 (FCM/APNs 경유, 비용 0원)
+     - 실패해도 복약 체크·기록은 그대로 저장됩니다 (조용히 넘어감) */
+  function pwState() {
+    if (!App.pw) App.pw = { checked: false, busy: false, sub: null, perm: 'default', msg: '', at: 0 };
+    return App.pw;
+  }
+  function pwSupported() {
+    try {
+      return ('serviceWorker' in navigator) && ('PushManager' in window) && (typeof Notification !== 'undefined');
+    } catch (e) { return false; }
+  }
+  function pwIOSBlocked() { return !!(App.ios && !App.standalone); }
+  function pwB64ToBytes(s) {
+    var pad = new Array(((4 - (String(s).length % 4)) % 4) + 1).join('=');
+    var b = atob((String(s) + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    var u = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return u;
+  }
+  function pwReg() {
+    return new Promise(function (resolve, reject) {
+      if (!navigator.serviceWorker) { reject(new Error('no sw')); return; }
+      var done = false;
+      var t = setTimeout(function () { if (!done) { done = true; reject(new Error('sw timeout')); } }, 8000);
+      navigator.serviceWorker.ready.then(function (reg) {
+        if (done) return;
+        done = true; clearTimeout(t); resolve(reg);
+      }).catch(function (e) {
+        if (done) return;
+        done = true; clearTimeout(t); reject(e);
+      });
+    });
+  }
+  function pwAskPerm() {
+    return new Promise(function (resolve) {
+      var done = false;
+      var fin = function (r) { if (done) return; done = true; resolve(r || (typeof Notification !== 'undefined' ? Notification.permission : 'default')); };
+      try {
+        var p = Notification.requestPermission(fin);
+        if (p && p.then) p.then(fin).catch(function () { fin(); });
+      } catch (e) { fin(); }
+    });
+  }
+  /* 지금 이 기기의 구독 상태 읽기 (화면을 그리지 않음) */
+  function pwRead() {
+    var out = { perm: (typeof Notification !== 'undefined') ? Notification.permission : 'unsupported', sub: null };
+    if (!pwSupported()) return Promise.resolve(out);
+    return pwReg().then(function (reg) { return reg.pushManager.getSubscription(); })
+      .then(function (sub) { out.sub = sub; return out; })
+      .catch(function () { return out; });
+  }
+  /* 설정 탭에 들어올 때 상태를 한 번 확인해, 바뀌었을 때만 다시 그립니다 */
+  function pwRefresh(force) {
+    var s = pwState();
+    if (s.busy) return;
+    if (!force && s.checked && Date.now() - (s.at || 0) < 5000) return;
+    s.at = Date.now();
+    pwRead().then(function (r) {
+      var changed = (!s.checked) || (!!s.sub !== !!r.sub) || (s.perm !== r.perm);
+      s.sub = r.sub; s.perm = r.perm; s.checked = true;
+      if (changed && App.tab === 'settings') render();
+    });
+  }
+  /* 이 기기 푸시 켜기 — 권한 → 구독 → 서버(방 열쇠) 저장 */
+  function pwEnable() {
+    var s = pwState();
+    if (s.busy) return;
+    if (pwIOSBlocked()) { toast('아이폰은 공유(□↑) → 홈 화면에 추가로 설치한 뒤 이 화면을 다시 열어 주세요', 6000); return; }
+    if (!pwSupported()) { toast('이 브라우저는 무료 푸시 알림을 지원하지 않아요 — 아래 ntfy 또는 캘린더 알림을 써 주세요', 5500); return; }
+    if (Sync.room === DEMO_ROOM) { toast('데모 방은 체험용이라 푸시 구독을 저장하지 않아요 — 실제 방에서 켜 주세요', 5000); return; }
+    if (!navigator.onLine) { toast('인터넷에 연결한 뒤 다시 눌러 주세요'); return; }
+    if (typeof PushManager === 'undefined') { toast('이 브라우저는 푸시 구독을 지원하지 않아요'); return; }
+    s.busy = true; s.msg = '';
+    pwAskPerm().then(function (perm) {
+      s.perm = perm;
+      if (perm !== 'granted') {
+        s.busy = false;
+        s.msg = perm === 'denied'
+          ? '알림이 차단되어 있어요. 주소창 옆 자물쇠(사이트 설정) → 알림을 허용으로 바꾼 뒤 다시 눌러 주세요.'
+          : '알림 권한을 허용해야 잠금 화면에 알림이 와요.';
+        toast(s.msg, 6000); render(); return null;
+      }
+      return pwReg().then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (old) {
+          if (old) { s.subOld = true; return old; }
+          s.subOld = false;
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pwB64ToBytes(VAPID_PUBLIC) });
+        });
+      }).then(function (sub) {
+        var j = {};
+        try { j = sub.toJSON ? sub.toJSON() : {}; } catch (e) { j = {}; }
+        var keys = j.keys || {};
+        s.sub = sub;
+        if (!keys.p256dh || !keys.auth) throw new Error('missing keys');
+        return Sync.callRpc('ansim_push_subscribe', {
+          p_room: Sync.room,
+          p_token: (App.k || storedToken() || ''),
+          p_role: roleNow(App.st),
+          p_endpoint: sub.endpoint,
+          p256dh: keys.p256dh,
+          p_auth: keys.auth,
+          p_ua: String(navigator.userAgent || '').slice(0, 200)
+        });
+      }).then(function (r) {
+        s.busy = false;
+        if (r && r.ok && r.data && r.data.ok) {
+          lsSet(PW_KEY + Sync.room, (s.sub && s.sub.endpoint) || '1');
+          s.msg = '';
+          toast('🔔 이 기기에 무료 푸시 알림을 켰어요 — [🧪 테스트]로 확인해 보세요', 5000);
+        } else {
+          s.msg = (r && r.status === 404)
+            ? '구독은 만들었지만 서버에 저장하지 못했어요 — 관리자가 supabase/ansim_ping_v50_push.sql 을 실행해야 해요.'
+            : '구독은 만들었지만 서버 저장에 실패했어요 — 잠시 뒤 [켜기]를 다시 눌러 주세요.';
+          /* 이번에 새로 만든 구독만 되돌립니다 (다른 방에서 쓰던 구독은 건드리지 않음) */
+          if (!s.subOld && s.sub && s.sub.unsubscribe) {
+            try { s.sub.unsubscribe().catch(function () {}); } catch (e) {}
+          }
+          s.sub = null;
+          toast(s.msg, 6500);
+        }
+        render();
+        return true;
+      });
+    }).catch(function (e) {
+      s.busy = false;
+      var m = String((e && e.message) || e);
+      s.msg = /denied|permission/i.test(m)
+        ? '브라우저 설정에서 이 사이트 알림을 허용해 주세요.'
+        : '푸시 구독을 만들지 못했어요 — 잠시 뒤 다시 시도해 주세요. (' + m.slice(0, 60) + ')';
+      toast(s.msg, 6000);
+      render();
+      return false;
+    });
+  }
+  /* 이 기기 푸시 끄기 — 서버 사본도 함께 지웁니다(실패해도 이 기기는 끔) */
+  function pwDisable() {
+    var s = pwState();
+    if (s.busy) return;
+    s.busy = true; s.msg = ''; render();
+    var ep = (s.sub && s.sub.endpoint) || '';
+    var sendOff = ep ? Sync.callRpc('ansim_push_unsubscribe', {
+      p_room: Sync.room, p_token: (App.k || storedToken() || ''), p_endpoint: ep
+    }).catch(function () { return null; }) : Promise.resolve(null);
+    sendOff.then(function () {
+      return s.sub ? s.sub.unsubscribe().catch(function () { return false; }) : false;
+    }).then(function () {
+      s.busy = false; s.sub = null; s.msg = '';
+      lsDel(PW_KEY + Sync.room);
+      toast('🔕 이 기기에서 푸시 알림을 껐어요');
+      render();
+    }).catch(function () {
+      s.busy = false;
+      s.msg = '알림을 끄지 못했어요 — 브라우저 설정에서 이 사이트 알림을 끌 수 있어요.';
+      toast(s.msg, 5000); render();
+    });
+  }
+  /* 서버가 아직 준비 전이거나 실패하면, 이 기기에서만 미리보기 알림을 띄웁니다 */
+  function pwPreview(msg) {
+    if (msg) toast(msg, 6000);
+    pwReg().then(function (reg) {
+      return reg.showNotification('🔔 안심핑 테스트 알림', {
+        body: '이 기기 알림이 잘 보여요 · ' + fmtHM(Date.now()),
+        icon: 'icon-192.png', badge: 'icon-192.png', tag: 'ansim-test-local',
+        vibrate: [80, 40, 80], data: { url: '?room=' + Sync.room }
+      });
+    }).then(function () {
+      if (!msg) toast('이 기기에서 미리보기 알림을 보여 드렸어요');
+    }).catch(function () {
+      toast('알림을 보여 주지 못했어요 — 브라우저 알림 권한을 확인해 주세요', 5000);
+    });
+  }
+  function pwTest() {
+    var s = pwState();
+    if (Sync.room === DEMO_ROOM) { toast('데모 방에서는 테스트 푸시를 보내지 않아요'); return; }
+    if (!s.sub) { toast('먼저 [🔔 이 기기 푸시 알림 켜기]를 눌러 주세요'); return; }
+    var tk = App.k || storedToken() || '';
+    if (!tk) { toast('이 방의 열쇠가 없어 테스트할 수 없어요 — 받으신 링크로 다시 열어 주세요'); return; }
+    toast('테스트 알림을 보내는 중…');
+    fetch(PUSH_FN, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key },
+      body: JSON.stringify({ mode: 'test', room: Sync.room, token: tk })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { r: r, j: j }; });
+    }).then(function (x) {
+      if (x.r.ok && x.j && x.j.ok) {
+        var n = Number(x.j.devices || 0);
+        if (n > 0) { toast('테스트 알림을 이 역할 기기 ' + n + '대에 보냈어요 — 잠금 화면을 확인해 보세요', 5000); return; }
+        pwPreview('이 역할로 구독한 기기가 없어 보낼 곳이 없었어요 — 이 기기 미리보기로 보여 드려요');
+        return;
+      }
+      if (x.r.status === 404) { pwPreview('서버 푸시 함수가 아직 배포 전이에요 — 이 기기 미리보기로 보여 드려요'); return; }
+      if (x.r.status === 403) { pwPreview('이 방 열쇠로는 서버 푸시를 보낼 수 없어요 — 미리보기로 보여 드려요'); return; }
+      pwPreview('서버가 응답하지 않아 이 기기 미리보기로 보여 드려요');
+    }).catch(function () {
+      pwPreview('서버에 닿지 않아 이 기기 미리보기로 보여 드려요');
+    });
+  }
+  /* 복약 기록·못 먹음·마음 → 가족(또는 어르신) 구독 기기로 푸시 요청.
+     실패·미배포여도 기존 기록·화면에는 영향이 없습니다(조용히 무시). */
+  function pushWebNotify(st, event, extra) {
+    try {
+      if (Sync.room === DEMO_ROOM || !navigator.onLine) return;
+      var tk = App.k || storedToken() || '';
+      if (!tk) return;
+      var body = Object.assign({
+        mode: 'event', event: event, room: Sync.room, token: tk,
+        to: event === 'thanks' ? 'senior' : 'family'
+      }, extra || {});
+      var s = App.pw;
+      if (s && s.sub && s.sub.endpoint) body.exclude = s.sub.endpoint;
+      fetch(PUSH_FN, {
+        method: 'POST',
+        cache: 'no-store',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json', apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key },
+        body: JSON.stringify(body)
+      }).catch(function () {});
+    } catch (e) {}
   }
 
   /* ---------------- v3.4 진료용 한 달 요약서 ---------------- */
@@ -4418,7 +4649,7 @@
       late.map(function (s) {
         return '<div class="mc-row"><b>' + s.ico + ' ' + s.label + '약</b><span>예정 ' + slotClock(st.cfg, s.id) + ' · ' + slotState(st.cfg, s.id).text + '</span></div>';
       }).join('') +
-      '<div class="mc-note">이 화면은 열었을 때의 기록을 보여 줄 뿐, 앱이 스스로 알림을 보내지는 않아요. 폰으로 받으려면 [⚙️ 설정 → 🔔 약 먹는 알람]에서 <b>캘린더에 저장</b>이나 <b>ntfy</b>를 켜 주세요.</div>' +
+      '<div class="mc-note">이 화면은 열었을 때의 기록을 보여 줄 뿐이에요. [⚙️ 설정 → <b>🔔 무료 푸시 알림</b>]을 켜 두면 약 시각이 지났을 때 <b>잠금 화면</b>으로 알려 드려요. (아이폰은 홈 화면에 추가 후)</div>' +
     '</div>';
   }
   function familyToday(st) {
@@ -5032,6 +5263,35 @@
     return html + '</div>';
   }
 
+  function settingsPushWeb(st) {
+    var s = pwState();
+    var sup = pwSupported();
+    var on = !!s.sub;
+    var html = '<div class="card"><h3>🔔 무료 푸시 알림<span class="side">이 기기</span></h3>';
+    html += '<div class="push-sub">앱을 닫아 두어도 <b>잠금 화면</b>에 와요. ntfy 앱 설치·공개 토픽 없이 이 브라우저가 직접 받고, 누르면 그 방이 열립니다. <b>0원</b>이에요.</div>';
+    if (Sync.room === DEMO_ROOM) {
+      html += '<div class="footnote" style="text-align:left">데모 방은 체험용이라 푸시 구독을 저장하지 않아요. 실제 방에서 켜 주세요.</div>';
+    } else if (pwIOSBlocked()) {
+      html += '<div class="push-warn">📱 <b>아이폰은 아래 공유(□↑) → 홈 화면에 추가</b> 후 이 화면을 다시 열면 켤 수 있어요. (iOS 16.4 이상 · 사파리 탭에서 바로 열면 알림이 오지 않아요)</div>';
+    } else if (!sup) {
+      html += '<div class="push-warn">이 브라우저는 웹 푸시를 지원하지 않아요. 크롬(안드로이드)·사파리(아이폰 홈 화면 추가)에서 열어 주세요. 아래 <b>ntfy</b>나 <b>캘린더 알림</b>을 대신 쓸 수 있어요.</div>';
+    } else if (s.perm === 'denied') {
+      html += '<div class="push-warn">알림이 <b>차단</b>되어 있어요. 주소창 옆 자물쇠(사이트 설정) → 알림을 <b>허용</b>으로 바꾼 뒤 다시 눌러 주세요.</div>' +
+        '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="pw-on">🔁 권한 다시 확인</button>' +
+        (on ? '<button type="button" class="btn-ghost" style="width:100%;min-height:48px;margin-top:8px" data-a="pw-off">🔕 이 기기 알림 끄기</button>' : '');
+    } else if (on) {
+      html += '<div class="pin-state">✓ 이 기기로 알림이 켜져 있어요 — 복약을 기록하면 가족 폰에, 미복용이 이어지면 리마인드가 와요.</div>' +
+        '<div class="btn-row"><button type="button" class="btn-ghost" data-a="pw-test">🧪 내 폰으로 테스트</button>' +
+        '<button type="button" class="btn-danger" style="min-height:52px" data-a="pw-off">🔕 알림 끄기</button></div>';
+    } else {
+      html += '<button type="button" class="btn-primary" style="width:100%" data-a="pw-on"' + (s.busy ? ' disabled' : '') + '>' +
+        (s.busy ? '켜는 중…' : '🔔 이 기기 푸시 알림 켜기') + '</button>';
+    }
+    if (s.msg) html += '<div class="footnote" style="text-align:left;color:#a33;font-weight:700">' + esc(s.msg) + '</div>';
+    html += '<div class="footnote" style="text-align:left">알림 문구에는 약 시간·복약칸만 넣고, 성함은 아래 [알림에 성함 넣지 않기] 설정을 따릅니다. 폰의 배터리 절약 설정에 따라 몇 분 늦을 수 있어요.</div>';
+    return html + '</div>';
+  }
+
   function settingsPush(st) {
     var pc = pushCfg(st);
     var html = '<div class="card"><h3>📲 실시간 푸시 알림<span class="side">ntfy</span></h3>';
@@ -5406,6 +5666,8 @@
     }
     html += '</div>';
 
+    /* v5.0 무료 웹 푸시 (이 기기) */
+    html += settingsPushWeb(st);
     /* v3.4 실시간 푸시(ntfy) */
     html += settingsPush(st);
 
@@ -6537,6 +6799,7 @@
       if (v === 'settings') {
         App.cfgDraft = clone(st.cfg);
         App.cfgSig = JSON.stringify(st.cfg || {});
+        pwRefresh(false);
       }
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -6855,6 +7118,9 @@
     }
 
     /* v3.4 ntfy 푸시 설정 */
+    if (a === 'pw-on') { pwEnable(); return; }
+    if (a === 'pw-off') { pwDisable(); return; }
+    if (a === 'pw-test') { pwTest(); return; }
     if (a === 'push-toggle') {
       var qp = clone(st.cfg);
       qp.push = Object.assign({}, DEFAULT_CONFIG.push, qp.push || {});
@@ -6914,6 +7180,7 @@
     if (a === 'thanks') {
       Sync.send({ k: 'thanks', v: v, t: Date.now() });
       pushNotify(st, '👏 자녀가 마음을 보냈어요', v + ' · ' + pushWho(st) + '', ['heart']);
+      pushWebNotify(st, 'thanks', { who: pushWho(st) });
       toast('마음을 보냈어요 ' + v);
       return;
     }
@@ -7133,6 +7400,7 @@
       toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : '') + (vis ? '' : ' (보완)'));
       /* v3.4 폰 푸시 — 실패해도 체크는 그대로 저장됩니다 */
       if (vis) pushNotify(st, '💊 ' + slotLabel(v) + ' 약 복용', pushWho(st) + ' · ' + (pn ? pouchShort(pn, pc0.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
+      if (vis) pushWebNotify(st, 'take', { slot: v, label: slotLabel(v), who: pushWho(st) });
       return;
     }
     if (a === 'sr-skip') {
@@ -7153,6 +7421,7 @@
       fx(false);
       toast('알려 주셔서 고마워요 — 가족 화면에 바로 보여요');
       pushNotify(st, '💊 ' + slotLabel(sks.slot) + ' 약 못 먹음', pushWho(st) + ' · ' + v, ['warning']);
+      pushWebNotify(st, 'skip', { slot: sks.slot, label: slotLabel(sks.slot), who: pushWho(st) });
       render();
       return;
     }
@@ -7169,6 +7438,7 @@
       fx(true);
       toast('확인했어요 — 실수면 아래 큰 버튼을 눌러 주세요');
       pushNotify(st, '💊 ' + sv.take.label + ' 약 복용', pushWho(st) + ' · ' + (pn2 ? pouchShort(pn2, sv.tr.cfg.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
+      pushWebNotify(st, 'take', { slot: sv.take.id, label: sv.take.label, who: pushWho(st) });
       render();
       return;
     }

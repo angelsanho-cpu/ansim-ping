@@ -1,0 +1,15 @@
+# 안심핑 v5.0 VAPID 키 — 예시 파일 (실제 비밀키는 여기에 넣지 않습니다)
+#
+# 이 저장소는 공개입니다. 실제 VAPID 비밀키를 이 파일이나 저장소 안 어디에도
+# 커밋하지 마세요. 실제 키는 저장소 밖(작업 공간의 scratch/ansim_vapid_keys.json)에
+# 보관하고, Supabase 시크릿으로만 등록합니다.
+#
+#   supabase secrets set VAPID_PUBLIC_KEY='...' VAPID_PRIVATE_JWK='{"kty":"EC",...}' \
+#     --project-ref dvguhjohruxjlynysams
+#
+# 공개키만 app.js 의 VAPID_PUBLIC 상수에 들어갑니다.
+#
+VAPID_PUBLIC_KEY=<87자 URL-safe Base64 공개키>
+VAPID_PRIVATE_JWK=<P-256 비밀키 JWK JSON 한 줄 — 커밋 금지>
+VAPID_SUBJECT=mailto:angelsanho@gmail.com
+ANSIM_CRON_SECRET=<openssl rand -hex 24 등 무작위 문자열>
