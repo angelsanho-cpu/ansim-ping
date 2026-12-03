@@ -2307,3 +2307,7 @@ button.badge{font:inherit;cursor:pointer;text-align:left}
 .si-dday.today{background:var(--green-soft);color:var(--green-deep)}
 .sched-sep{margin:16px 2px 8px;font-size:13.5px;font-weight:900;color:var(--muted);display:flex;align-items:center;gap:8px}
 .sched-sep::after{content:"";flex:1;height:1px;background:var(--line)}
+/* 2회차 점검: 그래프 점 위 숫자 11→12.5px, 상태 칩·처방방침 링크 터치 높이 44px */
+.vt-vl{font-size:12.5px}
+button.chip{min-height:44px;padding-top:0;padding-bottom:0}
+.set-group ~ .card a,.card .footnote a{display:inline-block;min-height:44px;line-height:44px}
