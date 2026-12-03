@@ -2179,3 +2179,42 @@ details.adv-card .push-warn{background:#FFFDF5;border-color:#FDE68A}
 .demo-bar .db-t{color:#41516A}
 .demo-bar .db-tabs button{border:1px solid #DCE6F0;border-radius:10px;background:#fff;color:#516176;font-weight:800}
 .demo-bar .db-tabs button.on{background:var(--green);border-color:var(--green);color:#fff;box-shadow:0 2px 6px rgba(4,120,87,.2)}
+
+/* ---------- v5.3 푸시 알림 설정 그림 가이드 ---------- */
+.push-guide-btn{width:100%;min-height:52px;margin-top:10px}
+.pg-sheet{max-height:92vh;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
+.pg-sheet .sheet-sub{margin-bottom:12px;line-height:1.45}
+.pg-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.pg-tabs button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  min-height:56px;padding:6px 4px;border:2px solid var(--line);border-radius:14px;
+  background:var(--surface-2);font-family:inherit;color:var(--muted);
+}
+.pg-tabs button.on{border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
+.pg-t1{font-size:15px;font-weight:800;letter-spacing:-.02em}
+.pg-t2{font-size:12.5px;font-weight:700;color:#64748B}
+.pg-tabs button.on .pg-t2{color:var(--green)}
+.pg-auto{
+  font-size:13px;font-weight:800;color:var(--green-deep);background:var(--green-soft);
+  border:1px solid #CDEBDD;border-radius:10px;padding:6px 10px;margin-bottom:10px;
+}
+.pg-steps{list-style:none;margin:0;padding:0}
+.pg-step{
+  border:1px solid var(--line);border-radius:18px;background:var(--surface-2);
+  padding:11px 11px 2px;margin-bottom:12px;
+}
+.pg-sh{display:flex;align-items:flex-start;gap:9px;margin-bottom:10px}
+.pg-n{
+  flex:0 0 auto;width:26px;height:26px;border-radius:999px;background:var(--green);color:#fff;
+  display:grid;place-items:center;font-size:14px;font-weight:800;line-height:1;
+}
+.pg-t{font-size:16.5px;font-weight:800;letter-spacing:-.03em;line-height:1.35}
+.pg-svg{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--line-soft);border-radius:14px}
+.pg-svg text{font-family:var(--font)}
+.pg-d{font-size:15px;color:var(--muted);margin:10px 2px 9px;line-height:1.5}
+.pg-tip{
+  border:1px solid #FDE68A;background:#FFFBEB;color:#92400E;border-radius:14px;
+  padding:11px 13px;font-size:14.5px;font-weight:700;line-height:1.5;margin-bottom:10px;
+}
+.pg-note{font-size:13.5px;color:#64748B;margin:0 2px 12px;line-height:1.55}
+.pg-done{width:100%;min-height:52px}

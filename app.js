@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v5.2';
+  var BUILD = 'v5.3';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -3364,6 +3364,177 @@
     } catch (e) {}
   }
 
+  /* ---------------- v5.3 아이폰·안드로이드 푸시 설정 그림 가이드 ---------------- */
+  /* 말보다 그림 — 3단계 카드와 인라인 SVG만으로 따라 할 수 있게 만들었습니다.
+     - 아이폰: 사파리 공유 → 홈 화면에 추가 → 아이콘으로 열고 알림 허용 (iOS 16.4+)
+     - 안드로이드: 크롬·삼성인터넷에서 바로 [켜기] → [허용] (차단 시 자물쇠 → 권한) */
+  function pgTabDefault() {
+    if (App.ios) return 'ios';
+    return 'and';   /* 안드로이드·데스크톱 크롬 모두 주소창 자물쇠 안내가 같은 모양 */
+  }
+  function pgChip(x, w, text) {
+    return '<rect x="' + x + '" y="6" width="' + w + '" height="30" rx="15" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.5"/>' +
+      '<text x="' + (x + w / 2) + '" y="26" text-anchor="middle" font-size="13" font-weight="800" fill="#065F46">' + text + '</text>';
+  }
+  function pgArrow(cx, y1, y2) {
+    return '<path d="M' + cx + ' ' + y1 + ' V' + (y2 - 8) + '" stroke="#059669" stroke-width="3" stroke-linecap="round"/>' +
+      '<path d="M' + (cx - 6.5) + ' ' + (y2 - 14) + ' L' + cx + ' ' + (y2 - 4) + ' L' + (cx + 6.5) + ' ' + (y2 - 14) + '" fill="none" stroke="#059669" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+  /* ---- 🍎 아이폰 3장 ---- */
+  function pgSvgIos(step) {
+    if (step === 1) {
+      return '<svg class="pg-svg" viewBox="0 0 340 172" role="img" aria-label="사파리 아래 공유 버튼을 누르는 그림">' +
+        '<rect x="16" y="84" width="308" height="80" rx="16" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>' +
+        '<path d="M52 114 L42 124 L52 134" fill="none" stroke="#94A3B8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M86 114 L96 124 L86 134" fill="none" stroke="#CBD5E1" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<rect x="224" y="112" width="20" height="22" rx="4" fill="none" stroke="#94A3B8" stroke-width="2"/>' +
+        '<path d="M228 119 H240" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>' +
+        '<rect x="251" y="110" width="15" height="19" rx="3" fill="none" stroke="#CBD5E1" stroke-width="2"/>' +
+        '<rect x="257" y="116" width="15" height="19" rx="3" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>' +
+        '<circle cx="170" cy="124" r="27" fill="#ECFDF5" stroke="#059669" stroke-width="2.5"/>' +
+        '<rect x="160" y="120" width="20" height="17" rx="3" fill="#FFFFFF" stroke="#047857" stroke-width="2.2"/>' +
+        '<path d="M170 106 V121" stroke="#047857" stroke-width="2.2" stroke-linecap="round"/>' +
+        '<path d="M164.5 111.5 L170 106 L175.5 111.5" fill="none" stroke="#047857" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+        pgChip(58, 224, 'Safari 아래 공유 [□↑]') +
+        pgArrow(170, 40, 94) +
+      '</svg>';
+    }
+    if (step === 2) {
+      return '<svg class="pg-svg" viewBox="0 0 340 220" role="img" aria-label="공유 메뉴에서 홈 화면에 추가를 누르는 그림">' +
+        '<rect x="16" y="64" width="308" height="148" rx="18" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>' +
+        '<rect x="155" y="72" width="30" height="4" rx="2" fill="#CBD5E1"/>' +
+        '<rect x="38" y="96" width="16" height="16" rx="4" fill="#E2E8F0"/>' +
+        '<text x="66" y="110" font-size="13" font-weight="700" fill="#55657A">복사</text>' +
+        '<path d="M38 124 H320" stroke="#EEF2F7" stroke-width="1.5"/>' +
+        '<rect x="38" y="134" width="16" height="16" rx="4" fill="#E2E8F0"/>' +
+        '<text x="66" y="148" font-size="13" font-weight="700" fill="#55657A">즐겨찾기에 추가</text>' +
+        '<path d="M38 162 H320" stroke="#EEF2F7" stroke-width="1.5"/>' +
+        '<rect x="24" y="168" width="292" height="32" rx="10" fill="#ECFDF5" stroke="#059669" stroke-width="1.8"/>' +
+        '<circle cx="46" cy="184" r="9" fill="#FFFFFF" stroke="#047857" stroke-width="2.2"/>' +
+        '<path d="M46 179 V189 M41 184 H51" stroke="#047857" stroke-width="2" stroke-linecap="round"/>' +
+        '<text x="66" y="189" font-size="14" font-weight="800" fill="#065F46">홈 화면에 추가</text>' +
+        pgChip(30, 280, '[⊕ 홈 화면에 추가]를 누르세요') +
+        pgArrow(296, 40, 166) +
+      '</svg>';
+    }
+    return '<svg class="pg-svg" viewBox="0 0 340 200" role="img" aria-label="바탕화면 아이콘으로 열고 알림 허용을 누르는 그림">' +
+      '<defs><linearGradient id="pgGI" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="#059669"/><stop offset="1" stop-color="#0D9488"/></linearGradient></defs>' +
+      '<rect x="24" y="80" width="68" height="68" rx="18" fill="url(#pgGI)"/>' +
+      '<rect x="46" y="109" width="25" height="11" rx="5.5" fill="#FFFFFF" transform="rotate(-34 58.5 114.5)"/>' +
+      '<text x="58" y="168" text-anchor="middle" font-size="12.5" font-weight="800" fill="#0F172A">안심핑</text>' +
+      '<text x="58" y="184" text-anchor="middle" font-size="12" font-weight="700" fill="#55657A">바탕화면</text>' +
+      '<path d="M102 114 H132" stroke="#059669" stroke-width="3" stroke-linecap="round"/>' +
+      '<path d="M125 107 L135 114 L125 121" fill="none" stroke="#059669" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<rect x="146" y="64" width="180" height="128" rx="18" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>' +
+      '<text x="236" y="98" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">‘안심핑’에서 알림을</text>' +
+      '<text x="236" y="116" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0F172A">보내도록 허용할까요?</text>' +
+      '<rect x="157" y="138" width="72" height="34" rx="10" fill="#F1F5F9"/>' +
+      '<text x="193" y="160" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">허용 안 함</text>' +
+      '<rect x="232" y="132" width="86" height="46" rx="14" fill="none" stroke="#A7F3D0" stroke-width="3"/>' +
+      '<rect x="239" y="139" width="72" height="32" rx="9" fill="#047857"/>' +
+      '<text x="275" y="160" text-anchor="middle" font-size="13" font-weight="800" fill="#FFFFFF">허용</text>' +
+      pgChip(62, 216, '[🔔 알림 켜기] → [허용]') +
+      pgArrow(236, 40, 60) +
+    '</svg>';
+  }
+  /* ---- 🤖 안드로이드 3장 ---- */
+  function pgSvgAnd(step) {
+    if (step === 1) {
+      return '<svg class="pg-svg" viewBox="0 0 340 190" role="img" aria-label="설정에서 이 기기 푸시 알림 켜기를 누르는 그림">' +
+        '<rect x="16" y="64" width="308" height="118" rx="18" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>' +
+        '<text x="36" y="92" font-size="13.5" font-weight="800" fill="#0F172A">🔔 무료 푸시 알림</text>' +
+        '<text x="36" y="112" font-size="12" font-weight="700" fill="#55657A">잠금 화면에 와요</text>' +
+        '<rect x="30" y="124" width="280" height="44" rx="12" fill="none" stroke="#A7F3D0" stroke-width="3"/>' +
+        '<rect x="36" y="130" width="268" height="32" rx="9" fill="#047857"/>' +
+        '<text x="170" y="151" text-anchor="middle" font-size="13" font-weight="800" fill="#FFFFFF">🔔 이 기기 푸시 알림 켜기</text>' +
+        pgChip(44, 252, '설정 → [이 기기 푸시 알림 켜기]') +
+        pgArrow(170, 40, 130) +
+      '</svg>';
+    }
+    if (step === 2) {
+      return '<svg class="pg-svg" viewBox="0 0 340 200" role="img" aria-label="알림 허용 팝업에서 허용을 누르는 그림">' +
+        '<rect x="16" y="44" width="308" height="148" rx="18" fill="#E2E8F0"/>' +
+        '<rect x="36" y="68" width="268" height="106" rx="18" fill="#FFFFFF" stroke="#D7DFE9" stroke-width="1.5"/>' +
+        '<text x="170" y="92" text-anchor="middle" font-size="12" font-weight="700" fill="#55657A">ansim-ping.github.io</text>' +
+        '<text x="170" y="114" text-anchor="middle" font-size="13" font-weight="800" fill="#0F172A">알림을 표시하도록 허용할까요?</text>' +
+        '<rect x="142" y="124" width="96" height="46" rx="14" fill="none" stroke="#A7F3D0" stroke-width="3"/>' +
+        '<rect x="150" y="131" width="80" height="32" rx="9" fill="#047857"/>' +
+        '<text x="190" y="152" text-anchor="middle" font-size="13" font-weight="800" fill="#FFFFFF">허용</text>' +
+        '<text x="266" y="152" text-anchor="middle" font-size="13" font-weight="700" fill="#55657A">차단</text>' +
+        pgChip(52, 236, '위에 뜬 팝업에서 [허용]') +
+        pgArrow(190, 40, 66) +
+      '</svg>';
+    }
+    return '<svg class="pg-svg" viewBox="0 0 340 236" role="img" aria-label="주소창 자물쇠에서 알림을 허용하는 그림">' +
+      '<rect x="16" y="46" width="308" height="66" rx="16" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>' +
+      '<rect x="30" y="61" width="280" height="36" rx="18" fill="#F1F5F9"/>' +
+      '<circle cx="52" cy="79" r="17" fill="#ECFDF5" stroke="#059669" stroke-width="2.5"/>' +
+      '<rect x="47" y="79" width="10" height="8" rx="2" fill="#047857"/>' +
+      '<path d="M48.5 79 v-3 a3.5 3.5 0 0 1 7 0 v3" fill="none" stroke="#047857" stroke-width="1.8"/>' +
+      '<text x="78" y="84" font-size="12.5" font-weight="700" fill="#55657A">ansim-ping.github.io</text>' +
+      '<rect x="44" y="118" width="252" height="112" rx="14" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>' +
+      '<text x="62" y="143" font-size="13" font-weight="700" fill="#55657A">사이트 설정</text>' +
+      '<path d="M56 155 H284" stroke="#EEF2F7" stroke-width="1.5"/>' +
+      '<text x="62" y="178" font-size="13" font-weight="700" fill="#55657A">권한</text>' +
+      '<path d="M56 190 H284" stroke="#EEF2F7" stroke-width="1.5"/>' +
+      '<rect x="50" y="196" width="240" height="28" rx="9" fill="#ECFDF5"/>' +
+      '<text x="62" y="215" font-size="13.5" font-weight="800" fill="#065F46">알림</text>' +
+      '<rect x="222" y="200" width="60" height="20" rx="10" fill="#047857"/>' +
+      '<text x="252" y="215" text-anchor="middle" font-size="12" font-weight="800" fill="#FFFFFF">허용</text>' +
+      '<path d="M52 98 V112" stroke="#059669" stroke-width="3" stroke-linecap="round"/>' +
+      '<path d="M45.5 106 L52 116 L58.5 106" fill="none" stroke="#059669" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' +
+      pgChip(46, 248, '차단됐다면 자물쇠 [🔒] 누르기') +
+    '</svg>';
+  }
+  var PG_IOS = [
+    { s: 1, t: 'Safari 아래 [□↑] 공유 버튼 누르기', d: '아이폰은 <b>사파리</b>에서 열어야 알림을 켤 수 있어요. 주소창 아래(또는 위) 공유 버튼을 누르세요.' },
+    { s: 2, t: '메뉴를 내려 [⊕ 홈 화면에 추가] 누르기', d: '한 번만 추가하면 다음부터는 <b>바탕화면 안심핑 아이콘</b>으로 열려요. [추가]를 한 번 더 누르면 끝.' },
+    { s: 3, t: '안심핑 아이콘으로 열고 [🔔 알림 켜기] → [허용]', d: '사파리 탭에서 그냥 열면 알림이 오지 않아요. 꼭 <b>홈 화면 아이콘</b>으로 열어 주세요.' }
+  ];
+  var PG_AND = [
+    { s: 1, t: '크롬·삼성인터넷에서 [🔔 이 기기 푸시 알림 켜기] 누르기', d: '⚙️ 설정 → <b>🔔 무료 푸시 알림</b> 카드 안에 있어요.' },
+    { s: 2, t: '화면 위 팝업에서 [허용] 누르기', d: '‘알림을 표시하도록 허용할까요?’가 뜨면 <b>허용</b>을 눌러 주세요. 이 한 번이면 끝나요.' },
+    { s: 3, t: '(차단됐다면) 주소창 옆 자물쇠 → 권한 → 알림 허용', d: '한 번 차단하면 팝업이 다시 뜨지 않아요. 주소창 [🔒] → <b>권한</b> → 알림을 <b>허용</b>으로 바꿔 주세요.' }
+  ];
+  function openPushGuide() {
+    App.guideTab = pgTabDefault();
+    renderPushGuide();
+    document.getElementById('sheet').hidden = false;
+  }
+  function renderPushGuide() {
+    var sheet = document.getElementById('sheet');
+    if (!sheet) return;
+    var tab = App.guideTab === 'ios' ? 'ios' : 'and';
+    var list = tab === 'ios' ? PG_IOS : PG_AND;
+    var auto = pgTabDefault() === tab;
+    var html = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner pg-sheet">' +
+        '<div class="sheet-head"><h2>📱 알림 설정 그림 가이드</h2><button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+        '<div class="sheet-sub">그림 순서대로 <b>3단계</b>만 하면 잠금 화면에 알림이 와요.</div>' +
+        '<div class="pg-tabs" role="tablist">' +
+          '<button type="button" role="tab" aria-selected="' + (tab === 'ios' ? 'true' : 'false') + '" class="' + (tab === 'ios' ? 'on' : '') + '" data-a="pg-tab" data-v="ios">' +
+            '<span class="pg-t1">🍎 아이폰</span><span class="pg-t2">Safari</span></button>' +
+          '<button type="button" role="tab" aria-selected="' + (tab === 'and' ? 'true' : 'false') + '" class="' + (tab === 'and' ? 'on' : '') + '" data-a="pg-tab" data-v="and">' +
+            '<span class="pg-t1">🤖 안드로이드</span><span class="pg-t2">크롬 · 삼성인터넷</span></button>' +
+        '</div>' +
+        (auto ? '<div class="pg-auto">✓ 지금 쓰는 기기에 맞는 순서로 열었어요</div>' : '') +
+        '<ol class="pg-steps">' + list.map(function (x) {
+          return '<li class="pg-step">' +
+            '<div class="pg-sh"><span class="pg-n">' + x.s + '</span><span class="pg-t">' + x.t + '</span></div>' +
+            (tab === 'ios' ? pgSvgIos(x.s) : pgSvgAnd(x.s)) +
+            '<p class="pg-d">' + x.d + '</p>' +
+          '</li>';
+        }).join('') + '</ol>' +
+        '<div class="pg-tip">' + (tab === 'ios'
+          ? '카카오톡 안에서 열렸다면 오른쪽 아래 <b>⋯ → Safari로 열기</b>를 먼저 누르세요!'
+          : '삼성 인터넷·크롬은 홈 화면에 추가하지 않아도 알림이 와요. 추가하면 앱처럼 더 편해요!') + '</div>' +
+        '<p class="pg-note">그래도 알림이 안 오면 폰 설정 → 알림 → <b>' + (tab === 'ios' ? '안심핑(또는 Safari)' : '크롬(또는 삼성 인터넷)') + '</b> 알림이 켜져 있는지 확인해 주세요.</p>' +
+        '<button type="button" class="btn-ghost pg-done" data-a="close-sheet">닫기</button>' +
+      '</div>';
+    sheet.innerHTML = html;
+  }
+
   /* ---------------- v3.4 진료용 한 달 요약서 ---------------- */
   /* 기록이 시작된 날(또는 방을 만든 날) — 30일 고정 대신 실제 기록 기간을 씁니다 */
   function firstRecordDay(st) {
@@ -5416,6 +5587,8 @@
         (s.busy ? '켜는 중…' : '🔔 이 기기 푸시 알림 켜기') + '</button>';
     }
     if (s.msg) html += '<div class="footnote" style="text-align:left;color:#a33;font-weight:700">' + esc(s.msg) + '</div>';
+    /* v5.3 — 차단·미지원 상태에서도 바로 열어 볼 수 있게 항상 보이는 그림 가이드 버튼 */
+    html += '<button type="button" class="btn-ghost push-guide-btn" data-a="pw-guide">📱 아이폰 · 안드로이드 설정 그림 보기</button>';
     html += '<div class="footnote" style="text-align:left">알림 문구에는 약 시간·복약칸만 넣고, 성함은 아래 [알림에 성함 넣지 않기] 설정을 따릅니다. 폰의 배터리 절약 설정에 따라 몇 분 늦을 수 있어요.</div>';
     return html + '</div>';
   }
@@ -7279,6 +7452,9 @@
     if (a === 'pw-on') { pwEnable(); return; }
     if (a === 'pw-off') { pwDisable(); return; }
     if (a === 'pw-test') { pwTest(); return; }
+    /* v5.3 아이폰·안드로이드 설정 그림 가이드 */
+    if (a === 'pw-guide') { openPushGuide(); return; }
+    if (a === 'pg-tab') { App.guideTab = v === 'ios' ? 'ios' : 'and'; renderPushGuide(); return; }
     if (a === 'push-toggle') {
       var qp = clone(st.cfg);
       qp.push = Object.assign({}, DEFAULT_CONFIG.push, qp.push || {});
