@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v5.5';
+  var BUILD = 'v5.6';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -948,7 +948,8 @@
         if (ev.kind) {
           var nv = {
             id: op.edit, t: ev.t || op.t, kind: ev.kind, sys: ev.sys, dia: ev.dia,
-            val: ev.val, when: ev.when, pulse: ev.pulse, memo: ev.memo, bf: !!ev.bf
+            val: ev.val, when: ev.when, pulse: ev.pulse, memo: ev.memo, bf: !!ev.bf,
+            ed: op.t          /* v5.6 언제 고쳤는지 — 목록에 '수정' 표시 */
           };
           if (at >= 0) st.vitals[at] = nv; else st.vitals.push(nv);
         } else if (at >= 0) {
@@ -3902,8 +3903,8 @@
       '<div class="rep-bar">' +
         '<button type="button" class="rep-x" data-a="report-close" aria-label="닫기">✕</button>' +
         '<div class="rep-bar-t">병원 진료용 한 달 요약서</div>' +
-        '<button type="button" class="rep-b" data-a="report-copy">📋 복사</button>' +
-        '<button type="button" class="rep-b primary" data-a="report-print">🖨 인쇄·PDF</button>' +
+        '<button type="button" class="rep-b" data-a="report-copy" aria-label="요약서 복사">📋<span> 복사</span></button>' +
+        '<button type="button" class="rep-b primary" data-a="report-print" aria-label="인쇄 또는 PDF로 저장">🖨<span> 인쇄·PDF</span></button>' +
       '</div>' +
       '<div class="rep-wrap">' + reportHtml(st, rep) + '</div>';
     el.hidden = false;
@@ -4196,7 +4197,7 @@
         '<span class="vi-ico">' + vitalIco(x) + '</span>' +
         '<span class="vi-main">' +
           '<b>' + esc(vitalText(x)) + '</b>' +
-          '<span class="vl">' + esc(vitalUnit(x)) + (x.bf ? ' · 보완' : '') + '</span>' +
+          '<span class="vl">' + esc(vitalUnit(x)) + (x.bf ? ' · 보완' : '') + (x.ed ? ' · ✏️ 수정 ' + fmtHM(x.ed) : '') + '</span>' +
           (x.memo ? '<span class="vi-memo">📝 ' + esc(x.memo) + '</span>' : '') +
         '</span>' +
         '<span class="vt">' + fmtShort(vitalDay(x)) + ' ' + fmtHM(x.t) + '</span>' +
@@ -5938,9 +5939,12 @@
       '<div class="kv"><span class="k">마지막 저장</span><span class="v">' + (savedAt ? (savedDays ? savedDays + '일 전' : '오늘') : '—') + ' · 마지막 사용 후 180일이 지나면 정리됩니다</span></div>' +
       (lc ? '<div class="kv"><span class="k">약 설정 변경</span><span class="v">' + esc(roleName(lc.by)) + ' · ' + fmtShort(dayKey(new Date(lc.t))) + ' ' + fmtHM(lc.t) + '</span></div>' : '') +
       '<div class="kv"><span class="k">상태</span><span class="v">' + (navigator.onLine ? '온라인' : '오프라인') + ' · 저장 대기 ' + Sync.pendingCount() + '건 · 마지막 동기화 ' + lastSync + '</span></div>' +
+      '<div class="kv"><span class="k">서버 잠금</span><span class="v">' + (Sync.adapter !== 'supabase' ? '이 기기에만 저장(체험)' :
+        (Sync.apiMode === 'rpc' ? '적용됨 (SQL·토큰 확인)' : '⚠️ 아직 적용 전 — 관리자가 SQL을 실행해야 합니다')) + '</span></div>' +
+      '<div class="kv"><span class="k">요금</span><span class="v">지금은 <b>무료</b> · 방 1개 · 기기 5대까지</span></div>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="err-copy">오류 신고 내용 복사</button>' +
       '<a class="btn-ghost" href="mailto:angelsanho@gmail.com" style="text-decoration:none;display:flex;align-items:center;justify-content:center">✉️ 문의</a></div>' +
-      '<div class="footnote" style="text-align:left">문의 angelsanho@gmail.com · <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></div></div>';
+      '<div class="footnote" style="text-align:left"><a href="help.html#price">요금·유료 기능 안내</a> · 문의 angelsanho@gmail.com · <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></div></div>';
     return html;
   }
 
