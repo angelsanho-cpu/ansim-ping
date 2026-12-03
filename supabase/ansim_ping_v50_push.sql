@@ -43,7 +43,7 @@ create table if not exists public.ansim_push_subs (
 );
 
 comment on table public.ansim_push_subs is
-  '안심핑 v5.0 무료 웹 푸시 구독 — 한 기기(endpoint)가 여러 방을 받을 수 있습니다(방·기기 단위 1행)';
+  '안심핑 웹 푸시 구독 — 한 기기(endpoint)가 여러 방을 받을 수 있습니다(방·기기 단위 1행)';
 
 create index if not exists ansim_push_subs_room_role on public.ansim_push_subs (room_id, role);
 

@@ -1,8 +1,8 @@
 /* =========================================================
-   안심핑 v5.8 서비스 워커
+   안심핑 v5.9 서비스 워커
    - 앱 껍데기(HTML·CSS·JS·아이콘)를 캐시해 지하·비행기 모드에서도 열립니다
    - Supabase 등 다른 사이트 요청은 건드리지 않습니다
-   - v5.0: 무료 웹 푸시(push)를 받아 잠금 화면에 표시하고, 누르면 그 방을 엽니다
+   - v5.0: 웹 푸시(push)를 받아 잠금 화면에 표시하고, 누르면 그 방을 엽니다
    - v5.1: 먹은 약 사진 기능
    - v5.2: Pretendard·모던 디자인 리뉴얼, ntfy 카드 접기 (정적 자원 v=69)
    - v5.3: 아이폰·안드로이드 푸시 설정 그림 가이드 (정적 자원 v=70)
@@ -10,16 +10,17 @@
    - v5.6: 3모드×5회+ 정밀 점검 — 42px 터치·요약서 작은 글씨·긴 이름 두 줄·가로 페이드 (정적 자원 v=73, 캐시 ansim-v56-1)
    - v5.7: 실기기 피드백 4종 — 스스로 관리 약 사진 스위치 수정, ntfy 제거·'무료' 문구 정리, 백업 버튼 한글화, 복약 주의사항 (정적 자원 v=74, 캐시 ansim-v57-1)
    - v5.8: 실서버 종단 검증·복약 안전 문구(놓친 약 몰아 먹지 않기)·새 방 상태 칩·푸시 테스트 판정·CSP (정적 자원 v=75, 캐시 ansim-v58-1)
+   - v5.9: 복약 안전·알림·접근성 80+ 업데이트, 받은 알림을 앱 이력으로 전달 (정적 자원 v=76, 캐시 ansim-v59-1)
    - v5.4: 카메라에서 돌아올 때 사진이 끊기지 않게 (화면 밖 고정 입력칸, 정적 자원 v=71)
    - v5.5: 푸시 구독 저장 매개변수(p_p256dh)·설정 저장 바·전수 점검 반영 (정적 자원 v=72)
    - 새 버전을 배포하면 CACHE 이름을 올려 예전 캐시를 지웁니다
    ========================================================= */
-var CACHE = 'ansim-v58-1';
+var CACHE = 'ansim-v59-1';
 var ASSETS = [
   './',
   './index.html',
-  './app.js?v=75',
-  './style.css?v=75',
+  './app.js?v=76',
+  './style.css?v=76',
   './manifest.webmanifest',
   './privacy.html',
   './help.html',
@@ -69,7 +70,7 @@ self.addEventListener('push', function (e) {
   var body = String(d.body || '새 소식이 있어요. 앱을 열어 확인해 주세요.').slice(0, 180);
   var url = String(d.url || './');
   var tag = String(d.tag || 'ansim-notice');
-  e.waitUntil(
+  e.waitUntil(Promise.all([
     self.registration.showNotification(title, {
       body: body,
       icon: 'icon-192.png',
@@ -82,8 +83,14 @@ self.addEventListener('push', function (e) {
     }).catch(function () {
       /* 아이콘을 못 읽는 등으로 실패하면 아이콘 없이 한 번 더 */
       return self.registration.showNotification(title, { body: body, data: { url: url } });
-    })
-  );
+    }),
+    /* v5.9 열려 있는 앱 화면에 '받은 알림'을 알려 이력으로 남깁니다 (실패해도 알림은 그대로) */
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (wins) {
+      wins.forEach(function (w) {
+        try { w.postMessage({ type: 'ansim:push', title: title, body: body, at: Date.now() }); } catch (err) {}
+      });
+    }).catch(function () {})
+  ]));
 });
 
 /* 알림을 누르면 안심핑 탭을 찾아 그 방으로 보냅니다.

@@ -23,8 +23,8 @@
   --teal:#0D9488;
   --teal-soft:#F0FDFA;
 
-  --blue:#1D4ED8;
-  --blue-soft:#EFF6FF;
+  --blue:#047857;   /* v5.9 강조색 통일 — 파랑 대신 앱 기본 에메랄드 */
+  --blue-soft:#ECFDF5;
 
   --amber:#B45309;
   --amber-soft:#FEF3C7;
@@ -157,7 +157,7 @@ ul{margin:0;padding:0;list-style:none}
 .prn .prn-lab{font-size:19px;font-weight:800}
 .prn .prn-n{font-size:16px;font-weight:700;color:var(--muted);white-space:nowrap}
 .prn.has{border-color:var(--blue);background:var(--blue-soft)}
-.prn.has .prn-n{color:#1E3A8A}
+.prn.has .prn-n{color:#065F46}
 .prn-undo{
   min-height:72px;border:2px solid var(--line-strong);border-radius:14px;
   background:var(--surface);font-size:20px;color:var(--muted);
@@ -184,7 +184,7 @@ ul{margin:0;padding:0;list-style:none}
   border:2px solid var(--line-strong);border-radius:999px;background:var(--surface);
   font-size:17px;font-weight:700;color:var(--ink);
 }
-.chipbtn.on{background:var(--blue);border-color:#1E40AF;color:#fff}
+.chipbtn.on{background:var(--blue);border-color:#065F46;color:#fff}
 .chipbtn:active{transform:scale(.97)}
 .memo{
   width:100%;min-height:56px;padding:0 15px;font-size:18px;font-family:inherit;
@@ -324,9 +324,9 @@ ul{margin:0;padding:0;list-style:none}
 .sched-tip{
   display:flex;align-items:flex-start;gap:8px;line-height:1.45;
   background:var(--blue-soft);border-radius:12px;padding:10px 12px;margin-bottom:10px;
-  font-size:14.5px;font-weight:700;color:#1E3A8A;
+  font-size:14.5px;font-weight:700;color:#065F46;
 }
-.sched-tip b{font-weight:900;color:#1E3A8A}
+.sched-tip b{font-weight:900;color:#065F46}
 .sched-tip .st-ico{flex:0 0 auto}
 .sched-add{
   width:100%;min-height:56px;margin-bottom:12px;border:2px dashed #BFD3E4;border-radius:14px;
@@ -529,7 +529,7 @@ ul{margin:0;padding:0;list-style:none}
 .med-name{font-size:14px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .med-cnt{font-size:14px;font-weight:800;color:var(--green-deep)}
 .med-take{
-  min-height:62px;border:0;border-radius:14px;background:var(--blue);color:#fff;
+  min-height:62px;border:0;border-radius:14px;background:var(--green);color:#fff;
   font-size:16px;font-weight:900;letter-spacing:-.3px;
 }
 .med-take:active{background:#1D4ED8}
@@ -1092,7 +1092,7 @@ body.rep-open{overflow:hidden}
 /* ---------- 약 종류(필요시 PRN) 태그 ---------- */
 .med-tag{
   display:inline-block;vertical-align:middle;margin-left:6px;padding:2px 8px;border-radius:999px;
-  background:var(--blue-soft);color:#1E40AF;border:1px solid #BFDBFE;
+  background:var(--blue-soft);color:#065F46;border:1px solid #A7F3D0;
   font-size:12px;font-weight:900;letter-spacing:-.2px;
 }
 .med-kinds{margin-top:2px}
@@ -1157,7 +1157,7 @@ body.rep-open{overflow:hidden}
 .netbar b{font-weight:900}
 .netbar.off{background:#FEF2F2;color:#991B1B;border:1px solid #FECACA}
 .netbar.wait{background:var(--amber-soft);color:#92400E;border:1px solid #FDE68A}
-.netbar.warn{background:#EFF6FF;color:#1E3A8A;border:1px solid #BFDBFE}
+.netbar.warn{background:#EFF6FF;color:#065F46;border:1px solid #A7F3D0}
 .netbar .nb-b{
   flex:0 0 auto;min-height:36px;padding:0 12px;border-radius:9px;border:1.5px solid #D6A94A;
   background:#fff;color:#92400E;font-family:inherit;font-size:13px;font-weight:900;
@@ -1223,11 +1223,11 @@ body.rep-open{overflow:hidden}
 }
 .cyc-btn.on,.dow-btn.on{border-color:var(--green);background:var(--green-soft);color:var(--green-deep)}
 .dow-btn{min-width:36px;padding:0 0}
-.dose .cyc,.s-badge.cyc{background:#EFF6FF;color:#1E3A8A;border-color:#BFDBFE}
+.dose .cyc,.s-badge.cyc{background:#EFF6FF;color:#065F46;border-color:#BFDBFE}
 
 /* 진료 요약서 — 기록 기준 표시 */
 .rep-asof{margin-top:4px;font-size:12.5px;font-weight:700;color:#5B6B7E;line-height:1.5}
-.rep-cy{display:inline-block;margin-left:4px;font-size:11.5px;font-weight:900;color:#1E3A8A;background:#EFF6FF;border-radius:6px;padding:1px 5px}
+.rep-cy{display:inline-block;margin-left:4px;font-size:11.5px;font-weight:900;color:#065F46;background:#EFF6FF;border-radius:6px;padding:1px 5px}
 
 /* 안내 화면 재시도 · 잠금 복구 안내 */
 .gate-retry{margin-top:14px;min-height:48px;padding:0 18px}
@@ -1255,10 +1255,10 @@ body.rep-open{overflow:hidden}
 .vadd-tip{margin-top:9px;font-size:13px;font-weight:700;color:var(--muted);text-align:center;line-height:1.45}
 .vq-empty{margin-top:12px;padding:14px 8px;border-top:1px solid #EDF1F6;text-align:center;font-size:14.5px;font-weight:700;color:var(--muted)}
 .vitals-tip{
-  margin:10px 0 2px;font-size:13.5px;font-weight:700;color:#1E3A8A;background:var(--blue-soft);
+  margin:10px 0 2px;font-size:13.5px;font-weight:700;color:#065F46;background:var(--blue-soft);
   border-radius:11px;padding:9px 11px;line-height:1.45;
 }
-.vitals-tip b{font-weight:900;color:#1E3A8A}
+.vitals-tip b{font-weight:900;color:#065F46}
 
 /* 기록 목록 — 꾹 누르기/연필 */
 .vlist{margin-top:4px}
@@ -1559,14 +1559,14 @@ body.rep-open{overflow:hidden}
 .srm-back2{margin-top:14px;font-size:14px;font-weight:700;color:var(--muted);line-height:1.5}
 
 /* (B12·B13) 데모 화면 전환 */
-.demo-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:8px 10px;border-radius:14px;background:#EFF6FF;border:1px solid #BFDBFE}
-.demo-bar .db-t{font-size:12.5px;font-weight:900;color:#1E3A8A;letter-spacing:-.2px;white-space:nowrap}
+.demo-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:8px 10px;border-radius:14px;background:#EFF6FF;border:1px solid #A7F3D0}
+.demo-bar .db-t{font-size:12.5px;font-weight:900;color:#065F46;letter-spacing:-.2px;white-space:nowrap}
 .demo-bar .db-tabs{display:flex;gap:4px;flex:1 1 auto;min-width:0}
 .demo-bar .db-tabs button{
   flex:1 1 0;min-height:38px;padding:0 6px;border:1.5px solid #BFDBFE;border-radius:9px;
   background:#fff;font-family:inherit;font-size:12.5px;font-weight:900;color:#36506e;white-space:nowrap;
 }
-.demo-bar .db-tabs button.on{background:#1E3A8A;border-color:#1E3A8A;color:#fff}
+.demo-bar .db-tabs button.on{background:#1E3A8A;border-color:#065F46;color:#fff}
 .demo-note{
   display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:9px 11px;border-radius:13px;
   background:#FFFDF7;border:1px solid #FDE68A;font-size:13.5px;font-weight:800;color:#78350F;line-height:1.4;
@@ -1601,7 +1601,7 @@ body.rep-open{overflow:hidden}
 .push-warn b{font-weight:900;color:#78350F}
 
 /* (D30) 동의 확인 배너 */
-.consent-banner{margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:var(--blue-soft);color:#1E3A8A;font-size:13.5px;font-weight:700;line-height:1.5}
+.consent-banner{margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:var(--blue-soft);color:#065F46;font-size:13.5px;font-weight:700;line-height:1.5}
 
 /* (C17) 약국 꼬리말 */
 .pharm-foot{margin-top:10px;text-align:center;font-size:14px;font-weight:800;color:#334155}
@@ -1643,7 +1643,7 @@ body.rep-open{overflow:hidden}
 .rc-inp{width:100%;margin-top:8px;padding:12px;border:1.5px solid var(--line);border-radius:11px;font-size:16px;
   text-transform:uppercase;letter-spacing:1px}
 .rc-gate{margin-top:14px;text-align:left;padding:10px 12px;border-radius:13px;background:#fff;border:1px solid var(--line)}
-.rc-gate summary{cursor:pointer;font-size:14px;font-weight:900;color:#1E3A8A;list-style:none}
+.rc-gate summary{cursor:pointer;font-size:14px;font-weight:900;color:#065F46;list-style:none}
 .rc-gate summary::-webkit-details-marker{display:none}
 .land-rc{margin:14px 0 0;text-align:left;padding:10px 13px;border-radius:13px;background:#fff;border:1px solid var(--line)}
 .land-rc summary{cursor:pointer;font-size:14.5px;font-weight:900;color:#1E293B}
@@ -1719,7 +1719,7 @@ body.rep-open{overflow:hidden}
 .ph-note{background:#F8FAFC}
 .ph-go{width:100%;min-height:60px;font-size:18px;margin-top:4px}
 .ph-status{margin:0 0 12px;padding:11px 13px;border-radius:13px;font-size:13.5px;font-weight:800;line-height:1.5}
-.ph-status.wait{background:#EFF6FF;color:#1E3A8A}
+.ph-status.wait{background:#EFF6FF;color:#065F46}
 .ph-status.ok{background:var(--green-soft);color:var(--green-deep)}
 .ph-status.bad{background:#FEF2F2;color:#991B1B}
 .ph-status .nb-b{margin-left:8px;min-height:36px}
@@ -1971,14 +1971,14 @@ body{
 /* ---------- 필요시 약·컨디션·칩 ---------- */
 .prn{border:1.5px solid #CCD7E4;border-radius:16px;background:var(--surface)}
 .prn:active{background:var(--surface-2)}
-.prn.has{border-color:#93C5FD;background:var(--blue-soft)}
+.prn.has{border-color:#6EE7B7;background:var(--blue-soft)}
 .prn-undo{border:1.5px solid #CCD7E4;border-radius:16px}
 .mood{border:2px solid #CCD7E4;border-radius:16px;background:var(--surface)}
 .mood.on[data-v="good"]{background:linear-gradient(160deg,var(--green-bright),var(--green));border-color:#046A50}
 .mood.on[data-v="ok"]{background:#334155;border-color:#1E293B}
 .mood.on[data-v="warn"]{background:#D97706;border-color:#B45309}
 .chipbtn{border:1.5px solid #CCD7E4;border-radius:999px;background:var(--surface)}
-.chipbtn.on{background:var(--blue);border-color:var(--blue)}
+.chipbtn.on{background:var(--green);border-color:var(--green-deep)}
 
 /* ---------- 일정 체크 ---------- */
 .task{border:2px solid #CCD7E4;border-radius:16px;background:var(--surface);box-shadow:var(--shadow-sm)}
@@ -2353,3 +2353,237 @@ input.timeinp,.timeinp{font-size:16px}
 .med-take:active{background:var(--green-deep,#065F46)}
 /* 요양보호사 상단 미니 바 — 놓친 약 개수 강조 */
 .dose-sticky .ds-late{font-style:normal;font-weight:900;color:#B45309}
+
+/* =========================================================
+   v5.9 — 돌봄 완성도 업데이트
+   (2단계 글씨 · 다크 모드 · 오늘 진행 · 리필/처방 안내 · 빈 화면/뼈대 · 근무일지)
+   ========================================================= */
+/* #55 글꼴 폴백 — Pretendard가 없거나 CDN이 느릴 때 시스템 글꼴로 바로 그립니다 (깜빡임 방지) */
+@font-face{font-family:"Pretendard Variable";font-display:swap;font-weight:45 920;
+  src:local("Pretendard Variable"),local("Pretendard"),local("Apple SD Gothic Neo")}
+body{font-display:swap}
+
+/* 공통 아이콘(SVG) */
+.ic{display:inline-flex;width:1.05em;height:1.05em;vertical-align:-.16em;margin-right:.32em;flex:none}
+.ic svg{width:100%;height:100%;display:block}
+
+/* #41 글씨 2단계 */
+body.bigtext2{font-size:21px}
+body.bigtext2 #app{padding-left:12px;padding-right:12px}
+body.bigtext2 .sr-badge{font-size:26px}
+body.bigtext2 .sr-btn{min-height:164px;font-size:48px;border-radius:32px}
+body.bigtext2 .sr-pouch-num{font-size:88px}
+body.bigtext2 .sr-progress .srp{font-size:17px;padding:9px 12px}
+body.bigtext2 .elder-name{font-size:36px}
+
+/* #38 오늘 약 한 줄 진행 */
+.sr-progress{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:2px 0 12px}
+.sr-progress .srp{display:inline-flex;align-items:center;gap:4px;font-size:15px;font-weight:800;color:var(--muted);
+  background:var(--surface);border:1.5px solid var(--line);border-radius:999px;padding:6px 11px}
+.sr-progress .srp.done{color:#065F46;background:var(--green-soft);border-color:#A7F3D0}
+.sr-progress .srp.skip{color:#7F1D1D;background:#FEF2F2;border-color:#FCA5A5;text-decoration:line-through}
+.sr-progress .srp-ck{width:.95em;height:.95em;margin:0}
+
+/* #39 가족 한마디 */
+.sr-fammsg{margin:4px 0 14px;padding:16px 18px;border-radius:22px;background:linear-gradient(180deg,#FFF7ED,#FFFBEB);
+  border:1.5px solid #FCD34D;text-align:center}
+.sr-fammsg .sfm-ico{font-size:26px;line-height:1}
+.sr-fammsg .sfm-t{font-size:24px;font-weight:900;color:#7C2D12;line-height:1.4;margin-top:6px;word-break:keep-all}
+.sr-fammsg .sfm-s{font-size:13px;font-weight:800;color:#B45309;margin-top:6px}
+
+/* #40 약국 전화 — 큰 버튼 */
+.sr-call{display:flex;align-items:center;justify-content:center;gap:10px;margin:14px 0;min-height:68px;
+  border-radius:18px;background:#065F46;color:#fff;text-decoration:none;font-size:22px;font-weight:900;
+  box-shadow:0 6px 0 #044E39}
+.sr-call:active{transform:translateY(2px);box-shadow:0 4px 0 #044E39}
+.sr-call .ic{width:26px;height:26px;margin:0}
+.sr-call small{display:block;font-size:13px;font-weight:700;color:#D1FAE5;margin-top:2px}
+
+/* #9 리필 안내 */
+.refill{margin:12px 0;padding:14px 16px;border-radius:16px;background:#FFFBEB;border:1.5px solid #FCD34D}
+.refill .rf-h{display:flex;align-items:center;font-size:16.5px;font-weight:900;color:#92400E}
+.refill .rf-s{font-size:14px;font-weight:700;color:#7C2D12;line-height:1.5;margin-top:5px;word-break:keep-all}
+.refill .rf-b{display:flex;align-items:center;justify-content:center;margin-top:10px;min-height:48px;border-radius:12px;
+  background:#B45309;color:#fff;font-size:15.5px;font-weight:900;text-decoration:none;border:0;width:100%}
+.rx-end{margin:12px 0;padding:12px 14px;border-radius:14px;background:#F1F5F9;color:#334155;font-size:13.5px;font-weight:700;line-height:1.55}
+.pc-revisit{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--green-soft);color:#065F46;font-size:13.5px;font-weight:800;line-height:1.5}
+.pc-revisit a{color:#065F46;font-weight:900;margin-left:6px;text-decoration:underline}
+
+/* #8 동시 기록 · #51 수정 표시 */
+.dose-cf{position:absolute;right:6px;bottom:6px;font-size:11px;font-weight:900;color:#92400E;background:#FEF3C7;
+  border-radius:999px;padding:2px 6px}
+.dose-cf.edit{right:auto;left:6px;color:#065F46;background:var(--green-soft)}
+.s-badge.conflict{background:#FEF3C7;color:#92400E;border:1px solid #FCD34D}
+.s-badge.edited{background:var(--green-soft);color:#065F46;border:1px solid #A7F3D0}
+
+/* #53 다른 방 빠른 전환 */
+.rq-bar{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:2px 0 8px;margin-bottom:2px}
+.rq-bar .rq-lab{font-size:12px;font-weight:800;color:var(--muted);white-space:nowrap}
+.rq-bar .rq-b{flex:none;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);
+  background:var(--surface);font-size:13.5px;font-weight:800;color:#1E293B;white-space:nowrap}
+.rq-bar .rq-b.more{color:var(--green-deep);border-color:#A7F3D0;background:var(--green-soft)}
+
+/* #46 근무 일지 */
+.wl-cta{margin:8px 0 14px}
+.wl-cta .btn-ghost{width:100%;min-height:48px}
+.wl-sum{margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--surface-2);font-size:14px;font-weight:800;color:var(--ink)}
+.wl-list{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.wl-row{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px}
+.wl-row b{font-weight:900}
+.wl-row span{color:var(--muted);font-weight:800;text-align:right}
+.wl-row small{grid-column:1/-1;color:#065F46;font-weight:800}
+.wl-row em{grid-column:1/-1;font-style:normal;color:#334155;font-weight:700}
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 4px}
+.seg2 button{min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--surface);
+  font-size:15px;font-weight:800;color:#1E293B}
+.seg2 button.on{background:var(--green-soft);border-color:#6EE7B7;color:#065F46}
+
+/* #48/#52 요약 이미지 · 가족 보내기 */
+.fam-share .fs-sub{font-size:14px;font-weight:700;color:var(--muted);line-height:1.55;margin:2px 0 10px;word-break:keep-all}
+.fam-share .btn-row .btn-ghost{flex:1}
+.sh-sib{margin:10px 0;padding:12px 14px;border-radius:12px;background:var(--green-soft);border:1px solid #A7F3D0}
+.sh-sib b{display:block;font-size:14.5px;font-weight:900;color:#065F46}
+.sh-sib span{display:block;font-size:13px;font-weight:700;color:#065F46;line-height:1.5;margin-top:4px}
+.sh-sib .sh-exp{font-weight:900;color:#92400E}
+
+/* #76 방 사용 통계 */
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}
+.stat{padding:12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line-soft)}
+.stat b{display:block;font-size:24px;font-weight:900;color:#065F46;font-variant-numeric:tabular-nums}
+.stat span{font-size:12.5px;font-weight:700;color:var(--muted)}
+
+/* #19 조용한 시간 */
+.quiet-row{display:flex;align-items:center;gap:8px;margin:2px 0 10px;flex-wrap:wrap}
+.quiet-row input{font-size:16px;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.quiet-row span{font-size:13px;font-weight:700;color:var(--muted)}
+.quiet-row .btn-ghost{min-height:44px;padding:0 14px}
+.r-sub{display:block;font-size:12.5px;font-weight:700;color:var(--muted);margin-top:2px}
+.bl-btn{min-height:44px;padding:0 14px;font-size:14px}
+
+/* #62 빈 화면 그림 */
+.empty-art{display:flex;justify-content:center;margin:6px 0 2px}
+.empty-art svg{width:64px;height:64px;opacity:.9}
+
+/* #63 로딩 뼈대 */
+.skel{padding-top:8px}
+.sk-bar{height:14px;border-radius:8px;background:linear-gradient(90deg,#E9EEF4,#F6F8FB,#E9EEF4);
+  background-size:200% 100%;animation:skmove 1.3s ease-in-out infinite;margin-bottom:10px}
+.sk-w30{width:30%}.sk-w40{width:40%}.sk-w50{width:50%}.sk-w60{width:60%}.sk-w70{width:70%}.sk-w80{width:80%}.sk-w90{width:90%}
+.sk-card{background:var(--surface);border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+.sk-card.tall{height:160px}
+@keyframes skmove{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.sk-bar{animation:none}}
+
+/* #58 다크 모드 — 핵심 화면 색만 바꿔 눈부심을 줄입니다 */
+body.dark{
+  --bg:#0B1220;--surface:#131C2B;--surface-2:#182335;--ink:#E8EEF7;--muted:#9FB0C4;
+  --line:#25344A;--line-strong:#3A4C66;--line-soft:#1D293B;
+  --green:#10B981;--green-deep:#6EE7B7;--green-soft:#0F2E24;--green-bright:#34D399;
+  --amber:#F59E0B;--amber-soft:#3A2A08;--red:#F87171;--red-soft:#3A1212;
+  --blue:#34D399;--blue-soft:#0F2E24;
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 10px 28px rgba(0,0,0,.45);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.5),0 4px 12px rgba(0,0,0,.35);
+}
+body.dark .sr-call{background:#059669;box-shadow:0 6px 0 #036B4E;color:#062B1E}
+body.dark .sr-call small{color:#0B3B2A}
+body.dark .sr-fammsg{background:#2A2110;border-color:#7C5A16}
+body.dark .sr-fammsg .sfm-t{color:#FDE68A}
+body.dark .sr-fammsg .sfm-s{color:#FCD34D}
+body.dark .refill{background:#2A2110;border-color:#7C5A16}
+body.dark .refill .rf-h,body.dark .refill .rf-s{color:#FDE68A}
+body.dark .sr-progress .srp{background:#182335;border-color:#25344A;color:#9FB0C4}
+body.dark .sr-progress .srp.done{background:#0F2E24;border-color:#14532D;color:#6EE7B7}
+body.dark .sk-bar{background:linear-gradient(90deg,#182335,#1F2C40,#182335);background-size:200% 100%}
+body.dark .stat b{color:#6EE7B7}
+body.dark .landing .sub,body.dark .footnote{color:#9FB0C4}
+
+/* #42 가로 화면(태블릿 거치) — 어르신 화면을 두 칸으로 */
+@media (orientation:landscape) and (max-height:560px){
+  .senior{display:grid;grid-template-columns:1.05fr .95fr;gap:10px 16px;align-items:start}
+  .senior .sr-head,.senior .sr-progress,.senior .netbar,.senior .sr-fammsg{grid-column:1/-1}
+  .senior .sr-main{grid-column:1;margin-top:0}
+  .senior .sr-btn,.senior .sr-skip,.senior .sr-caution,.senior .sr-call,.senior .sr-actions,.senior .sr-photo{grid-column:2}
+  .senior .sr-btn{margin-top:0}
+  .senior .sr-foot,.senior .pharm-foot{grid-column:1/-1}
+  .senior .sr-head{text-align:left}
+}
+
+/* #64 320px 대응 (갤럭시 폴드 접힘·작은 폰) */
+@media (max-width:340px){
+  #app{padding:12px 11px 44px}
+  body{font-size:17px}
+  .elder-name{font-size:27px}
+  .elder-name small{font-size:15px}
+  .sr-badge{font-size:22px}
+  .sr-pouch-num{font-size:64px}
+  .sr-btn{min-height:112px;font-size:29px}
+  .grid2,.grid3{grid-template-columns:1fr}
+  .stat-grid{grid-template-columns:1fr 1fr}
+  .tabs .tab{font-size:13px;padding:0 6px}
+  .land-who .lw{grid-template-columns:26px 1fr}
+  .rep-table{font-size:12px}
+}
+
+/* 인쇄 — 화면 버튼은 빼고 종이만 */
+@media print{
+  .no-print,.rep-bar{display:none!important}
+  body{background:#fff}
+}
+
+/* #60 카드 그림자·여백 단계 통일 (v5.9) — 화면마다 다르던 카드 반경·그림자를 한 단계로 */
+.card{border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+
+/* v5.9 다크 모드 보정 — 어두운 화면에서도 글씨가 또렷하게 */
+body.dark .demo-bar{background:#182335;border-color:#25344A;color:#E8EEF7}
+body.dark .demo-bar .db-t{color:#9FB0C4}
+body.dark .demo-bar button{background:#182335;color:#E8EEF7;border-color:#3A4C66}
+body.dark .demo-bar button.on{background:#065F46;color:#fff;border-color:#065F46}
+body.dark .sr-skip,body.dark .sr-other{background:#182335;color:#E8EEF7;border-color:#3A4C66;box-shadow:none}
+body.dark .caution,body.dark .sr-caution{background:#3A2A08;border-color:#7C5A16}
+body.dark .caution b,body.dark .caution span,body.dark .sr-caution .src-lab,body.dark .sr-caution .src-txt{color:#FDE68A}
+body.dark .sr-gear{background:#182335;color:#E8EEF7;border-color:#3A4C66}
+body.dark .srm{background:#0B1220;color:#E8EEF7}
+body.dark .srm-head b,body.dark .srm-done-lab,body.dark .srm-lab{color:#E8EEF7}
+body.dark .srm-back,body.dark .srm-x,body.dark .srm-name,body.dark .srm-q{color:#9FB0C4}
+body.dark .srm-card{background:#182335;border-color:#25344A}
+body.dark .pharm-foot{background:#182335;border-color:#25344A;color:#E8EEF7}
+body.dark .pharm-foot a{color:#6EE7B7}
+body.dark .tabs .tab{color:#9FB0C4}
+body.dark .tabs .tab.on{color:#E8EEF7}
+body.dark .btn-ghost{background:#182335;color:#E8EEF7;border-color:#3A4C66}
+body.dark .kv .k{color:#9FB0C4}
+body.dark .kv .v{color:#E8EEF7}
+body.dark .elder-date,body.dark .footnote,body.dark .sec-title span.count{color:#9FB0C4}
+body.dark .slot-line{background:#131C2B;border-color:#25344A}
+body.dark .slot-line .s-name{color:#E8EEF7}
+body.dark .dose{background:#131C2B;border-color:#25344A;color:#E8EEF7}
+body.dark .dose .dose-lab{color:#E8EEF7}
+body.dark .card h3{color:#E8EEF7}
+body.dark .sheet,body.dark .rep{
+  --bg:#F4F6F9;--surface:#fff;--surface-2:#F8FAFC;--ink:#0F172A;--muted:#55657A;
+  --line:#E5E9F0;--line-strong:#B9C4D3;--line-soft:#EEF2F7;
+  --green:#047857;--green-deep:#065F46;--green-soft:#ECFDF5;--green-bright:#059669;
+  --amber:#B45309;--amber-soft:#FEF3C7;--red:#B91C1C;--red-soft:#FEF2F2;
+  --blue:#047857;--blue-soft:#ECFDF5;background:#fff;color:#0F172A;
+}
+body.dark .sheet-inner,body.dark .rep-wrap{background:#fff;color:#0F172A}
+body.dark .sheet-head h2{color:#0F172A}
+
+/* v5.9 — 처방 종료 임박 · 주간 순응도 · 약 찾기 · 기록 더 보기 · 글자 수 */
+.rx-soon{margin:10px 0;padding:11px 14px;border-radius:12px;background:#FFF7ED;border:1.5px solid #FDBA74;color:#9A3412;font-size:13.5px;font-weight:800;line-height:1.55}
+.rx-soon a{color:#9A3412;font-weight:900;text-decoration:underline}
+.wk-card .wk-top{display:flex;align-items:baseline;gap:10px}
+.wk-card .wk-top b{font-size:34px;font-weight:900;color:#065F46;letter-spacing:-1px}
+.wk-card .wk-top b small{font-size:17px;margin-left:1px}
+.wk-card .wk-top span{font-size:13.5px;font-weight:800;color:var(--muted)}
+.wk-bar{height:10px;border-radius:999px;background:#E8EEF4;overflow:hidden;margin:8px 0 6px}
+.wk-bar i{display:block;height:100%;background:linear-gradient(90deg,#10B981,#047857);border-radius:999px}
+.wk-note{font-size:13px;font-weight:700;color:#475569}
+.med-search{margin:0 0 8px}
+.med-search input{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font-size:15px}
+.ev-more{width:100%;min-height:44px;margin-top:8px;font-size:13.5px}
+.cnt{text-align:right;font-size:11.5px;font-weight:700;color:var(--muted);margin:-6px 0 6px}
+body.dark .wk-bar{background:#25344A}
+body.dark .wk-note{color:#9FB0C4}
+body.dark .rx-soon{background:#3A2A08;border-color:#7C5A16;color:#FDE68A}

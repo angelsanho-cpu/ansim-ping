@@ -1,5 +1,10 @@
 /* ============================================================
-   안심핑 v5.0 — 무료 웹 푸시 Edge Function (Supabase / Deno)
+   안심핑 v5.9 — 웹 푸시 Edge Function (Supabase / Deno)
+   ------------------------------------------------------------
+   v5.9: 미복용 리마인드(크론)를 요양보호사 폰에도 보낼 수 있습니다(방 설정 care.toCare).
+         조용한 시간·처방 종료일은 SQL(ansim_push_due v5.9)이 걸러 냅니다.
+   ※ 이 파일을 고쳤으면 **재배포**해야 라이브에 반영됩니다:
+      supabase functions deploy ansim-push --project-ref dvguhjohruxjlynysams
    ------------------------------------------------------------
    POST /functions/v1/ansim-push
      { mode: 'test',  room, token }                     → 내 기기(내 역할)로 시험 알림
@@ -230,17 +235,23 @@ async function handleCron(req: Request): Promise<Response> {
   for (const d of list) {
     const room = clean(d.room, 24);
     if (!room) continue;
-    const subs = await subsOf(room, 'family');
-    if (!subs.length) continue;
+    /* v5.9 조용한 시간 · 처방 종료일은 SQL(ansim_push_due)이 이미 걸러 냅니다.
+       여기서는 요양보호사 수신 선택(toCare)만 추가로 처리합니다. */
+    const toCare = !!(d as Record<string, unknown>).toCare;
+    const roles: string[] = toCare ? ['family', 'caregiver'] : ['family'];
     const who = d.noname ? '복약 체크' : (clean(d.elder, 20) ? clean(d.elder, 20) + ' 어르신' : '어르신');
     const label = slotLabelOf(clean(d.slot, 8), clean(d.label, 20));
-    const res = await sendTo(subs, {
-      title: '💊 ' + label + ' 드실 시간이에요',
-      body: who + ' · ' + clean(d.dueAt, 5) + ' · 아직 기록이 없어요',
-      url: '?room=' + room,
-      tag: 'ansim-remind-' + room + '-' + clean(d.slot, 8)
-    }, '');
-    total.ok += res.ok; total.failed += res.failed; total.removed += res.removed;
+    for (const role of roles) {
+      const subs = await subsOf(room, role);
+      if (!subs.length) continue;
+      const res = await sendTo(subs, {
+        title: '💊 ' + label + ' 드실 시간이에요',
+        body: who + ' · ' + clean(d.dueAt, 5) + ' · 아직 기록이 없어요',
+        url: '?room=' + room,
+        tag: 'ansim-remind-' + room + '-' + clean(d.slot, 8)
+      }, '');
+      total.ok += res.ok; total.failed += res.failed; total.removed += res.removed;
+    }
     sentRooms.push(room + ':' + clean(d.slot, 8));
   }
 
