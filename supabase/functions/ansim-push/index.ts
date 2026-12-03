@@ -189,7 +189,8 @@ async function handleEvent(b: Record<string, unknown>): Promise<Response> {
       url: '?room=' + room,
       tag: 'ansim-test-' + room
     }, '');
-    return json({ ok: true, mode: 'test', devices: subs.length, ...r });
+    /* v5.8 ...r 의 ok(보낸 건수)가 ok:true 를 덮어 앱이 실패로 보던 것 — 건수는 sent 로 */
+    return json({ ok: true, mode: 'test', devices: subs.length, sent: r.ok, failed: r.failed, removed: r.removed, skipped: r.skipped });
   }
 
   const event = clean(b.event, 12);
@@ -208,7 +209,7 @@ async function handleEvent(b: Record<string, unknown>): Promise<Response> {
     url: '?room=' + room,
     tag: 'ansim-' + event + '-' + room + '-' + clean(b.slot, 8) + '-' + kstNow().day
   }, clean(b.exclude, 800));
-  return json({ ok: true, mode: 'event', event: event, to: to, devices: subs.length, ...r });
+  return json({ ok: true, mode: 'event', event: event, to: to, devices: subs.length, sent: r.ok, failed: r.failed, removed: r.removed, skipped: r.skipped });
 }
 
 /* ---------------- 크론 — 미복용 리마인드 ---------------- */
@@ -243,7 +244,7 @@ async function handleCron(req: Request): Promise<Response> {
     sentRooms.push(room + ':' + clean(d.slot, 8));
   }
 
-  return json({ ok: true, mode: 'cron', due: list.length, sentRooms: sentRooms, ...total });
+  return json({ ok: true, mode: 'cron', due: list.length, sentRooms: sentRooms, sent: total.ok, failed: total.failed, removed: total.removed });
 }
 
 Deno.serve(async (req: Request) => {

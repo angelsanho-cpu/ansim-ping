@@ -20,6 +20,9 @@
 <meta property="og:image:alt" content="안심핑 — 약포지 번호 07/60과 '약 먹었어요' 버튼이 보이는 어르신 복약 확인 화면">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="referrer" content="no-referrer">
+<!-- v5.8 CSP — 앱이 접속하는 곳을 우리 서버(Supabase)와 글꼴(jsdelivr)로만 제한합니다.
+     악성 코드가 끼어들어도 건강정보를 다른 서버로 보내지 못하게 하는 안전장치입니다. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' https://dvguhjohruxjlynysams.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="format-detection" content="telephone=no">
 
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -31,7 +34,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=74">
+<link rel="stylesheet" href="style.css?v=75">
 <script>
   window.__errs = [];
   addEventListener('error', function (e) { window.__errs.push(String(e.message || e)); });
@@ -51,6 +54,6 @@
 <div id="sheet" class="sheet" hidden></div>
 <div id="report" class="rep" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=74"></script>
+<script src="app.js?v=75"></script>
 </body>
 </html>

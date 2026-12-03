@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v5.7';
+  var BUILD = 'v5.8';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1884,7 +1884,14 @@
           this.roomExists = true;
           var all = Array.from(this.ops.values()).slice(0, 200);
           var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: all });
-          if (rr.ok) this.tokenMismatch = false;
+          /* v5.8 새 방: 방이 생기기 전 조회가 401 이라 다음 동기화(15초)까지 '이 기기만 저장'으로 보이던 것 —
+             첫 저장이 성공하면 바로 '실시간 공유'로 바꾸고 곧바로 한 번 받아 옵니다 */
+          if (rr.ok) {
+            this.tokenMismatch = false;
+            this.setStatus('live');
+            this.changed();
+            this.schedulePoll(1500);
+          }
           return;
         }
         if (!this.rowExists) { await this.pushTable(0); return; }
@@ -3338,10 +3345,15 @@
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) { return { r: r, j: j }; });
     }).then(function (x) {
-      if (x.r.ok && x.j && x.j.ok) {
+      /* v5.8 Edge Function 응답의 ok 는 '보낸 건수'로 덮일 수 있어(예: ok:0) mode·HTTP 상태로 성공을 판단하고
+         보낸 수·실패 수를 따로 읽습니다 — 실제로 보냈는데 '서버가 응답하지 않아'로 보이던 문제 */
+      if (x.r.ok && x.j && (x.j.ok === true || x.j.mode === 'test')) {
         var n = Number(x.j.devices || 0);
-        if (n > 0) { toast('테스트 알림을 이 역할 기기 ' + n + '대에 보냈어요 — 잠금 화면을 확인해 보세요', 5000); return; }
-        pwPreview('이 역할로 구독한 기기가 없어 보낼 곳이 없었어요 — 이 기기 미리보기로 보여 드려요');
+        var sentN = x.j.sent != null ? Number(x.j.sent) : (typeof x.j.ok === 'number' ? x.j.ok : n);
+        var failN = Number(x.j.failed || 0);
+        if (!n) { pwPreview('이 역할로 구독한 기기가 없어 보낼 곳이 없었어요 — 이 기기 미리보기로 보여 드려요'); return; }
+        if (sentN > 0) { toast('🔔 테스트 알림을 ' + sentN + '대에 보냈어요 — 잠금 화면을 확인해 보세요' + (failN ? ' (' + failN + '대는 실패)' : ''), 5000); return; }
+        toast('알림 서버가 이 폰에 보내지 못했어요 — [🔕 끄기] 후 다시 [🔔 켜기]를 눌러 구독을 새로 만들어 주세요', 6500);
         return;
       }
       if (x.r.status === 404) { pwPreview('서버 푸시 함수가 아직 배포 전이에요 — 이 기기 미리보기로 보여 드려요'); return; }
@@ -4081,7 +4093,9 @@
 
   function nextSched(st) {
     var today = dayKey();
-    var list = (st.sched || []).filter(function (s) { return s.date >= today; })
+    /* v5.8 오늘 이미 지난 시각의 일정은 '다음 일정'에서 뺍니다 (밤에 오전 병원 방문이 다음 일정으로 뜨던 문제) */
+    var nowK = today + ' ' + nowHM();
+    var list = (st.sched || []).filter(function (s) { return s.date > today || (s.date === today && (!s.time || today + ' ' + s.time >= nowK)); })
       .sort(function (a, b) { return (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')); });
     return list[0] || null;
   }
@@ -4373,10 +4387,19 @@
   function doseSticky(st, day, slots, doneN) {
     if (day !== dayKey() || !slots.length) return '';
     var d = st.days[day] || emptyDay();
-    var next = slots.filter(function (s) { return !d.slots[s.id]; })[0];
+    /* v5.8 밤에도 '다음 점심 12:30'처럼 지난 약이 '다음'으로 보이던 것 —
+       시각이 지난 미기록은 '놓침 N', 다음은 아직 시각이 안 온 약 */
+    var nowM = nowMins();
+    var open = slots.filter(function (s) { return !d.slots[s.id]; });
+    /* 배지와 같은 기준 — 막 시각이 된 약은 '지금', 지난 약만 '놓침' */
+    var late = open.filter(function (s) { return slotState(st.cfg, s.id).cls === 'late'; });
+    var next = open.filter(function (s) { return slotStartMin(st.cfg, s.id) > nowM; })[0];
+    var tail = !open.length ? '다 드셨어요'
+      : (late.length ? '<em class="ds-late">놓침 ' + late.length + '</em>' : '') +
+        (next ? (late.length ? ' · ' : '') + '다음 ' + next.ico + ' ' + next.label + ' ' + slotClock(st.cfg, next.id) : '');
     return '<div class="dose-sticky">' +
       '<b>오늘 약 드셨어요?</b>' +
-      '<span>' + doneN + '/' + slots.length + ' · ' + (next ? '다음 ' + next.ico + ' ' + next.label + ' ' + slotClock(st.cfg, next.id) : '다 드셨어요') + '</span>' +
+      '<span>' + doneN + '/' + slots.length + ' · ' + tail + '</span>' +
     '</div>';
   }
 
@@ -4706,6 +4729,12 @@
       html += '<div class="sr-main">';
       html += '<div class="sr-badge' + (v.missed ? ' late' : '') + '">' + s.ico + ' ' +
         (v.missed ? s.label + '약 아직 안 드셨어요' : '지금 드실 ' + s.label + '약') + '</div>';
+      /* v5.8 복약 안전 — 놓친 약 시간이 3시간 넘게 지났고 이미 다음 약 시간이 되었으면
+         두 번 몰아 드시지 않도록 먼저 묻게 합니다 (놓친 약은 다음 약과 한꺼번에 먹지 않는 것이 원칙) */
+      if (v.missed && v.win && v.win.id !== s.id && nowMins() - slotStartMin(st.cfg, s.id) >= 180) {
+        html += '<div class="sr-safety" role="note">⚠️ 지금은 <b>' + esc(v.win.label) + '약</b> 시간이에요.<br>' +
+          '놓친 ' + esc(s.label) + '약을 <b>다음 약과 한꺼번에 드시지 마시고</b>, 가족이나 약사에게 먼저 물어보세요.</div>';
+      }
 
       if (p.on) {
         if (tr.empty) {

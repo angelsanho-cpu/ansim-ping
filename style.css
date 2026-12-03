@@ -2340,3 +2340,16 @@ input.timeinp,.timeinp{font-size:16px}
 /* ⑬ 인수인계 '접기' 34px·동의 체크박스 26px → 손가락 영역 44px */
 .ho-close{min-height:44px;padding:0 14px;font-size:13.5px}
 /* (동의 체크박스는 <label> 전체가 눌리는 영역이라 26px 그대로 둡니다) */
+
+/* =========================================================
+   v5.8 — 3모드 × 2회 재점검 반영
+   ========================================================= */
+/* 어르신 화면 복약 안전 문구 — 놓친 약을 다음 약과 몰아 드시지 않게 */
+.sr-safety{margin:10px 0 4px;padding:12px 14px;border-radius:16px;background:#FEF2F2;border:1.5px solid #FCA5A5;
+  color:#7F1D1D;font-size:18px;font-weight:700;line-height:1.5;text-align:left;word-break:keep-all}
+.sr-safety b{font-weight:900}
+/* 다른 약 [+ 먹었어요] — 혼자 파란색이던 것을 앱 기본 에메랄드로 */
+.med-take{background:linear-gradient(180deg,var(--green-bright,#059669),var(--green,#047857));border-color:#046A50;color:#fff}
+.med-take:active{background:var(--green-deep,#065F46)}
+/* 요양보호사 상단 미니 바 — 놓친 약 개수 강조 */
+.dose-sticky .ds-late{font-style:normal;font-weight:900;color:#B45309}
