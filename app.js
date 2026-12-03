@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v5.0';
+  var BUILD = 'v5.1';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -142,16 +142,23 @@
 
   /* 로컬 저장이 가득 찼을 때: 덮인 약 사진 op·오래된 기록을 덜어 냅니다 (서버 기록은 그대로) */
   function pruneOps(arr, hard) {
-    var latestMed = {}, out = [], i, o;
+    var latestMed = {}, latestPh = {}, out = [], i, o;
     for (i = 0; i < arr.length; i++) {
       o = arr[i];
       if (o && o.k === 'med' && o.mid) latestMed[o.mid] = o.id;
+      if (o && o.k === 'slotphoto' && o.date && o.slot) latestPh[o.date + '|' + o.slot] = o.id;
     }
     var cut = Date.now() - (hard ? 20 : 90) * 864e5;
+    /* v5.1 사진 op는 1장이 수십 KB라 기기에 더 오래 쌓이지 않게 합니다 (서버는 그대로) */
+    var phCut = Date.now() - (hard ? 7 : 30) * 864e5;
     for (i = 0; i < arr.length; i++) {
       o = arr[i];
       if (!o || !o.id) continue;
       if (o.k === 'med' && o.mid && latestMed[o.mid] !== o.id) continue;  /* 사진 수정으로 덮인 op */
+      if (o.k === 'slotphoto') {
+        if (latestPh[o.date + '|' + o.slot] !== o.id) continue;   /* 다시 찍어 덮인 사진 */
+        if (o.t && o.t < phCut) continue;
+      }
       if (hard && o.t && o.t < cut && o.k !== 'config' && o.k !== 'sched') continue;
       out.push(o);
     }
@@ -201,6 +208,43 @@
     if (k === dayKey()) return Date.now();
     var hm = slotId ? slotHM(App.st && App.st.cfg, slotId) : null;
     return dayStamp(k, hm ? hm.h : null, hm ? hm.m : null);
+  }
+
+  /* v5.1 먹은 약 사진 — 최대 변 640px·JPEG 0.65로 줄이고, 그래도 크면 한 단계씩 더 줄입니다.
+     서버 op 한 건 제한(300,000바이트) 안에 넉넉히 들어오도록 dataURL 8만 자(약 59KB)를 목표로 합니다. */
+  function compressPhoto(file, cb) {
+    var reader = new FileReader();
+    reader.onerror = function () { cb(null); };
+    reader.onload = function () {
+      var img = new Image();
+      img.onerror = function () { cb(null); };
+      img.onload = function () {
+        try {
+          var w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+          if (!w0 || !h0) { cb(null); return; }
+          var LIMIT = 80000;
+          function draw(max, q) {
+            var sc = Math.min(1, max / w0, max / h0);
+            var cw = Math.max(1, Math.round(w0 * sc)), ch = Math.max(1, Math.round(h0 * sc));
+            var cv = document.createElement('canvas');
+            cv.width = cw;
+            cv.height = ch;
+            var ctx = cv.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, cw, ch);
+            ctx.drawImage(img, 0, 0, cw, ch);
+            return cv.toDataURL('image/jpeg', q);
+          }
+          var url = draw(640, 0.65);
+          if (url.length > LIMIT) url = draw(560, 0.6);
+          if (url.length > LIMIT) url = draw(480, 0.55);
+          if (url.length > LIMIT) url = draw(400, 0.5);
+          cb(url);
+        } catch (e) { cb(null); }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   }
 
   /* 폰 사진을 가로 360px·JPEG 0.62로 줄여 저장 (수십 KB → v4.0은 20KB 내외) */
@@ -547,6 +591,8 @@
     pharmacy: { name: '', phone: '', addr: '' },
     /* 혈압·혈당 일지 — 기본은 꺼짐. seniorBtn: (v4.3까지) 어르신 화면에 버튼까지 보일지 */
     vitals: { on: false, seniorBtn: false },
+    /* v5.1 먹은 약 사진 — 켜면 복약 칸에 [📸 약 사진] 버튼이 생깁니다 (기본 꺼짐) */
+    medPhoto: false,
     /* v4.4 어르신 스스로 관리 — 부부·혼자 관리하는 분이 어르신 화면에서 기능별로 켜고 끕니다.
        켠 것만 어르신 화면에 나타나고, 기본은 모두 꺼짐(가장 단순한 화면)입니다.
        v4.5: schedule(📅 일정·병원 예약) 추가 — 켜면 어르신이 일정을 보고 직접 넣고 고칩니다.
@@ -783,7 +829,7 @@
 
   /* ---------------- 상태 계산 ---------------- */
   function emptyDay() {
-    return { slots: {}, prn: {}, mood: null, chips: [], memo: '', tasks: {}, handover: null };
+    return { slots: {}, prn: {}, mood: null, chips: [], memo: '', tasks: {}, handover: null, photos: {} };
   }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
@@ -916,6 +962,15 @@
     if (k === 'reset') {
       var d0 = op.date;
       if (d0) st.days[d0] = emptyDay();
+      return;
+    }
+    /* v5.1 먹은 약 사진 — 체크와 따로 저장해, 체크 전/후 어느 순서로 찍어도 됩니다 */
+    if (k === 'slotphoto') {
+      if (!op.date || !op.slot) return;
+      var pday = dayOf(st, op.date);
+      if (!pday.photos) pday.photos = {};
+      if (op.ph) pday.photos[op.slot] = { t: op.t || Date.now(), ph: String(op.ph), by: String(op.by || '') };
+      else delete pday.photos[op.slot];
       return;
     }
     if (!op.date) return;
@@ -1227,6 +1282,7 @@
       return title + ' ' + (op.v ? '완료 체크' : '체크 취소');
     }
     if (op.k === 'handover') return '인수인계: ' + (op.v || '지움');
+    if (op.k === 'slotphoto') return slotLabel(op.slot) + ' 약 사진 ' + (op.ph ? '추가' : '지움');
     return '기록';
   }
 
@@ -4017,6 +4073,7 @@
     else html += dayNav() + caregiverToday(st);
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
     html += '<div class="footnote">' + (st.cfg.elder ? esc(whoOf(st)) + ' · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
+    html += photoOverlay(st);
     return html;
   }
 
@@ -4027,6 +4084,43 @@
       '<div class="nc-sub">아직 이름이 없어서 화면·진료 요약서에 <b>성함이 빈칸</b>으로 나와요. 먼저 적어 주세요.</div>' +
       '<button class="btn-primary" data-a="goto-name">성함 적기</button>' +
     '</div>';
+  }
+
+  /* ---------------- v5.1 먹은 약 사진 ----------------
+     설정(cfg.medPhoto)을 켠 화면에만 [📸 약 사진] 버튼을 보여 줍니다.
+     사진은 복약 체크와 별개 op(slotphoto)로 저장 — 체크 전에 찍어도, 후에 찍어도 같은 끼니에 붙습니다.
+     이미 찍은 사진은 설정을 꺼도 화면에서 계속 볼 수 있고, 누르면 크게 보기·지우기가 됩니다. */
+  function medPhotoOn(st) { return !!(st && st.cfg && st.cfg.medPhoto); }
+  function dayPhoto(d, sid) { return (d && d.photos && d.photos[sid]) || null; }
+  function phThumbBtn(day, sid, p, cls) {
+    return '<button type="button" class="' + (cls || 'ph-thumb') + '" data-a="photo-view" data-day="' + esc(day) + '" data-slot="' + esc(sid) + '" aria-label="' + esc(slotLabel(sid)) + ' 약 사진 크게 보기">' +
+      '<img src="' + esc(p.ph) + '" alt="' + esc(slotLabel(sid)) + ' 약 사진"></button>';
+  }
+  function phCapLabel(day, sid, txt) {
+    return '<label class="ph-cap">' +
+      '<span class="phc-ico" aria-hidden="true">📸</span>' +
+      '<span class="phc-t">' + esc(txt || '약 사진') + '</span>' +
+      '<input type="file" class="ph-input" accept="image/*" capture="environment" data-day="' + esc(day) + '" data-slot="' + esc(sid) + '" aria-label="' + esc(slotLabel(sid)) + ' 약 사진 찍기" hidden>' +
+    '</label>';
+  }
+  function photoOverlay(st) {
+    var pv = App.photoView;
+    if (!pv) return '';
+    var dy = st.days[pv.day] || emptyDay();
+    var rec = dayPhoto(dy, pv.slot);
+    if (!rec) return '';
+    var byTxt = rec.by ? roleName(rec.by) : '';
+    return '<div class="phm" role="dialog" aria-modal="true" aria-label="' + esc(slotLabel(pv.slot)) + ' 약 사진">' +
+      '<div class="phm-top"><b>' + esc(fmtShort(pv.day)) + ' ' + esc(slotLabel(pv.slot)) + ' 약 사진</b>' +
+        '<button type="button" class="phm-x" data-a="photo-close" aria-label="닫기">✕</button></div>' +
+      '<img class="phm-img" src="' + esc(rec.ph) + '" alt="' + esc(slotLabel(pv.slot)) + ' 약 사진">' +
+      '<div class="phm-meta">' + (rec.t ? fmtHM(rec.t) : '') + (byTxt ? ' · ' + esc(byTxt) : '') + '</div>' +
+      '<div class="phm-btns">' +
+        '<button type="button" class="btn-ghost" data-a="photo-close">닫기</button>' +
+        (App.photoDelArm
+          ? '<button type="button" class="btn-danger" data-a="photo-del">한 번 더 누르면 지워져요</button>'
+          : '<button type="button" class="btn-ghost ph-del" data-a="photo-del">사진 지우기</button>') +
+      '</div></div>';
   }
 
   /* v4.7 — 스크롤해도 위에 붙는 오늘 진행 미니 바 */
@@ -4067,6 +4161,9 @@
             ? '못 먹음' + (rec.reason ? ' · ' + rec.reason : '')
             : (rec.bf ? '보완 기록' : (rec.p ? '<span class="dp">' + pouchShort(rec.p, rec.pt || pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료')))
           : (stq ? stq.text : (isToday ? '체크 전' : '눌러서 보완'));
+        var phRec = dayPhoto(d, s.id);
+        var phOn = medPhotoOn(st);
+        html += '<div class="dose-cell">';
         html += '<button class="dose' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (rec && rec.bf ? ' bf' : '') + (stq && stq.cls ? ' ' + stq.cls : '') +
           '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '">' +
           '<span class="dose-ico">' + s.ico + '</span>' +
@@ -4075,6 +4172,12 @@
           (cycleLabel(cfg, s.id) ? '<span class="cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
           '<span class="dose-st">' + doneTxt + '</span>' +
         '</button>';
+        /* v5.1 켰을 때만 사진 버튼 — 찍은 사진이 있으면 언제나 썸네일(크게 보기) */
+        if (phOn || phRec) {
+          html += '<div class="dose-ph">' + (phRec ? phThumbBtn(day, s.id, phRec, 'dose-ph-th') : '') +
+            (phOn ? phCapLabel(day, s.id, phRec ? '다시' : '약 사진') : '') + '</div>';
+        }
+        html += '</div>';
       });
       html += '</div>';
       if (isToday && slots.length && doneN === slots.length) html += allDoneBanner(st, d);
@@ -4376,6 +4479,12 @@
       html += '</div>';
       html += '<button class="sr-btn" data-a="sr-take">약 먹었어요</button>';
       html += '<button class="sr-skip" data-a="sr-skip">지금은 못 먹었어요</button>';
+      /* v5.1 먹은 약 사진 — 체크 전에 미리 찍어 둘 수도 있습니다 (선택) */
+      if (medPhotoOn(st)) {
+        var spTake = dayPhoto(d, s.id);
+        html += '<div class="sr-photo">' + (spTake ? phThumbBtn(dayKey(), s.id, spTake, 'sr-photo-th') : '') +
+          phCapLabel(dayKey(), s.id, spTake ? '사진 다시 찍기' : '먹은 약 사진 (선택)') + '</div>';
+      }
     } else if (v.already) {
       var w = v.already;
       var rec = d.slots[w.id] || {};
@@ -4386,6 +4495,12 @@
       if (v.next) {
         html += '<div class="sr-next">다음은 ' + v.next.ico + ' ' + v.next.label +
           (p.on && !tr.empty ? ' <b>' + pouchNum(tr.next, p.total) + '</b> 번이에요' : '약이에요') + '</div>';
+      }
+      /* v5.1 체크 뒤에도 사진을 붙일 수 있게 */
+      var spAl = dayPhoto(d, w.id);
+      if (medPhotoOn(st) || spAl) {
+        html += '<div class="sr-photo">' + (spAl ? phThumbBtn(dayKey(), w.id, spAl, 'sr-photo-th') : '') +
+          (medPhotoOn(st) ? phCapLabel(dayKey(), w.id, spAl ? '사진 다시 찍기' : '먹은 약 사진') : '') + '</div>';
       }
       html += '</div>';
       if (!App.srUndo) html += '<button class="sr-undo" data-a="sr-undo" data-v="' + w.id + '">방금 잘못 눌렀어요 · 되돌리기</button>';
@@ -4429,6 +4544,7 @@
       html += '</div>';
     }
     if (App.sr) html += seniorOverlay(st);
+    if (App.photoView) html += photoOverlay(st);
 
     /* v4.9 어르신이 불안해하지 않도록 — 저장 대기·오프라인이어도 기록은 남는다고 알려 줍니다 */
     if (Sync.pendingCount()) {
@@ -4514,7 +4630,9 @@
     { k: 'bp', ico: '🩺', t: '혈압 일지', s: '혈압을 적고 오늘 기록을 봅니다' },
     { k: 'glu', ico: '🩸', t: '혈당 일지', s: '혈당(공복·식후)을 적습니다' },
     { k: 'pouch', ico: '💊', t: '약 번호 입력', s: '약포지 번호(01/60)를 직접 맞춥니다' },
-    { k: 'schedule', ico: '📅', t: '일정·병원 예약', s: '병원·가족모임 일정을 보고 직접 넣습니다' }
+    { k: 'schedule', ico: '📅', t: '일정·병원 예약', s: '병원·가족모임 일정을 보고 직접 넣습니다' },
+    /* v5.1 — 방 전체 설정(cfg.medPhoto)이라 selfcare가 아니라 따로 저장합니다 */
+    { k: 'medPhoto', ico: '📸', t: '먹은 약 사진', s: '약 먹을 때 사진을 한 장 찍어 가족에게 보여 줍니다', top: true }
   ];
   function openSelfcareSheet() {
     renderSelfcareSheet();
@@ -4533,8 +4651,8 @@
           '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
         '<div class="sheet-sub">부부끼리 또는 혼자서 챙실 때, 필요한 것만 켜 두세요. <b>켠 것만</b> 이 화면에 나타나요.</div>';
     SELFCARE_ROWS.forEach(function (r) {
-      var on = !!sc[r.k];
-      html += '<button type="button" class="sc-row' + (on ? ' on' : '') + '" data-a="selfcare-toggle" data-v="' + r.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      var on = r.top ? !!st.cfg.medPhoto : !!sc[r.k];
+      html += '<button type="button" class="sc-row' + (on ? ' on' : '') + '" data-a="' + (r.top ? 'medphoto-toggle' : 'selfcare-toggle') + '" data-v="' + r.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
         '<span class="sc-ico">' + r.ico + '</span>' +
         '<span class="sc-txt"><b>' + r.t + '</b><small>' + r.s + '</small></span>' +
         '<span class="sc-switch' + (on ? ' on' : '') + '" aria-hidden="true"><span></span></span>' +
@@ -4566,6 +4684,7 @@
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
     html += pharmFoot(st);
     html += '<div class="footnote">' + (st.cfg.elder ? esc(whoOf(st)) + ' · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
+    html += photoOverlay(st);
     return html;
   }
 
@@ -4687,6 +4806,7 @@
         (s.meal && meal ? '<span class="s-badge">' + esc(meal) + '</span>' : '') +
         (cycleLabel(cfg, s.id) ? '<span class="s-badge cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
         (stq && stq.cls ? '<span class="s-badge wait">' + stq.text + '</span>' : '') +
+        (dayPhoto(d, s.id) ? phThumbBtn(day, s.id, dayPhoto(d, s.id), 's-ph') : '') +
         '<span class="s-time">' + tag + '</span>' +
       '</div>';
     });
@@ -4730,7 +4850,9 @@
     else {
       html += '<ul class="timeline">';
       ev.forEach(function (o) {
-        html += '<li><span class="tt">' + fmtHM(o.t) + '</span><span class="tx">' + esc(eventLabel(o, st)) + '</span></li>';
+        html += '<li><span class="tt">' + fmtHM(o.t) + '</span><span class="tx">' + esc(eventLabel(o, st)) + '</span>' +
+          (o.k === 'slotphoto' && o.ph ? '<img class="tl-ph" src="' + esc(o.ph) + '" alt="' + esc(slotLabel(o.slot)) + ' 약 사진" data-a="photo-view" data-day="' + esc(o.date) + '" data-slot="' + esc(o.slot) + '" role="button" tabindex="0">' : '') +
+          '</li>';
       });
       html += '</ul>';
     }
@@ -5543,6 +5665,17 @@
     return html;
   }
 
+  /* v5.1 먹은 약 사진 — 가족·요양보호사 설정 (방 전체 설정, 누르면 바로 저장) */
+  function settingsMedPhoto(st) {
+    var on = !!(st.cfg && st.cfg.medPhoto);
+    return '<div class="card medphoto-card"><h3>📸 먹은 약 사진 찍어두기<span class="side">' + (on ? '켜짐' : '꺼짐') + '</span></h3>' +
+      '<div class="row-line"><span class="r-lab">복약 칸에 [📸 약 사진] 버튼 보이기</span>' +
+        '<button type="button" class="switch' + (on ? ' on' : '') + '" data-a="medphoto-toggle" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="먹은 약 사진 버튼 ' + (on ? '끄기' : '켜기') + '"></button></div>' +
+      '<div class="footnote" style="text-align:left">켜면 <b>요양보호사·어르신 화면</b> 복약 칸에 [📸 약 사진] 버튼이 생깁니다. 약을 먹기 전에 찍어도, 체크한 뒤에 찍어도 그 끼니에 붙고, 가족 화면에서 썸네일을 누르면 <b>크게 보기·지우기</b>가 됩니다.<br>' +
+        '사진은 폰에서 <b>최대 변 640px·JPEG</b>로 줄여 저장해요 (1장 보통 10~60KB). 끄면 버튼만 숨고 이미 찍은 사진은 그대로 보입니다.</div>' +
+    '</div>';
+  }
+
   function settingsTab(st) {
     /* 초안이 '손대지 않은 상태'면 최신 방 설정을 그대로 따라갑니다.
        (데이터가 늦게 도착하거나 다른 기기에서 설정이 바뀌었을 때 옛 값으로 덮어쓰는 것을 막음) */
@@ -5675,6 +5808,9 @@
     html += settingsVitals(st);
     /* v4.4 어르신 화면 스스로 관리 */
     html += settingsSelfcare(st);
+
+    /* v5.1 먹은 약 사진 토글 */
+    html += settingsMedPhoto(st);
 
     /* 약 사진 관리 */
     html += '<div class="card"><h3>📷 약 사진 관리<span class="side">' + st.meds.length + '개</span></h3>';
@@ -5861,10 +5997,19 @@
       var doneN = slots.filter(function (s) { return day.slots[s.id]; }).length;
       var evs = map[k].slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); }).slice(0, 8);
       html += '<div class="daygrp"><div class="dg-h"><b>' + fmtShort(k) + ' (' + DOW[parseDay(k).getDay()] + ')</b>' +
-        '<span>복약 ' + doneN + '/' + slots.length + ' · 기록 ' + map[k].length + '건</span></div>' +
-        '<ul class="timeline">';
+        '<span>복약 ' + doneN + '/' + slots.length + ' · 기록 ' + map[k].length + '건</span></div>';
+      var phIds = Object.keys(day.photos || {}).filter(function (sid) { return day.photos[sid]; });
+      if (phIds.length) {
+        html += '<div class="dg-ph">' + phIds.map(function (sid) {
+          return '<span class="dg-ph-i">' + phThumbBtn(k, sid, day.photos[sid], 'dg-ph-th') +
+            '<small>' + esc(slotLabel(sid)) + '</small></span>';
+        }).join('') + '</div>';
+      }
+      html += '<ul class="timeline">';
       evs.forEach(function (o) {
-        html += '<li><span class="tt">' + fmtHM(o.t) + '</span><span class="tx">' + esc(eventLabel(o, st)) + '</span></li>';
+        html += '<li><span class="tt">' + fmtHM(o.t) + '</span><span class="tx">' + esc(eventLabel(o, st)) + '</span>' +
+          (o.k === 'slotphoto' && o.ph ? '<img class="tl-ph" src="' + esc(o.ph) + '" alt="' + esc(slotLabel(o.slot)) + ' 약 사진" data-a="photo-view" data-day="' + esc(o.date) + '" data-slot="' + esc(o.slot) + '" role="button" tabindex="0">' : '') +
+          '</li>';
       });
       html += '</ul></div>';
     });
@@ -7325,6 +7470,37 @@
       return;
     }
     if (a === 'sr-pouch') { openPouchSheet(); return; }
+    /* v5.1 먹은 약 사진 — 설정·보기·지우기 (설정은 방 전체 cfg.medPhoto, 바로 저장) */
+    if (a === 'medphoto-toggle') {
+      var mpc = clone(st.cfg);
+      mpc.medPhoto = !mpc.medPhoto;
+      App.cfgDraft = clone(mpc);
+      App.cfgSig = JSON.stringify(mpc);
+      Sync.send({ k: 'config', v: mpc, by: roleNow(st) });
+      toast(mpc.medPhoto ? '약 사진 버튼을 켰어요 — 복약 칸에 📸가 생겼어요' : '약 사진 버튼을 껐어요 — 이미 찍은 사진은 그대로 보여요');
+      if (App.mode === 'senior') { render(); try { renderSelfcareSheet(); } catch (e) {} }
+      else render();
+      return;
+    }
+    if (a === 'photo-view') {
+      var pvDay = /^\d{4}-\d{2}-\d{2}$/.test(String(t.dataset.day || '')) ? t.dataset.day : curDay();
+      App.photoView = { day: pvDay, slot: t.dataset.slot || '' };
+      App.photoDelArm = false;
+      render();
+      return;
+    }
+    if (a === 'photo-close') { App.photoView = null; App.photoDelArm = false; render(); return; }
+    if (a === 'photo-del') {
+      var pv0 = App.photoView;
+      if (!pv0) return;
+      if (!App.photoDelArm) { App.photoDelArm = true; render(); return; }
+      Sync.send({ k: 'slotphoto', date: pv0.day, slot: pv0.slot, ph: '', t: Date.now(), by: roleNow(st) });
+      App.photoView = null;
+      App.photoDelArm = false;
+      toast('사진을 지웠어요 — 복약 체크 기록은 그대로예요');
+      render();
+      return;
+    }
     if (a === 'selfcare-toggle') {
       var sk = /^(bp|glu|pouch|schedule)$/.test(String(v || '')) ? String(v) : '';
       if (!sk) return;
@@ -7617,6 +7793,7 @@
       /* v3.4 PIN·푸시는 각자 버튼으로 바로 저장되므로, 설정 저장 때는 최신 값을 그대로 싣습니다 */
       cfg.pin = clone((st.cfg && st.cfg.pin) || DEFAULT_CONFIG.pin);
       cfg.push = clone((st.cfg && st.cfg.push) || DEFAULT_CONFIG.push);
+      cfg.medPhoto = !!(st.cfg && st.cfg.medPhoto);
       cfg.tokens = clone((st.cfg && st.cfg.tokens) || DEFAULT_CONFIG.tokens);
 
       Sync.send({ k: 'config', v: clone(cfg), by: roleNow(st) });
@@ -7668,7 +7845,28 @@
 
   document.addEventListener('change', function (e) {
     var el = e.target;
-    if (!el || !el.id) return;
+    if (!el) return;
+    /* v5.1 먹은 약 사진 — 촬영/앨범 선택 → 폰에서 줄여 바로 저장 (id가 없는 입력칸이라 먼저 처리) */
+    if (el.classList && el.classList.contains('ph-input')) {
+      var phFile = el.files && el.files[0];
+      var phSlot = String(el.dataset.slot || '');
+      var phDay = /^\d{4}-\d{2}-\d{2}$/.test(String(el.dataset.day || '')) ? el.dataset.day : curDay();
+      el.value = '';
+      if (!phFile || !phSlot) return;
+      if (!/^image\//.test(phFile.type || '')) { toast('사진 파일을 골라 주세요'); return; }
+      toast('사진을 줄이는 중…');
+      compressPhoto(phFile, function (url) {
+        if (!url) { toast('사진을 읽지 못했어요 — 다른 사진으로 해 주세요'); return; }
+        var stP = App.st || derive(Array.from(Sync.ops.values()));
+        Sync.send({ k: 'slotphoto', date: phDay, slot: phSlot, ph: url, t: opStamp(phDay, phSlot), by: roleNow(stP) });
+        fx(true);
+        toast('사진을 저장했어요 — 가족 화면에서도 볼 수 있어요');
+        if (App.mode === 'senior') { try { renderSelfcareSheet(); } catch (e) {} }
+        render();
+      });
+      return;
+    }
+    if (!el.id) return;
     if (el.id === 'dayPickInp') {
       /* v4.7 날짜 고르기 — 고르는 즉시 그 날짜로 */
       var dv = String(el.value || '');
@@ -7753,6 +7951,7 @@
     if (e.key === 'Escape') {
       closeSheet();
       closeReport();
+      if (App.photoView) { App.photoView = null; App.photoDelArm = false; render(); }
       if (App.sr) { App.sr = null; render(); }
       if (App.dayPick) { App.dayPick = false; render(); }
     }

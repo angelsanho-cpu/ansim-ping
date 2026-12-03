@@ -1783,3 +1783,63 @@ body.bigtext .slot-line{font-size:20px}
 .ph-origin b{font-weight:900;color:#0b5c34}
 .ph-origin span{flex:1;min-width:0}
 .ph-origin .po-x{flex:0 0 30px;width:30px;height:30px;border:0;border-radius:9px;background:#e3f1e8;color:#4f6b5b;font-size:12px}
+
+/* =========================================================
+   v5.1 — 📸 먹은 약 사진: 설정 토글 · 복약 칸 썸네일 · 크게 보기
+   ========================================================= */
+.dose-cell{display:flex;flex-direction:column;gap:6px;min-width:0}
+.dose-cell .dose{flex:1;width:100%}
+.dose-ph{display:flex;align-items:stretch;gap:6px;min-width:0}
+.ph-cap{
+  display:flex;align-items:center;justify-content:center;gap:5px;flex:1;min-width:0;min-height:44px;
+  padding:0 8px;border:1.5px dashed #b7c6d2;border-radius:11px;background:#f7fafc;
+  color:#33424f;font-size:13.5px;font-weight:800;line-height:1.2;cursor:pointer;text-align:center;
+}
+.ph-cap:active{background:#e9f0f5}
+.ph-cap .phc-ico{font-size:16px;line-height:1}
+.ph-cap .phc-t{overflow-wrap:anywhere}
+.dose-ph-th{
+  flex:0 0 46px;width:46px;height:44px;padding:0;border:2px solid var(--line-strong);
+  border-radius:11px;overflow:hidden;background:#eef2f5;
+}
+.dose-ph-th img{width:100%;height:100%;object-fit:cover;display:block}
+.slot-line .s-ph{
+  flex:0 0 40px;width:40px;height:40px;padding:0;margin-left:2px;border:2px solid var(--line-strong);
+  border-radius:9px;overflow:hidden;background:#eef2f5;
+}
+.slot-line .s-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.timeline .tl-ph{width:38px;height:38px;object-fit:cover;border-radius:8px;border:1px solid var(--line-strong);margin-left:auto;flex:0 0 auto}
+.dg-ph{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 8px}
+.dg-ph-i{display:flex;flex-direction:column;align-items:center;gap:2px}
+.dg-ph-i small{font-size:11.5px;font-weight:800;color:var(--muted);line-height:1.2}
+.dg-ph-th{width:46px;height:46px;padding:0;border:2px solid var(--line-strong);border-radius:10px;overflow:hidden;background:#eef2f5}
+.dg-ph-th img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* 어르신 화면 — 약 먹기 버튼 아래 사진 한 장 (선택) */
+.sr-photo{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px}
+.sr-photo-th{
+  flex:0 0 64px;width:64px;height:64px;padding:0;border:2px solid var(--line-strong);
+  border-radius:14px;overflow:hidden;background:#eef2f5;
+}
+.sr-photo-th img{width:100%;height:100%;object-fit:cover;display:block}
+.sr-photo .ph-cap{min-height:64px;font-size:19px;border-width:2px;background:#fff}
+.sr-photo .ph-cap .phc-ico{font-size:23px}
+
+/* 크게 보기 모달 (시트 z=75 · 토스트 z=80) */
+.phm{
+  position:fixed;inset:0;z-index:78;background:rgba(10,20,16,.94);overflow:auto;
+  display:flex;flex-direction:column;padding:14px 14px calc(16px + env(safe-area-inset-bottom));
+}
+.phm-top{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#fff}
+.phm-top b{font-size:18px;font-weight:900;letter-spacing:-.4px}
+.phm-x{
+  flex:0 0 auto;width:52px;height:52px;border:0;border-radius:14px;
+  background:rgba(255,255,255,.16);color:#fff;font-size:24px;line-height:1;
+}
+.phm-img{width:100%;max-height:64vh;object-fit:contain;margin:12px 0;border-radius:12px;background:#0b1512}
+.phm-meta{color:#cfe3d8;font-size:13.5px;font-weight:700;text-align:center;margin-bottom:10px}
+.phm-btns{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:auto}
+.phm-btns .btn-ghost{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.32);min-height:52px}
+.phm-btns .btn-danger{min-height:52px;background:#7a2a24;border-color:#a34a42;color:#ffd9d4}
+body.bigtext .ph-cap{font-size:15px}
+body.bigtext .sr-photo .ph-cap{font-size:21px}
