@@ -2173,3 +2173,9 @@ details.adv-card .push-warn{background:#FFFDF5;border-color:#FDE68A}
 .vt-vl{font-size:11px}
 .dg-ph-i small{font-size:11.5px}
 .room-sw i{font-size:11px}
+
+/* v5.2 — 체험(데모) 바도 같은 톤으로 (실사용 화면에는 나오지 않음) */
+.demo-bar{background:#F5F8FD;border:1px solid #DCE7F7;border-radius:14px}
+.demo-bar .db-t{color:#41516A}
+.demo-bar .db-tabs button{border:1px solid #DCE6F0;border-radius:10px;background:#fff;color:#516176;font-weight:800}
+.demo-bar .db-tabs button.on{background:var(--green);border-color:var(--green);color:#fff;box-shadow:0 2px 6px rgba(4,120,87,.2)}
