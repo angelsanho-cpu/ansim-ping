@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v5.3';
+  var BUILD = 'v5.4';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1699,7 +1699,10 @@
     changed: function () {
       var self = this;
       if (this._renderTimer) return;
-      this._renderTimer = setTimeout(function () { self._renderTimer = null; render(); }, 30);
+      /* v5.4 카메라에서 막 돌아온 순간에는 사진이 넘어오기 전에 화면을 다시 그리지 않도록
+         잠깐(최대 1.5초) 미룹니다 — change 이벤트가 먼저 오면 바로 풉니다 */
+      var hold = (App && App.renderHoldUntil ? App.renderHoldUntil : 0) - Date.now();
+      this._renderTimer = setTimeout(function () { self._renderTimer = null; render(); }, hold > 0 ? hold + 30 : 30);
     },
     setStatus: function (s) { this.status = s; updateSyncChip(); },
 
@@ -2212,6 +2215,9 @@
     lastCfgBy: null,     /* 마지막 약 설정을 바꾼 사람 { by, t } */
     /* ---- v5.0 ---- */
     pw: null,            /* 무료 웹 푸시 상태 { checked, busy, sub, perm, msg, at } */
+    /* ---- v5.4 ---- */
+    pendingSlotPhoto: null,  /* 사진을 고르는 중인 복약 칸 { day, slot, at } — 화면 밖 고정 입력칸과 짝 */
+    renderHoldUntil: 0,      /* 카메라에서 돌아온 직후 새로 그리기를 잠깐 미루는 시각 */
     /* ---- v4.9 ---- */
     pharm: false,        /* ?mode=pharmacy 약국 발급 도우미 */
     phForm: null,        /* 발급 도우미 입력값 */
@@ -4274,11 +4280,48 @@
       '<img src="' + esc(p.ph) + '" alt="' + esc(slotLabel(sid)) + ' 약 사진"></button>';
   }
   function phCapLabel(day, sid, txt) {
-    return '<label class="ph-cap">' +
+    return '<button type="button" class="ph-cap" data-a="photo-take" data-day="' + esc(day) + '" data-slot="' + esc(sid) + '" aria-label="' + esc(slotLabel(sid)) + ' 약 사진 찍기">' +
       '<span class="phc-ico" aria-hidden="true">📸</span>' +
       '<span class="phc-t">' + esc(txt || '약 사진') + '</span>' +
-      '<input type="file" class="ph-input" accept="image/*" capture="environment" data-day="' + esc(day) + '" data-slot="' + esc(sid) + '" aria-label="' + esc(slotLabel(sid)) + ' 약 사진 찍기" hidden>' +
-    '</label>';
+    '</button>';
+  }
+
+  /* v5.4 카메라에서 돌아올 때 사진이 앱으로 넘어오지 않던 문제 —
+     예전에는 복약 칸마다 <input type="file">을 그려 두어서, 카메라를 다녀오는 사이
+     visibilitychange → 다시 그리기가 일어나면 입력칸이 새것으로 바뀌며 고른 사진이 사라졌습니다.
+     이제 화면 밖에 입력칸을 **한 번만** 만들어 두고, 누른 칸(날짜·끼니)만 기억합니다. */
+  function slotPhotoInput() {
+    var el = document.getElementById('globalSlotPhotoInput');
+    if (el) return el;
+    el = document.createElement('input');
+    el.type = 'file';
+    el.id = 'globalSlotPhotoInput';
+    el.setAttribute('accept', 'image/*');
+    el.setAttribute('capture', 'environment');
+    el.setAttribute('aria-hidden', 'true');
+    el.tabIndex = -1;
+    /* display:none 은 일부 안드로이드 웹뷰에서 click() 이 막혀 화면 밖으로 둡니다 */
+    el.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    (document.body || document.documentElement).appendChild(el);
+    return el;
+  }
+  /* 고른 칸을 너무 오래 들고 있지 않습니다 (카메라를 취소하고 잊어버린 경우) */
+  function slotPhotoPending() {
+    var p = App.pendingSlotPhoto;
+    if (!p || !p.slot) return null;
+    if (p.at && Date.now() - p.at > 120000) { App.pendingSlotPhoto = null; return null; }
+    return p;
+  }
+  /* v5.4 안드로이드 카메라·갤러리가 file.type 을 비우거나 octet-stream 으로 주는 경우가 있어
+     형식이 확실히 이미지가 아니라고 나올 때만 막고, 모를 때는 실제로 열리는지(compressPhoto)에 맡깁니다. */
+  function isImageFile(file) {
+    var t = String((file && file.type) || '').toLowerCase();
+    if (t.indexOf('image/') === 0) return true;
+    if (t && t !== 'application/octet-stream') return false;   /* 동영상·문서 등 확실히 다른 형식 */
+    var n = String((file && file.name) || '');
+    if (!n) return true;
+    if (/\.(jpe?g|png|gif|webp|bmp|heic|heif|avif)$/i.test(n)) return true;
+    return !/\.[a-z0-9]{2,5}$/i.test(n);   /* 확장자가 없으면 열어 보고 판단 */
   }
   function photoOverlay(st) {
     var pv = App.photoView;
@@ -7678,6 +7721,23 @@
       render();
       return;
     }
+    /* v5.4 📸 약 사진 — 어느 칸 사진인지 기억해 두고 화면 밖 고정 입력칸을 눌러 카메라/앨범을 엽니다.
+       (입력칸이 다시 그리기와 무관하게 살아 있어, 카메라에서 돌아올 때 사진이 끊기지 않습니다) */
+    if (a === 'photo-take') {
+      var pDay = /^\d{4}-\d{2}-\d{2}$/.test(String(t.dataset.day || '')) ? t.dataset.day : curDay();
+      var pSlot = String(t.dataset.slot || '');
+      if (!pSlot) return;
+      App.pendingSlotPhoto = { day: pDay, slot: pSlot, at: Date.now() };
+      var pInp = slotPhotoInput();
+      try {
+        pInp.value = '';
+        pInp.click();
+      } catch (err) {
+        App.pendingSlotPhoto = null;
+        toast('이 브라우저에서는 사진을 고를 수 없어요 — 사진은 앨범에서 고를 수 있어요');
+      }
+      return;
+    }
     if (a === 'photo-close') { App.photoView = null; App.photoDelArm = false; render(); return; }
     if (a === 'photo-del') {
       var pv0 = App.photoView;
@@ -8032,29 +8092,55 @@
     }
   });
 
+  /* v5.4 화면 밖 고정 입력칸이 사진을 받으면 여기서 처리합니다.
+     · 어느 칸(날짜·끼니)인지는 [📸 약 사진]을 누를 때 기억해 둔 값으로 정합니다
+     · 사진을 다 읽은 뒤에 입력칸을 비웁니다 — 읽는 도중 비우면 사진이 사라지는 기기가 있었습니다 */
+  function handleSlotPhoto(el) {
+    var file = el && el.files && el.files[0];
+    var pend = slotPhotoPending();
+    var clearInput = function () { try { el.value = ''; } catch (e) {} };
+    if (!file) {
+      /* 카메라·앨범만 열었다 닫은 경우 */
+      App.pendingSlotPhoto = null;
+      App.renderHoldUntil = 0;
+      return;
+    }
+    if (!pend) { clearInput(); return; }
+    var phDay = /^\d{4}-\d{2}-\d{2}$/.test(String(pend.day || '')) ? pend.day : curDay();
+    var phSlot = String(pend.slot || '');
+    if (!phSlot || !isImageFile(file)) {
+      clearInput();
+      App.pendingSlotPhoto = null;
+      App.renderHoldUntil = 0;
+      if (phSlot) toast('사진 파일을 골라 주세요');
+      render();
+      return;
+    }
+    toast('사진을 줄이는 중…');
+    compressPhoto(file, function (url) {
+      clearInput();
+      App.pendingSlotPhoto = null;
+      App.renderHoldUntil = 0;
+      if (!url) {
+        toast('사진을 읽지 못했어요 — 다른 사진으로 해 주세요');
+        render();
+        return;
+      }
+      var stP = App.st || derive(Array.from(Sync.ops.values()));
+      Sync.send({ k: 'slotphoto', date: phDay, slot: phSlot, ph: url, t: opStamp(phDay, phSlot), by: roleNow(stP) });
+      fx(true);
+      toast('사진을 저장했어요 — 가족 화면에서도 볼 수 있어요' +
+        (Sync.adapter === 'demo' ? ' (체험 모드라 이 기기에만 저장돼요)' : ''));
+      if (App.mode === 'senior') { try { renderSelfcareSheet(); } catch (e) {} }
+      render();
+    });
+  }
+
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (!el) return;
-    /* v5.1 먹은 약 사진 — 촬영/앨범 선택 → 폰에서 줄여 바로 저장 (id가 없는 입력칸이라 먼저 처리) */
-    if (el.classList && el.classList.contains('ph-input')) {
-      var phFile = el.files && el.files[0];
-      var phSlot = String(el.dataset.slot || '');
-      var phDay = /^\d{4}-\d{2}-\d{2}$/.test(String(el.dataset.day || '')) ? el.dataset.day : curDay();
-      el.value = '';
-      if (!phFile || !phSlot) return;
-      if (!/^image\//.test(phFile.type || '')) { toast('사진 파일을 골라 주세요'); return; }
-      toast('사진을 줄이는 중…');
-      compressPhoto(phFile, function (url) {
-        if (!url) { toast('사진을 읽지 못했어요 — 다른 사진으로 해 주세요'); return; }
-        var stP = App.st || derive(Array.from(Sync.ops.values()));
-        Sync.send({ k: 'slotphoto', date: phDay, slot: phSlot, ph: url, t: opStamp(phDay, phSlot), by: roleNow(stP) });
-        fx(true);
-        toast('사진을 저장했어요 — 가족 화면에서도 볼 수 있어요');
-        if (App.mode === 'senior') { try { renderSelfcareSheet(); } catch (e) {} }
-        render();
-      });
-      return;
-    }
+    /* v5.4 먹은 약 사진 — 화면 밖 고정 입력칸 하나로 받습니다 (다시 그려져도 사라지지 않음) */
+    if (el.id === 'globalSlotPhotoInput') { handleSlotPhoto(el); return; }
     if (!el.id) return;
     if (el.id === 'dayPickInp') {
       /* v4.7 날짜 고르기 — 고르는 즉시 그 날짜로 */
@@ -8161,6 +8247,9 @@
     App.inApp = ui.inApp;
     App.ios = ui.ios;
     App.standalone = ui.standalone;
+    /* v5.4 먹은 약 사진 입력칸은 화면(#app) 밖에 한 번만 만들어 둡니다 —
+       카메라를 다녀와 화면이 다시 그려져도 입력칸이 살아 있어 사진이 끊기지 않습니다 */
+    slotPhotoInput();
 
     /* v4.9 새 버전이 이 기기에 적용되면 화면에 알려 줍니다.
        처음 설치(controller 없음)일 때는 "새 버전"이 아니므로 알리지 않습니다. */
@@ -8286,6 +8375,9 @@
         Sync.stopPoll();
         return;
       }
+      /* v5.4 카메라에서 사진을 찍고 돌아온 순간 — 사진이 앱으로 넘어오기 전에 화면을 다시 그리면
+         고른 사진을 잃을 수 있어 1.5초만 미룹니다. change 이벤트가 먼저 오면 바로 풀립니다. */
+      if (slotPhotoPending()) App.renderHoldUntil = Date.now() + 1500;
       Sync.changed();
       if (!navigator.onLine) { Sync.setStatus('offline'); return; }
       if (Sync.adapter === 'supabase') {
