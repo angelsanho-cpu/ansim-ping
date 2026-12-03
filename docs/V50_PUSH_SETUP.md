@@ -41,6 +41,7 @@ Supabase 대시보드 → **SQL Editor** → 아래 파일 전체를 붙여넣�
 ```
 supabase/ansim_ping_v50_push.sql
 supabase/ansim_ping_v55_push_fix.sql   ← v5.5 필수, 반드시 v50 바로 다음에
+supabase/ansim_ping_v56_hardening.sql  ← v5.6 운영 안전장치(인덱스·보유기간 정리·사용량·방 생성 한도), 마지막
 ```
 
 > ⚠️ **v5.5 필수 보정** — `v50_push.sql` 만 실행하면 알림이 한 번도 울리지 않습니다(PostgreSQL 16 재현).
@@ -48,6 +49,7 @@ supabase/ansim_ping_v55_push_fix.sql   ← v5.5 필수, 반드시 v50 바로 다
 > 미복용 리마인드는 조각 설정 기록이 하나라도 뒤에 오면 0건이 됩니다.
 > `ansim_ping_v55_push_fix.sql` 이 두 함수를 고치고, 격일·주 1회 약과 '체크 후 취소'까지 앱과 같게 판단합니다.
 > 앱도 v5.5(`app.js?v=72`)부터 매개변수 이름 `p_p256dh` 로 보냅니다 — v5.4 앱은 서버를 고쳐도 404 가 납니다.
+> v5.6(`app.js?v=73`)은 여기에 더해 인덱스·180일 정리 함수·방별 사용량 뷰·방 생성 한도 함수를 `ansim_ping_v56_hardening.sql` 로 추가합니다.
 
 만드는 것:
 
