@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v5.6';
+  var BUILD = 'v5.7';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -294,7 +294,7 @@
     reader.readAsDataURL(file);
   }
 
-  /* 짧은 결정적 해시 — ntfy 토픽 이름을 방 번호 대신 난수처럼 보이게 */
+  /* 짧은 결정적 해시 — 토픽·방 이름을 방 번호 대신 난수처럼 보이게 */
   function fnv16(s) {
     var h1 = 0x811c9dc5, h2 = 0x1b873593;
     String(s).split('').forEach(function (c) {
@@ -602,8 +602,8 @@
     tokenOnly: false,
     /* v3.4 방 잠금 — h: PIN 4자리 해시(이 기기 화면을 가리는 잠금), seniorFree: 어르신 화면은 PIN 없이 */
     pin: { on: false, h: '', seniorFree: true },
-    /* v3.4 백그라운드 푸시 — ntfy.sh 토픽 (토픽 이름 자체가 비밀번호 역할)
-       v4.7 noname: 알림 본문에 성함을 넣지 않기 (ntfy 토픽은 이름을 아는 사람이면 볼 수 있음) */
+    /* v3.4 푸시 — v5.7부터 발송은 웹 푸시(Edge Function) 한 경로입니다.
+       v4.7 noname: 알림 문구에 성함을 넣지 않기 */
     push: { on: true, topic: '', noname: false },
     /* v4.7 우리 약국 — 어르신·자녀 화면 꼬리말과 진료 요약서에 함께 표시 (비어 있으면 표시 안 함) */
     pharmacy: { name: '', phone: '', addr: '' },
@@ -672,9 +672,7 @@
     key: 'sb_publishable_-jX_Oqp3PZ1ZOseT0dbODg_6iUHSsol',
     table: 'ansim_ping_rooms'
   };
-  /* v3.4 백그라운드 푸시 — ntfy.sh 에 토픽으로 발행 (구독은 폰 ntfy 앱) */
-  var PUSH_URL = 'https://ntfy.sh';
-  /* v5.0 무료 웹 푸시 — VAPID 공개키(서버 시크릿의 비밀키와 짝) + Edge Function 주소 */
+  /* v5.0 웹 푸시 — VAPID 공개키(서버 시크릿의 비밀키와 짝) + Edge Function 주소 */
   var VAPID_PUBLIC = 'BBTuGRHeOyEq7yw0K3Pmsl0tha0uwI2AIlWKAuEStt3fzqwlogtJczezcJtjStwUtc0nD1scqwfVCzZfksO_6iI';
   var PUSH_FN = SUPA.url.replace(/\/$/, '') + '/functions/v1/ansim-push';
   var PW_KEY = 'ansim:webpush:';
@@ -1779,7 +1777,7 @@
         return;
       }
       this.stopPoll();
-      /* v4.1 — 공개 중계(ntfy)로 건강정보를 넘기던 대체 경로를 없앴습니다.
+      /* v4.1 — 공개 중계로 건강정보를 넘기던 대체 경로를 없앴습니다.
          서버에 못 붙으면 이 기기에 저장하고, 연결되면 대기 큐로 다시 보냅니다. */
       this.adapter = 'local';
       this.setStatus(navigator.onLine ? 'local' : 'offline');
@@ -2233,7 +2231,7 @@
     newRoomTip: '',      /* 방을 막 만든 기기 — 가족 링크 보관 안내 */
     lastCfgBy: null,     /* 마지막 약 설정을 바꾼 사람 { by, t } */
     /* ---- v5.0 ---- */
-    pw: null,            /* 무료 웹 푸시 상태 { checked, busy, sub, perm, msg, at } */
+    pw: null,            /* 웹 푸시 상태 { checked, busy, sub, perm, msg, at } */
     /* ---- v5.4 ---- */
     pendingSlotPhoto: null,  /* 사진을 고르는 중인 복약 칸 { day, slot, at } — 화면 밖 고정 입력칸과 짝 */
     renderHoldUntil: 0,      /* 카메라에서 돌아온 직후 새로 그리기를 잠깐 미루는 시각 */
@@ -2602,7 +2600,7 @@
       '</label>' +
       '<label class="cs-chk' + (b ? ' on' : '') + '">' +
         '<input type="checkbox" id="csB" data-a="cs-b"' + (b ? ' checked' : '') + '>' +
-        '<span><b>(필수)</b> 이 기록이 <b>클라우드(Supabase)</b>에 저장되고, 알림을 켜면 <b>ntfy</b>로 전송되는 것에 동의해요.' +
+        '<span><b>(필수)</b> 이 기록이 <b>클라우드(Supabase)</b>에 저장되고, 알림을 켜면 <b>알림 서비스</b>로 전송되는 것에 동의해요.' +
         '<i>서버가 국외에 있을 수 있어요 · 처리방침에 상세히 적었어요</i></span>' +
       '</label>' +
       '<div class="cs-note">본 서비스는 복약·일정 <b>기록 도구</b>이며 의학적 진단·처방을 대신하지 않아요. 기록은 언제든 [설정]에서 내려받거나 지울 수 있어요.</div>' +
@@ -2663,14 +2661,8 @@
     }
     var active = document.activeElement;
     var keep = active && active.id ? { id: active.id, val: active.value, pos: active.selectionStart } : null;
-    /* v5.2 고급 설정(ntfy)을 펼쳐 둔 채 토글해도 다시 접히지 않게 */
-    var advOpen = !!App.advOpen || !!document.querySelector('details.adv-card[open]');
     $('#app').innerHTML = App.mode === 'senior' ? renderSenior(st)
       : App.mode === 'family' ? renderFamily(st) : renderCaregiver(st);
-    if (advOpen && App.tab === 'settings') {
-      var advEl = document.querySelector('details.adv-card');
-      if (advEl) advEl.open = true;
-    }
     updateSyncChip();
     if (keep) {
       var el = document.getElementById(keep.id);
@@ -3150,38 +3142,16 @@
     '</div>';
   }
 
-  /* ---------------- v3.4 ntfy 백그라운드 푸시 ---------------- */
-  function pushCfg(st) {
-    var p = (st && st.cfg && st.cfg.push) || {};
-    var topic = String(p.topic || '').trim();
-    return { on: p.on !== false, topic: /^[A-Za-z0-9_-]{3,64}$/.test(topic) ? topic : '', raw: topic, noname: !!p.noname };
-  }
-  /* 실패해도 복약 체크는 그대로 — 기다리지 않고 보내고, 결과는 테스트 버튼에서만 확인합니다 */
-  function ntfySend(topic, title, message, tags) {
-    var t = String(topic || '').trim();
-    if (!/^[A-Za-z0-9_-]{3,64}$/.test(t)) return Promise.resolve(false);
-    try {
-      return fetch(PUSH_URL + '/', {
-        method: 'POST',
-        body: JSON.stringify({ topic: t, title: title, message: message, tags: tags || ['pill'] })
-      }).then(function (r) { return r.ok; }).catch(function () { return false; });
-    } catch (e) { return Promise.resolve(false); }
-  }
-  function pushNotify(st, title, message, tags) {
-    var pc = pushCfg(st);
-    if (!pc.on || !pc.topic) return;
-    ntfySend(pc.topic, title, message, tags);
-  }
-  /* v4.7 — ntfy 토픽은 이름을 아는 사람이면 볼 수 있으므로 성함을 빼는 선택 */
+  /* v4.7 — 알림 문구에 성함을 빼는 선택 */
   function pushWho(st) {
     var p = (st && st.cfg && st.cfg.push) || {};
     return p.noname ? '복약 체크' : whoOf(st);
   }
 
-  /* ---------------- v5.0 무료 웹 푸시 (이 기기) ---------------- */
-  /* ntfy 앱 설치·공개 토픽 없이, 이 브라우저가 직접 구독합니다.
+  /* ---------------- v5.0 웹 푸시 (이 기기) ---------------- */
+  /* v5.0 웹 푸시 — 이 브라우저가 직접 구독합니다.
      - 구독 정보(endpoint·키)는 서버 ansim_push_subs 에만 쌓이고, 방 열쇠로만 저장·삭제됩니다
-     - 앱을 닫아도 잠금 화면에 오고, 누르면 그 방이 열립니다 (FCM/APNs 경유, 비용 0원)
+     - 앱을 닫아도 잠금 화면에 오고, 누르면 그 방이 열립니다 (FCM/APNs 경유)
      - 실패해도 복약 체크·기록은 그대로 저장됩니다 (조용히 넘어감) */
   function pwState() {
     if (!App.pw) App.pw = { checked: false, busy: false, sub: null, perm: 'default', msg: '', at: 0 };
@@ -3249,7 +3219,7 @@
     var s = pwState();
     if (s.busy) return;
     if (pwIOSBlocked()) { toast('아이폰은 공유(□↑) → 홈 화면에 추가로 설치한 뒤 이 화면을 다시 열어 주세요', 6000); return; }
-    if (!pwSupported()) { toast('이 브라우저는 무료 푸시 알림을 지원하지 않아요 — 캘린더 알림이나 설정 맨 아래 고급 설정(ntfy)을 써 주세요', 5500); return; }
+    if (!pwSupported()) { toast('이 브라우저는 푸시 알림을 지원하지 않아요 — 일정의 [폰 캘린더에 저장]을 대신 써 주세요', 5500); return; }
     if (Sync.room === DEMO_ROOM) { toast('데모 방은 체험용이라 푸시 구독을 저장하지 않아요 — 실제 방에서 켜 주세요', 5000); return; }
     if (!navigator.onLine) { toast('인터넷에 연결한 뒤 다시 눌러 주세요'); return; }
     if (typeof PushManager === 'undefined') { toast('이 브라우저는 푸시 구독을 지원하지 않아요'); return; }
@@ -3290,7 +3260,7 @@
         if (r && r.ok && r.data && r.data.ok) {
           lsSet(PW_KEY + Sync.room, (s.sub && s.sub.endpoint) || '1');
           s.msg = '';
-          toast('🔔 이 기기에 무료 푸시 알림을 켰어요 — [🧪 테스트]로 확인해 보세요', 5000);
+          toast('🔔 이 기기에 푸시 알림을 켰어요 — [🧪 테스트]로 확인해 보세요', 5000);
         } else {
           s.msg = (r && r.status === 404)
             ? '구독은 만들었지만 서버에 저장하지 못했어요 — 관리자가 supabase/ansim_ping_v50_push.sql 을 실행해야 해요.'
@@ -3483,7 +3453,7 @@
     if (step === 1) {
       return '<svg class="pg-svg" viewBox="0 0 340 190" role="img" aria-label="설정에서 이 기기 푸시 알림 켜기를 누르는 그림">' +
         '<rect x="16" y="64" width="308" height="118" rx="18" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>' +
-        '<text x="36" y="92" font-size="13.5" font-weight="800" fill="#0F172A">🔔 무료 푸시 알림</text>' +
+        '<text x="36" y="92" font-size="13.5" font-weight="800" fill="#0F172A">🔔 푸시 알림</text>' +
         '<text x="36" y="112" font-size="12" font-weight="700" fill="#55657A">잠금 화면에 와요</text>' +
         '<rect x="30" y="124" width="280" height="44" rx="12" fill="none" stroke="#A7F3D0" stroke-width="3"/>' +
         '<rect x="36" y="130" width="268" height="32" rx="9" fill="#047857"/>' +
@@ -3533,7 +3503,7 @@
     { s: 3, t: '안심핑 아이콘으로 열고 [🔔 알림 켜기] → [허용]', d: '사파리 탭에서 그냥 열면 알림이 오지 않아요. 꼭 <b>홈 화면 아이콘</b>으로 열어 주세요.' }
   ];
   var PG_AND = [
-    { s: 1, t: '크롬·삼성인터넷에서 [🔔 이 기기 푸시 알림 켜기] 누르기', d: '⚙️ 설정 → <b>🔔 무료 푸시 알림</b> 카드 안에 있어요.' },
+    { s: 1, t: '크롬·삼성인터넷에서 [🔔 이 기기 푸시 알림 켜기] 누르기', d: '⚙️ 설정 → <b>🔔 푸시 알림</b> 카드 안에 있어요.' },
     { s: 2, t: '화면 위 팝업에서 [허용] 누르기', d: '‘알림을 표시하도록 허용할까요?’가 뜨면 <b>허용</b>을 눌러 주세요. 이 한 번이면 끝나요.' },
     { s: 3, t: '(차단됐다면) 주소창 옆 자물쇠 → 권한 → 알림 허용', d: '한 번 차단하면 팝업이 다시 뜨지 않아요. 주소창 [🔒] → <b>권한</b> → 알림을 <b>허용</b>으로 바꿔 주세요.' }
   ];
@@ -3792,7 +3762,7 @@
     } else {
       html += '<div class="rep-none">설정에 등록된 약이 없어요.</div>';
     }
-    if (rep.caution) html += '<div class="rep-kv"><span class="k">약사 메모</span><span class="v">' + esc(rep.caution) + '</span></div>';
+    if (rep.caution) html += '<div class="rep-kv"><span class="k">복약 메모</span><span class="v">' + esc(rep.caution) + '</span></div>';
     html += '</section>';
 
     html += '<section class="rep-sec"><h2>3. 혈압 · 혈당</h2>';
@@ -3817,7 +3787,7 @@
     var any = false;
     if (rep.caution) {
       any = true;
-      html += '<div class="rep-kv"><span class="k">약사 주의</span><span class="v">' + esc(rep.caution) + '</span></div>';
+      html += '<div class="rep-kv"><span class="k">복약 주의</span><span class="v">' + esc(rep.caution) + '</span></div>';
     }
     if (rep.prn.length) {
       any = true;
@@ -3868,7 +3838,7 @@
     L.push('2) 복용 약 목록');
     if (rep.medTable.length) rep.medTable.forEach(function (r) { L.push('   · ' + r.when + ' — ' + r.what); });
     else L.push('   · 없음');
-    if (rep.caution) L.push('   · 약사 메모: ' + rep.caution);
+    if (rep.caution) L.push('   · 복약 메모: ' + rep.caution);
     L.push('');
     if (rep.bp.n) {
       var h = rep.bp.hi, l = rep.bp.lo;
@@ -3879,7 +3849,7 @@
       L.push('   혈당 평균 ' + rep.glu.avg + ' mg/dL · 최고 ' + gh.val + (gh.when || '') + ' (' + repDayShort(dayKey(new Date(gh.t))) + ') · 최저 ' + gl.val + (gl.when || '') + ' (' + repDayShort(dayKey(new Date(gl.t))) + ') · ' + rep.glu.n + '회');
     } else { L.push('   혈당 기록 없음'); }
     var etc = [];
-    if (rep.caution) etc.push('약사 주의: ' + rep.caution);
+    if (rep.caution) etc.push('복약 주의: ' + rep.caution);
     if (rep.prn.length) etc.push('필요시 약 ' + rep.prn.map(function (p) { return p.label + ' ' + p.n + '회'; }).join(' · '));
     if (rep.meds.length) etc.push('다른 약 ' + rep.meds.map(function (p) { return p.label + ' ' + p.n + '회'; }).join(' · '));
     if (rep.warnDays) etc.push('컨디션 확인필요 ' + rep.warnDays + '일');
@@ -4525,7 +4495,7 @@
     }
 
     if (cfg.caution) {
-      html += '<div class="caution"><b>💊 약사 주의사항</b><span>' + esc(cfg.caution) + '</span></div>';
+      html += '<div class="caution"><b>💊 복약 주의사항</b><span>' + esc(cfg.caution) + '</span></div>';
     }
 
     /* 컨디션 */
@@ -4802,7 +4772,7 @@
         '방금 누른 거 실수예요<small id="srUndoCd">취소하기 · ' + leftS + '초 안에 누르면 되돌려요</small></button>';
     }
 
-    /* v4.7 약사가 남긴 한마디 — 약을 먹는 사람 화면에 가장 크게 */
+    /* v4.7 복약 주의사항 — 약을 먹는 사람 화면에 가장 크게 */
     html += srCaution(st);
 
     /* v4.4 스스로 관리 — 켠 것만 (혈압 일지·혈당 일지) */
@@ -4835,11 +4805,11 @@
     return html;
   }
 
-  /* v4.7 — 약사가 남긴 한마디 (어르신 화면) */
+  /* v4.7 — 복약 주의사항 (어르신 화면) */
   function srCaution(st) {
     var c = String((st.cfg && st.cfg.caution) || '').trim();
     if (!c) return '';
-    return '<div class="sr-caution"><div class="src-lab">💊 약사가 남긴 한마디</div><div class="src-txt">' + esc(c) + '</div></div>';
+    return '<div class="sr-caution"><div class="src-lab">💊 복약 주의사항</div><div class="src-txt">' + esc(c) + '</div></div>';
   }
 
   /* ---- 어르신: 다른 약 찾기 / 혈압·혈당 ---- */
@@ -5044,7 +5014,7 @@
       late.map(function (s) {
         return '<div class="mc-row"><b>' + s.ico + ' ' + s.label + '약</b><span>예정 ' + slotClock(st.cfg, s.id) + ' · ' + slotState(st.cfg, s.id).text + '</span></div>';
       }).join('') +
-      '<div class="mc-note">이 화면은 열었을 때의 기록을 보여 줄 뿐이에요. <b>🔔 무료 푸시 알림</b>을 켜 두면 약 시각이 지났을 때 <b>잠금 화면</b>으로 알려 드려요. (아이폰은 홈 화면에 추가 후)</div>' +
+      '<div class="mc-note">이 화면은 열었을 때의 기록을 보여 줄 뿐이에요. <b>🔔 푸시 알림</b>을 켜 두면 약 시각이 지났을 때 <b>잠금 화면</b>으로 알려 드려요. (아이폰은 홈 화면에 추가 후)</div>' +
       /* v5.5 설명만 있고 가는 길이 없던 것 — 바로 알림 설정으로 */
       ((App.pw && App.pw.sub) ? '' : '<button type="button" class="btn-ghost mc-go" data-a="goto-push">🔔 잠금 화면 알림 켜러 가기</button>') +
     '</div>';
@@ -5063,7 +5033,7 @@
     html += handoverCard(st, day, false);
     html += thanksCard(st);
     if (cfg.caution) {
-      html += '<div class="caution"><b>💊 약사 주의사항</b><span>' + esc(cfg.caution) + '</span></div>';
+      html += '<div class="caution"><b>💊 복약 주의사항</b><span>' + esc(cfg.caution) + '</span></div>';
     }
     /* 정규 복약 — 확인 (지난 날짜는 눌러서 보완) */
     html += '<div class="card"><h3>💊 ' + (isToday ? '오늘 정규 복약' : fmtShort(day) + ' 정규 복약') +
@@ -5667,14 +5637,16 @@
     var s = pwState();
     var sup = pwSupported();
     var on = !!s.sub;
-    var html = '<div class="card"><h3>🔔 무료 푸시 알림<span class="side">이 기기</span></h3>';
-    html += '<div class="push-sub">앱을 닫아 두어도 <b>잠금 화면</b>에 와요. ntfy 앱 설치·공개 토픽 없이 이 브라우저가 직접 받고, 누르면 그 방이 열립니다. <b>0원</b>이에요.</div>';
+    var pcfg = App.cfgDraft || st.cfg;
+    var pu = Object.assign({}, DEFAULT_CONFIG.push, pcfg.push || {});
+    var html = '<div class="card"><h3>🔔 푸시 알림<span class="side">이 기기</span></h3>';
+    html += '<div class="push-sub">앱을 닫아 두어도 <b>잠금 화면</b>에 알림이 와요. 알림을 누르면 이 방이 바로 열립니다.</div>';
     if (Sync.room === DEMO_ROOM) {
       html += '<div class="footnote" style="text-align:left">데모 방은 체험용이라 푸시 구독을 저장하지 않아요. 실제 방에서 켜 주세요.</div>';
     } else if (pwIOSBlocked()) {
       html += '<div class="push-warn">📱 <b>아이폰은 아래 공유(□↑) → 홈 화면에 추가</b> 후 이 화면을 다시 열면 켤 수 있어요. (iOS 16.4 이상 · 사파리 탭에서 바로 열면 알림이 오지 않아요)</div>';
     } else if (!sup) {
-      html += '<div class="push-warn">이 브라우저는 웹 푸시를 지원하지 않아요. 크롬(안드로이드)·사파리(아이폰 홈 화면 추가)에서 열어 주세요. 화면 맨 아래 <b>고급 설정</b>의 <b>ntfy</b>나 <b>캘린더 알림</b>을 대신 쓸 수 있어요.</div>';
+      html += '<div class="push-warn">이 브라우저는 푸시 알림을 지원하지 않아요. 크롬(안드로이드)·사파리(아이폰 홈 화면 추가)에서 열어 주세요. 대신 일정의 <b>[폰 캘린더에 저장(.ics)]</b>을 쓸 수 있어요.</div>';
     } else if (s.perm === 'denied') {
       html += '<div class="push-warn">알림이 <b>차단</b>되어 있어요. 주소창 옆 자물쇠(사이트 설정) → 알림을 <b>허용</b>으로 바꾼 뒤 다시 눌러 주세요.</div>' +
         '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="pw-on">🔁 권한 다시 확인</button>' +
@@ -5688,29 +5660,12 @@
         (s.busy ? '켜는 중…' : '🔔 이 기기 푸시 알림 켜기') + '</button>';
     }
     if (s.msg) html += '<div class="footnote" style="text-align:left;color:#a33;font-weight:700">' + esc(s.msg) + '</div>';
+    /* v5.7 알림 문구에 성함 숨기기 */
+    html += '<div class="row-line" style="border-top:1px solid #edf1f4;margin-top:10px;padding-top:10px"><span class="r-lab">알림 문구에 성함 넣지 않기</span>' +
+      '<button type="button" class="switch' + (pu.noname ? ' on' : '') + '" data-a="push-noname" aria-pressed="' + (pu.noname ? 'true' : 'false') + '" aria-label="알림 문구에 성함 넣지 않기 ' + (pu.noname ? '끄기' : '켜기') + '"></button></div>';
     /* v5.3 — 차단·미지원 상태에서도 바로 열어 볼 수 있게 항상 보이는 그림 가이드 버튼 */
     html += '<button type="button" class="btn-ghost push-guide-btn" data-a="pw-guide">📱 아이폰 · 안드로이드 설정 그림 보기</button>';
-    html += '<div class="footnote" style="text-align:left">알림 문구에는 약 시간·복약칸만 넣고, 성함은 아래 [알림에 성함 넣지 않기] 설정을 따릅니다. 폰의 배터리 절약 설정에 따라 몇 분 늦을 수 있어요.</div>';
-    return html + '</div>';
-  }
-
-  function settingsPush(st) {
-    var pc = pushCfg(st);
-    var html = '<div class="card"><h3>📲 ntfy 토픽 알림<span class="side">개발·테스트</span></h3>';
-    html += '<div class="push-warn">⚠️ 일반 사용자는 위의 <b>🔔 무료 푸시 알림</b>을 쓰세요. ntfy 토픽은 <b>이름을 아는 사람이면 누구나 구독</b>할 수 있는 공개 채널이에요. <b>[새로 만들기]</b>로 무작위 이름을 쓰고 가족에게만 알려 주세요. 알림 본문에는 약·시각이 들어갑니다.</div>';
-    html += '<div class="row-line"><span class="r-lab">알림 보내기</span>' +
-      '<button type="button" class="switch' + (pc.on ? ' on' : '') + '" data-a="push-toggle" aria-pressed="' + (pc.on ? 'true' : 'false') + '" aria-label="푸시 알림 ' + (pc.on ? '끄기' : '켜기') + '"></button></div>';
-    html += '<label class="field"><span class="lab">ntfy 토픽 이름 (영문·숫자·-·_ 3~64자)</span>' +
-      '<div class="push-row"><input id="pushTopic" type="text" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: ansim-7k2p9x4m" value="' + esc(pc.raw) + '">' +
-      '<button type="button" class="btn-ghost" data-a="push-gen">새로 만들기</button></div></label>';
-    html += '<div class="push-sub">' + (pc.topic
-      ? '폰 ntfy 앱에서 <b>ntfy.sh/' + esc(pc.topic) + '</b> 를 구독하세요'
-      : '토픽을 정하면 복약 체크·자녀 마음이 폰 알림으로 갑니다. 처음에는 [새로 만들기]를 권해요.') + '</div>';
-    html += '<div class="row-line"><span class="r-lab">알림에 성함 넣지 않기</span>' +
-      '<button type="button" class="switch' + (pc.noname ? ' on' : '') + '" data-a="push-noname" aria-pressed="' + (pc.noname ? 'true' : 'false') + '" aria-label="알림에 성함 넣지 않기 ' + (pc.noname ? '끄기' : '켜기') + '"></button></div>';
-    html += '<div class="btn-row"><button type="button" class="btn-ghost" data-a="push-test">🔔 테스트 알림</button>' +
-      '<button type="button" class="btn-ghost" data-a="push-save">토픽 저장</button></div>';
-    html += '<div class="footnote" style="text-align:left">폰에 ntfy 앱을 설치하고 같은 토픽을 구독하면, 브라우저를 닫아도 잠금 화면에 알림이 옵니다. 카카오 알림톡은 사업자 계정·발신프로필 등록이 필요해 여기서는 안내만 합니다.</div>';
+    html += '<div class="footnote" style="text-align:left">알림 문구에는 약 시간·복약칸만 넣고, 성함은 위 [알림 문구에 성함 넣지 않기] 설정을 따릅니다. 폰의 배터리 절약 설정에 따라 몇 분 늦을 수 있어요.</div>';
     return html + '</div>';
   }
 
@@ -5818,7 +5773,7 @@
       ops: opsSafe
     };
     var ok = downloadFile('ansim-' + Sync.room + '-' + dayKey() + '.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-    toast(ok ? '기록을 내려받았어요 — 방 열쇠는 들어 있지 않아요' : '내보내지 못했어요');
+    toast(ok ? '백업 파일을 저장했어요 — 방 열쇠는 들어 있지 않아요' : '저장하지 못했어요');
   }
   function csvEsc(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
   function exportCsv(st) {
@@ -5840,7 +5795,7 @@
     });
     var txt = '\ufeff' + rows.map(function (r) { return r.map(csvEsc).join(','); }).join('\r\n');
     var ok = downloadFile('ansim-' + Sync.room + '-' + dayKey() + '.csv', txt, 'text/csv;charset=utf-8');
-    toast(ok ? '표(CSV)로 내려받았어요' : '내보내지 못했어요');
+    toast(ok ? '표로 저장했어요' : '저장하지 못했어요');
   }
   function errorReport(st) {
     var errs = (window.__errs || []).slice(-10);
@@ -5921,9 +5876,9 @@
 
     html += '<div class="card"><h3>📦 내 기록 백업<span class="side">' + kb + 'KB</span></h3>' +
       '<div class="kv"><span class="k">저장 대기</span><span class="v">' + Sync.pendingCount() + '건 · 마지막 동기화 ' + lastSync + '</span></div>' +
-      '<div class="btn-row"><button type="button" class="btn-ghost" data-a="export-json">JSON으로 내려받기</button>' +
-      '<button type="button" class="btn-ghost" data-a="export-csv">표(CSV)로 내려받기</button></div>' +
-      '<div class="footnote" style="text-align:left">기기를 바꾸거나 서비스를 그만둘 때 보관하세요. <b>이 파일에는 방 열쇠(링크)가 들어 있지 않아</b> 병원·보험 제출에 쓸 수 있어요. 열쇠는 위 <b>가족 링크</b>로 따로 보관하세요.</div></div>';
+      '<div class="btn-row"><button type="button" class="btn-ghost" data-a="export-json">백업 파일 저장</button>' +
+      '<button type="button" class="btn-ghost" data-a="export-csv">표(CSV)로 저장</button></div>' +
+      '<div class="footnote" style="text-align:left">기기를 바꾸거나 서비스를 그만둘 때 보관하세요. <b>백업 파일에는 방 열쇠(링크)가 들어 있지 않아</b> 병원·보험 제출에 쓸 수 있어요. 열쇠는 위 <b>가족 링크</b>로 따로 보관하세요.</div></div>';
 
     html += '<div class="card"><h3>🗑 방 정리<span class="side">방 ' + esc(Sync.room) + '</span></h3>' +
       (roleNow(st) === 'family'
@@ -5950,7 +5905,8 @@
 
   /* v5.1 먹은 약 사진 — 가족·요양보호사 설정 (방 전체 설정, 누르면 바로 저장) */
   function settingsMedPhoto(st) {
-    var on = !!(st.cfg && st.cfg.medPhoto);
+    var cfg = App.cfgDraft || st.cfg;
+    var on = !!(cfg && cfg.medPhoto);
     return '<div class="card medphoto-card"><h3>📸 먹은 약 사진 찍어두기<span class="side">' + (on ? '켜짐' : '꺼짐') + '</span></h3>' +
       '<div class="row-line"><span class="r-lab">복약 칸에 [📸 약 사진] 버튼 보이기</span>' +
         '<button type="button" class="switch' + (on ? ' on' : '') + '" data-a="medphoto-toggle" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="먹은 약 사진 버튼 ' + (on ? '끄기' : '켜기') + '"></button></div>' +
@@ -6007,7 +5963,7 @@
       }).join('') + '</nav>';
 
     /* v5.5 자주 바꾸는 '어르신·약'을 맨 위로 */
-    html += setGroup('med', '💊 어르신·약', '성함 · 약 시간 · 알람 · 약포지 번호 · 약사 메모');
+    html += setGroup('med', '💊 어르신·약', '성함 · 약 시간 · 알람 · 약포지 번호 · 복약 주의사항');
 
     /* 어르신 */
     html += '<div class="card"><h3>👤 어르신</h3>' +
@@ -6142,8 +6098,8 @@
       '<button type="button" class="btn-ghost" data-a="add-prn">추가</button></div>';
     html += '</div>';
 
-    /* 약사 주의사항 — v4.9 자주 쓰는 문구는 칩 한 번으로 */
-    html += '<div class="card"><h3>📝 약사 주의사항</h3>' +
+    /* 복약 주의사항 — v4.9 자주 쓰는 문구는 칩 한 번으로 */
+    html += '<div class="card"><h3>📝 복약 주의사항</h3>' +
       '<div class="chips caution-chips">' + PH_PRESETS.map(function (p) {
         return '<button type="button" class="chipbtn" data-a="caution-preset" data-v="' + esc(p) + '">+ ' + esc(p) + '</button>';
       }).join('') + '</div>' +
@@ -6151,7 +6107,7 @@
       '<div class="footnote" style="text-align:left">이 내용은 <b>요양보호사·어르신 화면</b>과 <b>진료용 한 달 요약서</b>에 그대로 보입니다. 칩을 누르면 뒤에 붙습니다.</div>' +
       '</div>';
 
-    /* v5.0 무료 웹 푸시 (이 기기) — 일반 사용자는 이것만 보면 됩니다 */
+    /* v5.0 웹 푸시 (이 기기) — 일반 사용자는 이것만 보면 됩니다 */
     html += setGroup('noti', '🔔 알림', '잠금 화면 푸시 · 이 기기에서 바로 켜고 끕니다');
     html += settingsPushWeb(st);
 
@@ -6179,15 +6135,8 @@
     html += setGroup('dev', '📱 이 기기 화면', '큰 글씨 · 진동 — 이 폰에만 적용돼요');
     html += settingsDisplay();
 
-    html += setGroup('data', '📁 백업·정리', '기록 내려받기 · 방 초기화 · 앱 정보');
+    html += setGroup('data', '📁 백업·정리', '백업 파일 · 방 초기화 · 앱 정보');
     html += settingsData(st);
-    /* v5.2 고급 설정 — 개발·테스트용 ntfy 알림은 접어 두어 [무료 푸시 알림]과 헷갈리지 않게 */
-    html += '<details class="card adv-card">' +
-      '<summary class="adv-sum"><span class="adv-ico">🛠</span>' +
-        '<span class="adv-t"><b>고급 설정 · ntfy 알림</b><span>개발·테스트용 · 토픽을 아는 사람이 구독할 수 있어요</span></span>' +
-        '<span class="adv-chev">▾</span></summary>' +
-      settingsPush(st) +
-    '</details>';
     return html;
   }
 
@@ -6209,13 +6158,15 @@
   function settingsSelfcare(st) {
     var cfg = App.cfgDraft || st.cfg;
     var sc = selfcareCfg(cfg);
-    var onN = (sc.bp ? 1 : 0) + (sc.glu ? 1 : 0) + (sc.pouch ? 1 : 0) + (sc.schedule ? 1 : 0);
+    var onN = (sc.bp ? 1 : 0) + (sc.glu ? 1 : 0) + (sc.pouch ? 1 : 0) + (sc.schedule ? 1 : 0) + (cfg.medPhoto ? 1 : 0);
     var html = '<div class="card"><h3>👴 어르신 화면 — 스스로 관리<span class="side">' + (onN ? onN + '개 켜짐' : '모두 꺼짐') + '</span></h3>' +
       '<div class="footnote" style="text-align:left;margin:0 0 8px">필요한 기능만 어르신 화면에 보여 줍니다. 모두 끄면 가장 단순한 화면이 돼요.</div>';
     SELFCARE_ROWS.forEach(function (r) {
-      var on = !!sc[r.k];
+      /* v5.7 먹은 약 사진은 방 전체 설정(cfg.medPhoto)입니다 — selfcare-toggle 로 보내면
+         허용 목록(bp·glu·pouch·schedule)에 걸려 아무 일도 일어나지 않았습니다. */
+      var on = r.top ? !!cfg.medPhoto : !!sc[r.k];
       html += '<div class="row-line"><span class="r-lab">' + r.ico + ' ' + r.t + '</span>' +
-        '<button type="button" class="switch' + (on ? ' on' : '') + '" data-a="selfcare-toggle" data-v="' + r.k + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + r.t + ' ' + (on ? '끄기' : '켜기') + '"></button></div>';
+        '<button type="button" class="switch' + (on ? ' on' : '') + '" data-a="' + (r.top ? 'medphoto-toggle' : 'selfcare-toggle') + '" data-v="' + r.k + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + r.t + ' ' + (on ? '끄기' : '켜기') + '"></button></div>';
     });
     html += '<div class="footnote" style="text-align:left">어르신 폰 [⚙️ 설정]에서도 바꿀 수 있어요. 꺼도 기록은 남습니다.</div>';
     return html + '</div>';
@@ -6866,9 +6817,6 @@
   });
 
   document.addEventListener('click', async function (e) {
-    /* v5.2 고급 설정(ntfy) 펼침 상태를 기억 — 안의 버튼을 눌러 다시 그려도 접히지 않게 */
-    var advSum = e.target.closest && e.target.closest('summary.adv-sum');
-    if (advSum && advSum.parentNode) App.advOpen = !advSum.parentNode.open;
     var t = e.target.closest('[data-a]');
     if (!t) return;
     var a = t.dataset.a;
@@ -7613,72 +7561,29 @@
       return;
     }
 
-    /* v3.4 ntfy 푸시 설정 */
+    /* 푸시 설정 — 웹 푸시 카드 한 곳에서 켜고 끕니다 */
     if (a === 'pw-on') { pwEnable(); return; }
     if (a === 'pw-off') { pwDisable(); return; }
     if (a === 'pw-test') { pwTest(); return; }
     /* v5.3 아이폰·안드로이드 설정 그림 가이드 */
     if (a === 'pw-guide') { openPushGuide(); return; }
     if (a === 'pg-tab') { App.guideTab = v === 'ios' ? 'ios' : 'and'; renderPushGuide(); return; }
-    if (a === 'push-toggle') {
-      var qp = clone(st.cfg);
-      qp.push = Object.assign({}, DEFAULT_CONFIG.push, qp.push || {});
-      qp.push.on = !(qp.push.on !== false);
-      /* v4.7 알림을 처음 켜면 무작위 토픽을 먼저 만들어 둡니다 (방 번호·성함이 드러나지 않게) */
-      if (qp.push.on && !/^[A-Za-z0-9_-]{3,64}$/.test(String(qp.push.topic || ''))) {
-        qp.push.topic = 'ansim-' + randToken(8);
-      }
-      App.cfgDraft = clone(qp);
-      App.cfgSig = JSON.stringify(qp);
-      Sync.send({ k: 'config', v: qp, by: roleNow(st) });
-      toast(qp.push.on ? '푸시 알림을 켰어요' : '푸시 알림을 꺼어요');
-      render();
-      return;
-    }
     if (a === 'push-noname') {
-      var pnCfg = clone(st.cfg);
-      pnCfg.push = Object.assign({}, DEFAULT_CONFIG.push, pnCfg.push || {});
-      pnCfg.push.noname = !pnCfg.push.noname;
-      App.cfgDraft = clone(pnCfg);
-      App.cfgSig = JSON.stringify(pnCfg);
-      Sync.send({ k: 'config', v: pnCfg, by: roleNow(st) });
-      toast(pnCfg.push.noname ? '알림 본문에 성함을 넣지 않아요' : '알림 본문에 성함을 넣어요');
+      var curNn = !!(st.cfg.push && st.cfg.push.noname);
+      var nextNn = !curNn;
+      if (App.cfgDraft) {
+        App.cfgDraft.push = Object.assign({}, DEFAULT_CONFIG.push, App.cfgDraft.push || {}, { noname: nextNn });
+        try { var sigNn = JSON.parse(App.cfgSig || '{}'); sigNn.push = Object.assign({}, sigNn.push || {}, { noname: nextNn }); App.cfgSig = JSON.stringify(sigNn); } catch (eNn) {}
+      }
+      Sync.send({ k: 'config', v: { push: { noname: nextNn } }, by: roleNow(st) });
+      toast(nextNn ? '알림 문구에 성함을 넣지 않아요' : '알림 문구에 성함을 넣어요');
       render();
-      return;
-    }
-    if (a === 'push-gen') {
-      var gt = 'ansim-' + randToken(8);
-      var gEl = document.getElementById('pushTopic');
-      if (gEl) gEl.value = gt;
-      toast('무작위 토픽을 만들었어요 — [토픽 저장]을 눌러 주세요');
-      return;
-    }
-    if (a === 'push-save') {
-      var tiEl = document.getElementById('pushTopic');
-      var rawT = String(tiEl ? tiEl.value : '').trim();
-      if (rawT && !/^[A-Za-z0-9_-]{3,64}$/.test(rawT)) { toast('토픽은 영문·숫자·-·_ 3~64자로 정해 주세요'); return; }
-      var ps = clone(st.cfg);
-      ps.push = Object.assign({}, DEFAULT_CONFIG.push, ps.push || {}, { topic: rawT });
-      App.cfgDraft = clone(ps);
-      App.cfgSig = JSON.stringify(ps);
-      Sync.send({ k: 'config', v: ps });
-      toast(rawT ? '푸시 토픽을 저장했어요' : '푸시 알림을 꺼어요');
-      return;
-    }
-    if (a === 'push-test') {
-      var ttEl = document.getElementById('pushTopic');
-      var top = String(ttEl ? ttEl.value : pushCfg(st).topic).trim();
-      if (!/^[A-Za-z0-9_-]{3,64}$/.test(top)) { toast('토픽 이름을 먼저 정해 주세요 (예: ansim-kim-7x2p)'); return; }
-      toast('테스트 알림을 보내는 중…');
-      ntfySend(top, '🔔 안심핑 테스트 알림', pushWho(st) + ' 방 · ' + fmtHM(Date.now()) + ' · 이 알림이 오면 연결 성공이에요', ['bell'])
-        .then(function (ok) { toast(ok ? '테스트 알림을 보냈어요 — 폰 ntfy 앱에서 확인해 보세요' : '보내지 못했어요 — 토픽·인터넷을 확인해 주세요'); });
       return;
     }
 
     /* v3.4 자녀 원터치 감사 */
     if (a === 'thanks') {
       Sync.send({ k: 'thanks', v: v, t: Date.now() });
-      pushNotify(st, '👏 자녀가 마음을 보냈어요', v + ' · ' + pushWho(st) + '', ['heart']);
       pushWebNotify(st, 'thanks', { who: pushWho(st) });
       toast('마음을 보냈어요 ' + v);
       return;
@@ -7826,12 +7731,14 @@
     if (a === 'sr-pouch') { openPouchSheet(); return; }
     /* v5.1 먹은 약 사진 — 설정·보기·지우기 (설정은 방 전체 cfg.medPhoto, 바로 저장) */
     if (a === 'medphoto-toggle') {
-      var mpc = clone(st.cfg);
-      mpc.medPhoto = !mpc.medPhoto;
-      App.cfgDraft = clone(mpc);
-      App.cfgSig = JSON.stringify(mpc);
-      Sync.send({ k: 'config', v: mpc, by: roleNow(st) });
-      toast(mpc.medPhoto ? '약 사진 버튼을 켰어요 — 복약 칸에 📸가 생겼어요' : '약 사진 버튼을 껐어요 — 이미 찍은 사진은 그대로 보여요');
+      /* v5.7 — 방 전체 설정이라 바로 저장하되, 설정 화면에서 적어 둔 다른 입력(초안)은 지우지 않습니다 */
+      var nextMp = !(st.cfg && st.cfg.medPhoto);
+      if (App.cfgDraft) {
+        App.cfgDraft.medPhoto = nextMp;
+        try { var sigMp = JSON.parse(App.cfgSig || '{}'); sigMp.medPhoto = nextMp; App.cfgSig = JSON.stringify(sigMp); } catch (eMp) {}
+      }
+      Sync.send({ k: 'config', v: { medPhoto: nextMp }, by: roleNow(st) });
+      toast(nextMp ? '약 사진 버튼을 켰어요 — 복약 칸에 📸가 생겼어요' : '약 사진 버튼을 껐어요 — 이미 찍은 사진은 그대로 보여요');
       if (App.mode === 'senior') { render(); try { renderSelfcareSheet(); } catch (e) {} }
       else render();
       return;
@@ -7946,7 +7853,6 @@
       fx(true);
       toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : '') + (vis ? '' : ' (보완)'));
       /* v3.4 폰 푸시 — 실패해도 체크는 그대로 저장됩니다 */
-      if (vis) pushNotify(st, '💊 ' + slotLabel(v) + ' 약 복용', pushWho(st) + ' · ' + (pn ? pouchShort(pn, pc0.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
       if (vis) pushWebNotify(st, 'take', { slot: v, label: slotLabel(v), who: pushWho(st) });
       return;
     }
@@ -7967,7 +7873,6 @@
       App.srUndo = { slot: sks.slot, t: Date.now(), day: today(), skip: true };
       fx(false);
       toast('알려 주셔서 고마워요 — 가족 화면에 바로 보여요');
-      pushNotify(st, '💊 ' + slotLabel(sks.slot) + ' 약 못 먹음', pushWho(st) + ' · ' + v, ['warning']);
       pushWebNotify(st, 'skip', { slot: sks.slot, label: slotLabel(sks.slot), who: pushWho(st) });
       render();
       return;
@@ -7984,7 +7889,6 @@
       App.srUndo = { slot: sv.take.id, t: nowTap, day: today() };
       fx(true);
       toast('확인했어요 — 실수면 아래 큰 버튼을 눌러 주세요');
-      pushNotify(st, '💊 ' + sv.take.label + ' 약 복용', pushWho(st) + ' · ' + (pn2 ? pouchShort(pn2, sv.tr.cfg.total) + ' · ' : '') + fmtHM(Date.now()), ['pill']);
       pushWebNotify(st, 'take', { slot: sv.take.id, label: sv.take.label, who: pushWho(st) });
       render();
       return;
@@ -8180,7 +8084,7 @@
       /* v3.4 PIN·푸시는 각자 버튼으로 바로 저장되므로, 설정 저장 때는 최신 값을 그대로 싣습니다 */
       cfg.pin = clone((st.cfg && st.cfg.pin) || DEFAULT_CONFIG.pin);
       cfg.push = clone((st.cfg && st.cfg.push) || DEFAULT_CONFIG.push);
-      cfg.medPhoto = !!(st.cfg && st.cfg.medPhoto);
+      cfg.medPhoto = !!cfg.medPhoto;   /* v5.7 — 설정 화면에서 바로 저장되는 값이라 초안 값을 그대로 씁니다 */
       cfg.tokens = clone((st.cfg && st.cfg.tokens) || DEFAULT_CONFIG.tokens);
 
       App.cfgInputs = {};

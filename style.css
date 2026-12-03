@@ -487,7 +487,7 @@ ul{margin:0;padding:0;list-style:none}
 }
 .toast.show{opacity:1}
 
-/* ---------- 약사 주의사항 ---------- */
+/* ---------- 복약 주의사항 ---------- */
 .caution{
   display:flex;flex-direction:column;gap:4px;
   margin:-6px 0 18px;padding:14px 16px;border-radius:14px;
@@ -785,7 +785,7 @@ html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0}
 .slot-line.tap .s-time{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 
 /* =========================================================
-   v3.4 — 방 잠금 PIN · 약포지 순번 보정 · 진료용 요약서 · ntfy 푸시
+   v3.4 — 방 잠금 PIN · 약포지 순번 보정 · 진료용 요약서 · 폰 알림
    ========================================================= */
 
 /* ---------- 방 잠금 화면 ---------- */
@@ -1539,7 +1539,7 @@ body.rep-open{overflow:hidden}
 .sr-pouch.dim{opacity:.55}
 .sr-pouch.dim .sr-pouch-num{font-size:76px;letter-spacing:-4px}
 
-/* (A6) 약사가 남긴 한마디 */
+/* (A6) 복약 주의사항 */
 .sr-caution{
   width:100%;margin:14px 0 0;padding:14px 16px;border-radius:18px;
   background:var(--amber-soft);border:2px solid #FDE68A;text-align:left;
@@ -1593,7 +1593,7 @@ body.rep-open{overflow:hidden}
 .myrooms .mr-x{border:1px solid var(--line);border-radius:13px;background:#fff;color:#64748B;font-size:14px}
 .myrooms .mr-tip{font-size:12px;font-weight:700;color:#64748B;padding:2px}
 
-/* (D28) ntfy 공개 채널 경고 */
+/* (D28) 알림 안내·경고 상자 */
 .push-warn{
   margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#FFFBEB;
   border:1px solid #FDE68A;color:#78350F;font-size:13.5px;font-weight:700;line-height:1.5;
@@ -2105,7 +2105,7 @@ body{
 .srm-card{border:2px solid #CCD7E4;border-radius:22px;background:var(--surface);box-shadow:var(--shadow-sm)}
 .srm-check{background:var(--green-soft);color:var(--green)}
 
-/* ---------- 약사 주의·안내 ---------- */
+/* ---------- 복약 주의·안내 ---------- */
 .caution{background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:16px}
 .disclaimer{background:var(--surface);border:1px solid var(--line);border-radius:16px}
 .footnote{color:#64748B}
@@ -2141,33 +2141,6 @@ body{
 .sched-item{border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-sm)}
 .sched-item.press{background:var(--green-soft);border-color:#A7F3D0}
 .sched-add{border:1.5px dashed #BFD3E4;border-radius:16px;background:var(--surface-2)}
-
-/* ---------- v5.2 고급 설정(접힘) ---------- */
-.card.adv-card{padding:4px 14px;background:var(--surface-2);border:1px solid var(--line);box-shadow:none}
-.adv-sum{
-  display:flex;align-items:center;gap:10px;min-height:56px;cursor:pointer;
-  list-style:none;user-select:none;-webkit-user-select:none;
-}
-.adv-sum::-webkit-details-marker{display:none}
-.adv-sum .adv-ico{
-  flex:0 0 auto;width:30px;height:30px;display:grid;place-items:center;
-  border-radius:9px;background:#E9EEF5;color:#516176;font-size:15px;
-}
-.adv-sum .adv-t{display:flex;flex-direction:column;min-width:0;gap:1px}
-.adv-sum .adv-t b{font-size:14px;font-weight:800;color:#41516A;letter-spacing:-.01em}
-.adv-sum .adv-t span{font-size:12px;font-weight:600;color:#64748B}
-.adv-sum .adv-chev{margin-left:auto;font-size:13px;color:#64748B;transition:transform .15s}
-details[open].adv-card .adv-chev{transform:rotate(180deg)}
-details.adv-card[open]{padding-bottom:14px}
-details.adv-card > .card{
-  margin:12px 0 10px;border:0;border-top:1px solid var(--line);border-radius:0;
-  padding:14px 0 0;box-shadow:none;background:transparent;
-}
-details.adv-card > .card h3{margin:0 0 12px}
-details.adv-card > .card:last-child{margin-bottom:2px}
-details.adv-card > .card h3{font-size:15px;color:#41516A}
-details.adv-card .footnote{color:#64748B}
-details.adv-card .push-warn{background:#FFFDF5;border-color:#FDE68A}
 
 /* ---------- 작은 글자 하한(11px) · 인쇄 제외 ---------- */
 .rep-made,.rep-foot,.rep-when,.rep-kv .k,.rep-table th{font-size:11.5px}
