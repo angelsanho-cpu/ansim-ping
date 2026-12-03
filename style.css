@@ -1653,7 +1653,7 @@ body.rep-open{overflow:hidden}
 /* (B17) 첫 방 3단계 */
 .onboard{border-color:#DCE6F0;background:linear-gradient(180deg,#F8FAFC,#fff)}
 .onboard h3{font-size:17px}
-.onboard .ob-x{margin-left:auto;width:34px;height:34px;border:0;border-radius:10px;background:#F1F4F8;color:#64748B;font-size:14px}
+.onboard .ob-x{margin-left:auto;width:34px;height:34px;border:0;border-radius:10px;background:#F1F4F8;color:#475569;font-size:14px}
 .ob-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #EDF1F6}
 .ob-row:first-of-type{border-top:0}
 .ob-n{flex:0 0 26px;width:26px;height:26px;border-radius:50%;background:#E9EEF5;color:#5B6B7E;
