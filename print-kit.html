@@ -3,16 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b7a43">
+<meta name="theme-color" content="#047857">
 <title>안심핑 약국 인쇄 키트</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-  :root { --ink:#12161a; --muted:#4f5c68; --line:#d5dde4; --green:#0b7a43; --soft:#e8f6ee; --sc:1; }
+  :root { --ink:#0F172A; --muted:#55657A; --line:#E5E9F0; --green:#047857; --soft:#ECFDF5; --sc:1; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #eef2f5; color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", system-ui, sans-serif;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; background: #F4F6F9; color: var(--ink);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", system-ui, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; font-variant-numeric: tabular-nums; }
   .tools { max-width: 210mm; margin: 0 auto; padding: 16px; }
   .tools h1 { font-size: 22px; margin: 4px 0 6px; }
   .tools p { font-size: 15px; color: var(--muted); margin: 4px 0 10px; line-height: 1.6; }
@@ -20,7 +22,7 @@
   .tools input { width: 100%; padding: 12px; font-size: 16px; border: 1.5px solid var(--line); border-radius: 10px; }
   .tools .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .tools button { margin-top: 12px; width: 100%; padding: 14px; border: 0; border-radius: 12px; background: var(--green); color: #fff; font-size: 17px; font-weight: 900; }
-  .tools .tip { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #fff8e8; border: 1px solid #f0d9a8; color: #6b4a00; font-size: 13px; font-weight: 700; line-height: 1.5; }
+  .tools .tip { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #FFFBEB; border: 1px solid #FDE68A; color: #78350F; font-size: 13px; font-weight: 700; line-height: 1.5; }
   #pageswrap { overflow: hidden; }
   #pages { width: 210mm; transform-origin: top left; }
   .page { width: 210mm; min-height: 297mm; margin: 0 auto 16px; background: #fff; padding: 14mm 15mm 12mm; position: relative; box-shadow: 0 4px 20px rgba(0,0,0,.08); overflow: hidden; }
@@ -38,19 +40,19 @@
   .who { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin: 6mm 0; }
   .who div { border: 1.5px solid var(--line); border-radius: 4mm; padding: 3.5mm; font-size: 14px; line-height: 1.5; }
   .who b { display: block; font-size: 16px; margin-bottom: 1mm; }
-  .box { background: var(--soft); border-radius: 4mm; padding: 3.5mm 4.5mm; font-size: 14px; line-height: 1.6; color: #0b4d2c; }
-  .setup { margin-top: 5mm; border: 2px dashed #b9cfc0; border-radius: 4mm; padding: 4mm 5mm; }
-  .setup .s-h { font-size: 16px; font-weight: 900; color: #0b4d2c; margin-bottom: 2mm; }
-  .setup ol { margin: 0; padding-left: 5mm; font-size: 13.5px; line-height: 1.65; font-weight: 700; color: #2b3940; }
+  .box { background: var(--soft); border-radius: 4mm; padding: 3.5mm 4.5mm; font-size: 14px; line-height: 1.6; color: #065F46; }
+  .setup { margin-top: 5mm; border: 2px dashed #A7F3D0; border-radius: 4mm; padding: 4mm 5mm; }
+  .setup .s-h { font-size: 16px; font-weight: 900; color: #065F46; margin-bottom: 2mm; }
+  .setup ol { margin: 0; padding-left: 5mm; font-size: 13.5px; line-height: 1.65; font-weight: 700; color: #1E293B; }
   .pharm { position: absolute; left: 15mm; right: 15mm; bottom: 11mm; border-top: 2px solid var(--ink); padding-top: 3.5mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 15px; }
   .pharm .nm { font-size: 21px; font-weight: 900; }
   .pharm .blank { display: inline-block; min-width: 48mm; border-bottom: 1.5px solid var(--ink); }
   .fine { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 4mm; }
-  .role-note { margin-top: 3mm; font-size: 12.5px; font-weight: 800; color: #7a4b00; background: #fff8e8; border: 1px solid #f0d9a8; border-radius: 3mm; padding: 2.5mm 3.5mm; }
+  .role-note { margin-top: 3mm; font-size: 12.5px; font-weight: 800; color: #92400E; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 3mm; padding: 2.5mm 3.5mm; }
 
   /* 4컷 A6 카드 */
   .cards { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 0; padding: 0; }
-  .card { border: 1px dashed #b9c3cc; padding: 8mm 7mm; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .card { border: 1px dashed #C3CEDC; padding: 8mm 7mm; display: flex; flex-direction: column; align-items: center; text-align: center; }
   .card .t { font-size: 21px; font-weight: 900; line-height: 1.3; letter-spacing: -.6px; margin: 2mm 0 2.5mm; }
   .card .t b { color: var(--green); }
   .card svg { width: 38mm; height: 38mm; }
@@ -63,13 +65,13 @@
   .stickers { padding: 10mm; }
   .cut-note { font-size: 12.5px; font-weight: 800; color: var(--muted); margin: 0 0 4mm; display: flex; justify-content: space-between; }
   .label-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
-  .label { height: 66mm; border: 1px dashed #b9c3cc; padding: 5mm; display: flex; align-items: center; gap: 4mm; }
+  .label { height: 66mm; border: 1px dashed #C3CEDC; padding: 5mm; display: flex; align-items: center; gap: 4mm; }
   .label svg { width: 26mm; height: 26mm; flex: 0 0 auto; }
   .label .lb-t { flex: 1; min-width: 0; }
   .label .lb-t b { display: block; font-size: 15px; font-weight: 900; color: var(--green); letter-spacing: -.3px; }
   .label .lb-t span { display: block; font-size: 12.5px; font-weight: 800; line-height: 1.4; margin-top: 1mm; }
   .label .lb-t small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); margin-top: 1.5mm; }
-  .label .lb-t i { display: block; font-size: 10.5px; font-style: normal; color: #5f6b76; margin-top: 1mm; }
+  .label .lb-t i { display: block; font-size: 10.5px; font-style: normal; color: #5B6B7E; margin-top: 1mm; }
 
   @page { size: A4; margin: 0; }
   @media print {
@@ -85,7 +87,7 @@
 </head>
 <body>
 <div class="tools">
-  <h1>💊 안심핑 약국 인쇄 키트 <span style="font-size:13px;color:#0b7a43">v4.9</span></h1>
+  <h1>💊 안심핑 약국 인쇄 키트 <span style="font-size:13px;color:#047857">v5.2</span></h1>
   <p>약국 이름·전화번호를 넣고 [인쇄]를 누르세요. <b>1쪽</b> 보호자 안내문(A4), <b>2쪽</b> 약봉투·약통에 붙이는 미니 QR 스티커 8컷, <b>3쪽</b> 카운터 카드 4컷(A6)입니다.</p>
   <div class="two">
     <div><label for="nm">약국 이름</label><input id="nm" maxlength="24" placeholder="예: 감성약국"></div>
@@ -402,7 +404,7 @@
     return '<svg class="qr-svg" viewBox="0 0 ' + dim + ' ' + dim + '" width="' + w + '" height="' + w + '"' +
       ' role="img" aria-label="QR 코드" shape-rendering="crispEdges">' +
       '<rect width="' + dim + '" height="' + dim + '" fill="#fff"/>' +
-      '<path d="' + path + '" fill="#12161a"/></svg>';
+      '<path d="' + path + '" fill="#0F172A"/></svg>';
   }
   (function () {
     var q = new URLSearchParams(location.search);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b7a43">
+<meta name="theme-color" content="#047857">
 <title>안심핑 자주 묻는 질문 · 부모님 복약 확인 링크 사용법</title>
 <meta name="description" content="안심핑 사용법과 자주 묻는 질문 — 링크를 잃어버렸을 때, 요양보호사가 바뀌었을 때, 약포지 번호 맞추는 법, 알림 받는 법, 기록 백업·삭제까지.">
 <link rel="canonical" href="https://angelsanho-cpu.github.io/ansim-ping/help.html">
@@ -15,33 +15,41 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:image" content="https://angelsanho-cpu.github.io/ansim-ping/og-image.png">
 <meta name="referrer" content="no-referrer">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-  :root { --ink:#12161a; --muted:#5f6b76; --line:#e2e8ee; --green:#0b7a43; --soft:#f1faf5; }
+  :root { --ink:#0F172A; --muted:#55657A; --line:#E5E9F0; --green:#047857; --green-bright:#059669; --teal:#0D9488; --soft:#ECFDF5; --bg:#F4F6F9; }
   * { box-sizing: border-box; }
   body {
-    margin: 0; padding: 0 16px 56px; background: #f6f8fa; color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-    font-size: 16px; line-height: 1.72; letter-spacing: -.2px; -webkit-text-size-adjust: 100%;
+    margin: 0; padding: 0 16px 56px; background: var(--bg); color: var(--ink);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    font-size: 16px; line-height: 1.7; letter-spacing: -.01em; -webkit-text-size-adjust: 100%;
+    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
   }
   main { max-width: 720px; margin: 0 auto; }
-  header { padding: 26px 0 10px; }
-  .brand { font-size: 15px; font-weight: 900; color: var(--green); }
-  h1 { font-size: 26px; line-height: 1.3; margin: 8px 0 6px; letter-spacing: -1px; }
-  .lead { color: var(--muted); font-size: 15px; font-weight: 700; margin: 0 0 18px; }
-  section { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 6px; margin: 0 0 14px; }
-  h2 { font-size: 19px; margin: 4px 0 10px; letter-spacing: -.6px; }
-  details { border-top: 1px solid var(--line); padding: 10px 0; }
+  header { padding: 28px 0 10px; }
+  .brand { display: inline-flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 800; color: var(--ink); letter-spacing: -.03em; }
+  .brand::before { content: "안"; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px;
+    background: linear-gradient(145deg, var(--green-bright), var(--teal)); color: #fff; font-size: 13.5px; font-weight: 900; }
+  h1 { font-size: 27px; line-height: 1.3; margin: 12px 0 6px; letter-spacing: -.045em; }
+  .lead { color: var(--muted); font-size: 15px; font-weight: 700; margin: 0 0 20px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 18px 18px 8px; margin: 0 0 14px;
+    box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 6px 18px rgba(15,23,42,.05); }
+  h2 { font-size: 19px; margin: 4px 0 10px; letter-spacing: -.03em; }
+  details { border-top: 1px solid #EEF2F7; padding: 11px 0; }
   details:first-of-type { border-top: 0; }
-  summary { font-weight: 900; font-size: 16.5px; cursor: pointer; list-style: none; padding: 4px 0; }
+  summary { font-weight: 800; font-size: 16.5px; cursor: pointer; list-style: none; padding: 4px 0; letter-spacing: -.015em; }
   summary::-webkit-details-marker { display: none; }
   summary::before { content: "Q. "; color: var(--green); }
-  details p, details li { font-size: 15.5px; margin: 6px 0; }
+  details p, details li { font-size: 15.5px; margin: 6px 0; color: #334155; }
   ol, ul { padding-left: 20px; margin: 6px 0 10px; }
-  .box { background: var(--soft); border: 1px solid #cfe8d9; border-radius: 12px; padding: 12px 14px; margin: 8px 0 14px; font-size: 15px; }
-  .cta { display: block; text-align: center; margin: 18px 0 8px; padding: 15px 18px; border-radius: 14px; background: var(--green); color: #fff; text-decoration: none; font-weight: 900; font-size: 17px; }
-  .cta.ghost { background: #fff; color: var(--green); border: 2px solid #cfe8d9; }
+  .box { background: var(--soft); border: 1px solid #CDEBDD; border-radius: 14px; padding: 12px 14px; margin: 8px 0 14px; font-size: 15px; }
+  .cta { display: block; text-align: center; margin: 18px 0 8px; padding: 15px 18px; border-radius: 16px;
+    background: linear-gradient(180deg, var(--green-bright), var(--green)); color: #fff; text-decoration: none; font-weight: 800; font-size: 17px;
+    box-shadow: 0 2px 0 #056048, 0 10px 22px rgba(4,120,87,.18); }
+  .cta.ghost { background: #fff; color: var(--green); border: 1.5px solid #CDEBDD; box-shadow: none; }
   footer { color: var(--muted); font-size: 13px; text-align: center; padding-top: 10px; }
-  a { color: #0b5cad; }
+  a { color: #1D4ED8; }
 </style>
 <script type="application/ld+json">
 {
@@ -89,7 +97,7 @@
 <body>
 <main>
   <header>
-    <div class="brand">💊 안심핑</div>
+    <div class="brand">안심핑</div>
     <h1>자주 묻는 질문</h1>
     <p class="lead">처음 쓰실 때, 링크를 잃었을 때, 사람이 바뀌었을 때 — 여기서 바로 해결하세요.</p>
   </header>

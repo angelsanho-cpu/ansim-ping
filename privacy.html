@@ -3,50 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b7a43">
+<meta name="theme-color" content="#047857">
 <title>안심핑 · 개인정보 처리방침 · 이용약관</title>
 <meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
-  :root { --ink:#12161a; --muted:#5f6b76; --line:#e2e8ee; --green:#0b7a43; --soft:#f1faf5; }
+  :root { --ink:#0F172A; --muted:#55657A; --line:#E5E9F0; --green:#047857; --green-bright:#059669; --teal:#0D9488; --soft:#ECFDF5; --bg:#F4F6F9; }
   * { box-sizing: border-box; }
   body {
-    margin: 0; padding: 0 18px 56px; background: #f6f8fa; color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-    font-size: 16px; line-height: 1.72; letter-spacing: -.2px;
-    -webkit-text-size-adjust: 100%;
+    margin: 0; padding: 0 18px 56px; background: var(--bg); color: var(--ink);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    font-size: 16px; line-height: 1.7; letter-spacing: -.01em;
+    -webkit-text-size-adjust: 100%; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
   }
   main { max-width: 720px; margin: 0 auto; }
-  header { padding: 26px 0 10px; }
-  .brand { font-size: 15px; font-weight: 900; color: var(--green); letter-spacing: -.3px; }
-  h1 { font-size: 26px; line-height: 1.3; margin: 8px 0 6px; letter-spacing: -1px; }
+  header { padding: 28px 0 10px; }
+  .brand { display: inline-flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 800; color: var(--ink); letter-spacing: -.03em; }
+  .brand::before { content: "안"; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px;
+    background: linear-gradient(145deg, var(--green-bright), var(--teal)); color: #fff; font-size: 13.5px; font-weight: 900; }
+  h1 { font-size: 27px; line-height: 1.3; margin: 12px 0 6px; letter-spacing: -.045em; }
   .lead { color: var(--muted); font-size: 14.5px; font-weight: 700; margin: 0 0 18px; }
   nav { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 18px; }
   nav a {
-    text-decoration: none; padding: 9px 13px; border-radius: 11px; border: 1.5px solid var(--line);
-    background: #fff; color: #2b3945; font-size: 14px; font-weight: 800;
+    text-decoration: none; padding: 9px 13px; border-radius: 12px; border: 1px solid var(--line);
+    background: #fff; color: #334155; font-size: 14px; font-weight: 800; box-shadow: 0 1px 2px rgba(15,23,42,.04);
   }
   section {
-    background: #fff; border: 1px solid var(--line); border-radius: 16px;
-    padding: 18px 18px 8px; margin: 0 0 16px;
+    background: #fff; border: 1px solid var(--line); border-radius: 20px;
+    padding: 18px 18px 8px; margin: 0 0 16px; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 6px 18px rgba(15,23,42,.05);
   }
-  h2 { font-size: 19px; margin: 4px 0 12px; letter-spacing: -.6px; }
-  h3 { font-size: 16px; margin: 18px 0 6px; letter-spacing: -.4px; }
-  p, li { font-size: 15px; }
+  h2 { font-size: 19px; margin: 4px 0 12px; letter-spacing: -.03em; }
+  h3 { font-size: 16px; margin: 18px 0 6px; letter-spacing: -.02em; }
+  p, li { font-size: 15px; color: #334155; }
   ul { padding-left: 20px; margin: 6px 0 12px; }
   li { margin: 4px 0; }
   table { width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 14px; }
   th, td { border: 1px solid var(--line); padding: 8px 9px; text-align: left; vertical-align: top; }
-  th { background: #f4f7fa; font-weight: 900; white-space: nowrap; }
-  .box { background: var(--soft); border: 1px solid #cfe8d9; border-radius: 12px; padding: 12px 14px; margin: 8px 0 14px; }
-  .box b { color: #0b6b3d; }
+  th { background: #F5F8FB; font-weight: 800; white-space: nowrap; }
+  .box { background: var(--soft); border: 1px solid #CDEBDD; border-radius: 14px; padding: 12px 14px; margin: 8px 0 14px; }
+  .box b { color: #065F46; }
   .muted { color: var(--muted); font-size: 14px; }
-  a { color: #0b5cad; }
+  a { color: #1D4ED8; }
   .back {
-    display: inline-block; margin: 6px 0 22px; padding: 12px 18px; border-radius: 12px;
-    background: var(--green); color: #fff; text-decoration: none; font-weight: 900; font-size: 15px;
+    display: inline-block; margin: 6px 0 22px; padding: 12px 18px; border-radius: 14px;
+    background: linear-gradient(180deg, var(--green-bright), var(--green)); color: #fff; text-decoration: none; font-weight: 800; font-size: 15px;
+    box-shadow: 0 2px 0 #056048, 0 10px 22px rgba(4,120,87,.18);
   }
   footer { color: var(--muted); font-size: 13px; text-align: center; padding-top: 10px; }
-  code { background: #eef2f5; border-radius: 5px; padding: 1px 5px; font-size: 13.5px; }
+  code { background: #EFF3F8; border-radius: 6px; padding: 1px 5px; font-size: 13.5px; }
 </style>
 </head>
 <body>

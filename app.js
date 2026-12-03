@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v5.1';
+  var BUILD = 'v5.2';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2633,8 +2633,14 @@
     }
     var active = document.activeElement;
     var keep = active && active.id ? { id: active.id, val: active.value, pos: active.selectionStart } : null;
+    /* v5.2 고급 설정(ntfy)을 펼쳐 둔 채 토글해도 다시 접히지 않게 */
+    var advOpen = !!App.advOpen || !!document.querySelector('details.adv-card[open]');
     $('#app').innerHTML = App.mode === 'senior' ? renderSenior(st)
       : App.mode === 'family' ? renderFamily(st) : renderCaregiver(st);
+    if (advOpen && App.tab === 'settings') {
+      var advEl = document.querySelector('details.adv-card');
+      if (advEl) advEl.open = true;
+    }
     updateSyncChip();
     if (keep) {
       var el = document.getElementById(keep.id);
@@ -3204,7 +3210,7 @@
     var s = pwState();
     if (s.busy) return;
     if (pwIOSBlocked()) { toast('아이폰은 공유(□↑) → 홈 화면에 추가로 설치한 뒤 이 화면을 다시 열어 주세요', 6000); return; }
-    if (!pwSupported()) { toast('이 브라우저는 무료 푸시 알림을 지원하지 않아요 — 아래 ntfy 또는 캘린더 알림을 써 주세요', 5500); return; }
+    if (!pwSupported()) { toast('이 브라우저는 무료 푸시 알림을 지원하지 않아요 — 캘린더 알림이나 설정 맨 아래 고급 설정(ntfy)을 써 주세요', 5500); return; }
     if (Sync.room === DEMO_ROOM) { toast('데모 방은 체험용이라 푸시 구독을 저장하지 않아요 — 실제 방에서 켜 주세요', 5000); return; }
     if (!navigator.onLine) { toast('인터넷에 연결한 뒤 다시 눌러 주세요'); return; }
     if (typeof PushManager === 'undefined') { toast('이 브라우저는 푸시 구독을 지원하지 않아요'); return; }
@@ -4627,12 +4633,12 @@
      부부·혼자 관리하는 분이 필요한 기능만 켜 두게 합니다. 누른 즉시 방 설정(config)에 저장되어
      자녀·요양보호사 화면에도 같은 값이 보입니다. (토큰·초기화는 건드리지 않습니다) */
   var SELFCARE_ROWS = [
-    { k: 'bp', ico: '🩺', t: '혈압 일지', s: '혈압을 적고 오늘 기록을 봅니다' },
-    { k: 'glu', ico: '🩸', t: '혈당 일지', s: '혈당(공복·식후)을 적습니다' },
-    { k: 'pouch', ico: '💊', t: '약 번호 입력', s: '약포지 번호(01/60)를 직접 맞춥니다' },
-    { k: 'schedule', ico: '📅', t: '일정·병원 예약', s: '병원·가족모임 일정을 보고 직접 넣습니다' },
+    { k: 'bp', ico: '🩺', t: '혈압 일지', s: '혈압을 적고 기록을 봐요' },
+    { k: 'glu', ico: '🩸', t: '혈당 일지', s: '혈당(공복·식후)을 적어요' },
+    { k: 'pouch', ico: '💊', t: '약 번호 입력', s: '약포지 번호(01/60)를 맞춰요' },
+    { k: 'schedule', ico: '📅', t: '일정·병원 예약', s: '병원·가족 일정을 넣고 봐요' },
     /* v5.1 — 방 전체 설정(cfg.medPhoto)이라 selfcare가 아니라 따로 저장합니다 */
-    { k: 'medPhoto', ico: '📸', t: '먹은 약 사진', s: '약 먹을 때 사진을 한 장 찍어 가족에게 보여 줍니다', top: true }
+    { k: 'medPhoto', ico: '📸', t: '먹은 약 사진', s: '약 먹을 때 한 장 찍어 가족에게 보여요', top: true }
   ];
   function openSelfcareSheet() {
     renderSelfcareSheet();
@@ -4649,7 +4655,7 @@
       '<div class="sheet-inner sc-sheet">' +
         '<div class="sheet-head"><h2>⚙️ 스스로 관리</h2>' +
           '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
-        '<div class="sheet-sub">부부끼리 또는 혼자서 챙실 때, 필요한 것만 켜 두세요. <b>켠 것만</b> 이 화면에 나타나요.</div>';
+        '<div class="sheet-sub">필요한 것만 켜 두세요. <b>켠 것만</b> 화면에 나타나요.</div>';
     SELFCARE_ROWS.forEach(function (r) {
       var on = r.top ? !!st.cfg.medPhoto : !!sc[r.k];
       html += '<button type="button" class="sc-row' + (on ? ' on' : '') + '" data-a="' + (r.top ? 'medphoto-toggle' : 'selfcare-toggle') + '" data-v="' + r.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
@@ -4658,15 +4664,15 @@
         '<span class="sc-switch' + (on ? ' on' : '') + '" aria-hidden="true"><span></span></span>' +
       '</button>';
     });
-    html += '<div class="footnote" style="text-align:left">끈다고 지금까지 적은 기록·일정이 지워지지는 않아요. 가족·요양보호사 화면의 [⚙️ 설정]에서도 같은 항목을 켜고 끌 수 있습니다.</div>' +
+    html += '<div class="footnote" style="text-align:left">꺼도 기록·일정은 지워지지 않아요. 가족·요양보호사 설정에서도 바꿀 수 있어요.</div>' +
       '<div class="sc-dev"><div class="sc-dev-h">📱 이 폰 화면</div>' +
         '<button type="button" class="sc-row' + (bigText() ? ' on' : '') + '" data-a="big-toggle" aria-pressed="' + (bigText() ? 'true' : 'false') + '">' +
-          '<span class="sc-ico">🔍</span><span class="sc-txt"><b>글씨 크게</b><small>눈이 불편하실 때 화면 글씨를 키웁니다</small></span>' +
+          '<span class="sc-ico">🔍</span><span class="sc-txt"><b>글씨 크게</b><small>화면 글씨를 키워요</small></span>' +
           '<span class="sc-switch' + (bigText() ? ' on' : '') + '" aria-hidden="true"><span></span></span></button>' +
         '<button type="button" class="sc-row' + (fxOn() ? ' on' : '') + '" data-a="fx-toggle" aria-pressed="' + (fxOn() ? 'true' : 'false') + '">' +
-          '<span class="sc-ico">🔔</span><span class="sc-txt"><b>진동·소리</b><small>누를 때 손으로 느끼고 소리로 확인합니다</small></span>' +
+          '<span class="sc-ico">🔔</span><span class="sc-txt"><b>진동·소리</b><small>눌렀을 때 진동·소리로 알려 줘요</small></span>' +
           '<span class="sc-switch' + (fxOn() ? ' on' : '') + '" aria-hidden="true"><span></span></span></button>' +
-        '<div class="footnote" style="text-align:left;margin-top:4px">이 두 가지는 <b>이 폰에만</b> 적용돼요 (가족 화면은 그대로입니다).</div>' +
+        '<div class="footnote" style="text-align:left;margin-top:4px">이 두 가지는 <b>이 폰에만</b> 적용돼요.</div>' +
       '</div>' +
       '<button type="button" class="btn-primary" style="margin-top:12px" data-a="close-sheet">확인</button>' +
     '</div>';
@@ -5100,7 +5106,7 @@
 
   /* ---- v3.1: 혈압·혈당 추이 그래프 (자녀 건강 탭) ---- */
   var VG = { w: 328, h: 172, l: 32, r: 10, t: 16, b: 26 };
-  var VCOL = { sys: '#b3261e', dia: '#0b5cad', glu: '#0b7a43', after: '#a85a00' };
+  var VCOL = { sys: '#B91C1C', dia: '#1D4ED8', glu: '#047857', after: '#B45309' };
 
   function vtPlotW() { return VG.w - VG.l - VG.r; }
   function vtPlotH() { return VG.h - VG.t - VG.b; }
@@ -5396,7 +5402,7 @@
     } else if (pwIOSBlocked()) {
       html += '<div class="push-warn">📱 <b>아이폰은 아래 공유(□↑) → 홈 화면에 추가</b> 후 이 화면을 다시 열면 켤 수 있어요. (iOS 16.4 이상 · 사파리 탭에서 바로 열면 알림이 오지 않아요)</div>';
     } else if (!sup) {
-      html += '<div class="push-warn">이 브라우저는 웹 푸시를 지원하지 않아요. 크롬(안드로이드)·사파리(아이폰 홈 화면 추가)에서 열어 주세요. 아래 <b>ntfy</b>나 <b>캘린더 알림</b>을 대신 쓸 수 있어요.</div>';
+      html += '<div class="push-warn">이 브라우저는 웹 푸시를 지원하지 않아요. 크롬(안드로이드)·사파리(아이폰 홈 화면 추가)에서 열어 주세요. 화면 맨 아래 <b>고급 설정</b>의 <b>ntfy</b>나 <b>캘린더 알림</b>을 대신 쓸 수 있어요.</div>';
     } else if (s.perm === 'denied') {
       html += '<div class="push-warn">알림이 <b>차단</b>되어 있어요. 주소창 옆 자물쇠(사이트 설정) → 알림을 <b>허용</b>으로 바꾼 뒤 다시 눌러 주세요.</div>' +
         '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="pw-on">🔁 권한 다시 확인</button>' +
@@ -5416,8 +5422,8 @@
 
   function settingsPush(st) {
     var pc = pushCfg(st);
-    var html = '<div class="card"><h3>📲 실시간 푸시 알림<span class="side">ntfy</span></h3>';
-    html += '<div class="push-warn">⚠️ ntfy 토픽은 <b>이름을 아는 사람이면 누구나 구독</b>할 수 있는 공개 채널이에요. <b>[새로 만들기]</b>로 무작위 이름을 쓰고 가족에게만 알려 주세요. 알림 본문에는 약·시각이 들어갑니다.</div>';
+    var html = '<div class="card"><h3>📲 ntfy 토픽 알림<span class="side">개발·테스트</span></h3>';
+    html += '<div class="push-warn">⚠️ 일반 사용자는 위의 <b>🔔 무료 푸시 알림</b>을 쓰세요. ntfy 토픽은 <b>이름을 아는 사람이면 누구나 구독</b>할 수 있는 공개 채널이에요. <b>[새로 만들기]</b>로 무작위 이름을 쓰고 가족에게만 알려 주세요. 알림 본문에는 약·시각이 들어갑니다.</div>';
     html += '<div class="row-line"><span class="r-lab">알림 보내기</span>' +
       '<button type="button" class="switch' + (pc.on ? ' on' : '') + '" data-a="push-toggle" aria-pressed="' + (pc.on ? 'true' : 'false') + '" aria-label="푸시 알림 ' + (pc.on ? '끄기' : '켜기') + '"></button></div>';
     html += '<label class="field"><span class="lab">ntfy 토픽 이름 (영문·숫자·-·_ 3~64자)</span>' +
@@ -5671,8 +5677,7 @@
     return '<div class="card medphoto-card"><h3>📸 먹은 약 사진 찍어두기<span class="side">' + (on ? '켜짐' : '꺼짐') + '</span></h3>' +
       '<div class="row-line"><span class="r-lab">복약 칸에 [📸 약 사진] 버튼 보이기</span>' +
         '<button type="button" class="switch' + (on ? ' on' : '') + '" data-a="medphoto-toggle" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="먹은 약 사진 버튼 ' + (on ? '끄기' : '켜기') + '"></button></div>' +
-      '<div class="footnote" style="text-align:left">켜면 <b>요양보호사·어르신 화면</b> 복약 칸에 [📸 약 사진] 버튼이 생깁니다. 약을 먹기 전에 찍어도, 체크한 뒤에 찍어도 그 끼니에 붙고, 가족 화면에서 썸네일을 누르면 <b>크게 보기·지우기</b>가 됩니다.<br>' +
-        '사진은 폰에서 <b>최대 변 640px·JPEG</b>로 줄여 저장해요 (1장 보통 10~60KB). 끄면 버튼만 숨고 이미 찍은 사진은 그대로 보입니다.</div>' +
+      '<div class="footnote" style="text-align:left">켜면 복약 칸에 <b>[📸 약 사진]</b> 버튼이 생겨 가족이 확인해요. (자동 압축 · 꺼도 기존 사진 유지)</div>' +
     '</div>';
   }
 
@@ -5799,10 +5804,8 @@
     }
     html += '</div>';
 
-    /* v5.0 무료 웹 푸시 (이 기기) */
+    /* v5.0 무료 웹 푸시 (이 기기) — 일반 사용자는 이것만 보면 됩니다 */
     html += settingsPushWeb(st);
-    /* v3.4 실시간 푸시(ntfy) */
-    html += settingsPush(st);
 
     /* 혈압·혈당 */
     html += settingsVitals(st);
@@ -5862,6 +5865,13 @@
 
     html += '<button class="btn-primary" data-a="savecfg">설정 저장</button>';
     html += settingsData(st);
+    /* v5.2 고급 설정 — 개발·테스트용 ntfy 알림은 접어 두어 [무료 푸시 알림]과 헷갈리지 않게 */
+    html += '<details class="card adv-card">' +
+      '<summary class="adv-sum"><span class="adv-ico">🛠</span>' +
+        '<span class="adv-t"><b>고급 설정 · ntfy 알림</b><span>개발·테스트용 · 토픽을 아는 사람이 구독할 수 있어요</span></span>' +
+        '<span class="adv-chev">▾</span></summary>' +
+      settingsPush(st) +
+    '</details>';
     return html;
   }
 
@@ -5885,13 +5895,13 @@
     var sc = selfcareCfg(cfg);
     var onN = (sc.bp ? 1 : 0) + (sc.glu ? 1 : 0) + (sc.pouch ? 1 : 0) + (sc.schedule ? 1 : 0);
     var html = '<div class="card"><h3>👴 어르신 화면 — 스스로 관리<span class="side">' + (onN ? onN + '개 켜짐' : '모두 꺼짐') + '</span></h3>' +
-      '<div class="footnote" style="text-align:left;margin:0 0 8px">부부끼리 또는 혼자서 관리하는 방에서, 어르신 화면에 기능을 하나씩 더 보여 줍니다. 켠 것만 나타나고, 모두 끄면 가장 단순한 화면(약포지 번호 + 약 먹었어요)으로 돌아갑니다.</div>';
+      '<div class="footnote" style="text-align:left;margin:0 0 8px">필요한 기능만 어르신 화면에 보여 줍니다. 모두 끄면 가장 단순한 화면이 돼요.</div>';
     SELFCARE_ROWS.forEach(function (r) {
       var on = !!sc[r.k];
       html += '<div class="row-line"><span class="r-lab">' + r.ico + ' ' + r.t + '</span>' +
         '<button type="button" class="switch' + (on ? ' on' : '') + '" data-a="selfcare-toggle" data-v="' + r.k + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + r.t + ' ' + (on ? '끄기' : '켜기') + '"></button></div>';
     });
-    html += '<div class="footnote" style="text-align:left">어르신 폰 화면의 [⚙️ 설정]에서도 같은 항목을 켜고 끌 수 있어요. 끈다고 기록이 지워지지는 않습니다.</div>';
+    html += '<div class="footnote" style="text-align:left">어르신 폰 [⚙️ 설정]에서도 바꿀 수 있어요. 꺼도 기록은 남습니다.</div>';
     return html + '</div>';
   }
 
@@ -6526,6 +6536,9 @@
   });
 
   document.addEventListener('click', async function (e) {
+    /* v5.2 고급 설정(ntfy) 펼침 상태를 기억 — 안의 버튼을 눌러 다시 그려도 접히지 않게 */
+    var advSum = e.target.closest && e.target.closest('summary.adv-sum');
+    if (advSum && advSum.parentNode) App.advOpen = !advSum.parentNode.open;
     var t = e.target.closest('[data-a]');
     if (!t) return;
     var a = t.dataset.a;
