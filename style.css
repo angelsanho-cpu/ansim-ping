@@ -2220,3 +2220,90 @@ details.adv-card .push-warn{background:#FFFDF5;border-color:#FDE68A}
 }
 .pg-note{font-size:13.5px;color:#64748B;margin:0 2px 12px;line-height:1.55}
 .pg-done{width:100%;min-height:52px}
+
+/* =========================================================
+   v5.5 출시 전 전수 점검 반영 (1회차 측정: 터치 영역·작은 글씨·설정 길이)
+   ========================================================= */
+
+/* 설정 바로가기 — 가로로 밀어 보는 칩 */
+.set-nav{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+  margin:0 -2px 14px;padding:2px 2px 6px}
+.set-nav::-webkit-scrollbar{display:none}
+.sn-chip{flex:0 0 auto;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);
+  background:var(--surface);color:var(--ink);font:inherit;font-size:14.5px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.sn-chip:active{background:#F1F4F8}
+/* 묶음 머리 — 바로가기로 왔을 때 위에 가리지 않게 여유 */
+.set-group{scroll-margin-top:76px;display:flex;flex-direction:column;gap:2px;margin:22px 2px 10px;padding-top:4px;border-top:2px solid var(--line)}
+.set-group:first-of-type{margin-top:6px;border-top:0}
+.set-group b{font-size:18px;font-weight:900;letter-spacing:-.03em;color:var(--ink);padding-top:8px}
+.set-group span{font-size:13.5px;font-weight:700;color:var(--muted)}
+/* [설정 저장] — 화면 아래에 따라다님, 바꾼 게 있으면 노란색으로 */
+.save-bar{position:sticky;bottom:0;z-index:30;display:flex;align-items:center;gap:10px;
+  margin:14px -4px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:16px 16px 0 0;
+  box-shadow:0 -6px 18px rgba(15,23,42,.08);backdrop-filter:blur(8px)}
+.save-bar .sb-msg{flex:1 1 auto;min-width:0;font-size:13.5px;font-weight:800;color:var(--muted);line-height:1.35}
+.save-bar .sb-btn{flex:0 0 auto;width:auto;min-height:52px;padding:0 22px;margin:0}
+.save-bar.dirty{background:#FFFBEB;border-color:#FCD34D}
+.save-bar.dirty .sb-msg{color:#92400E}
+.save-bar.dirty .sb-msg::before{content:"● ";color:#D97706}
+
+/* 터치 영역 44px — 손가락이 굵거나 손이 떨려도 한 번에 */
+.switch{position:relative}
+.switch::before{content:"";position:absolute;inset:-6px -4px}
+.segsel button,.cyc-btn,.dow-btn,.vitals .segsel button{min-height:44px}
+.demo-bar .db-tabs button{min-height:44px}
+.demo-note .dnb-x,.onboard .ob-x,.ph-origin .po-x{width:44px;height:44px;flex-basis:44px}
+.land-links a,.cs-link{display:inline-block;padding:12px 4px;margin:-6px 0}
+.landing a.land-pharm,.landing .land-pharm{display:flex;align-items:center;justify-content:center;min-height:44px}
+
+/* 그래프 눈금 글씨 11px → 12.5px */
+.vt-ax{font-size:12.5px}
+
+/* 상태 칩을 버튼으로 — 누르면 뜻을 알려 줌 */
+button.chip{border:0;font:inherit;font-size:13px;font-weight:800;cursor:pointer;min-height:36px}
+/* 일정 배지를 버튼으로 — 누르면 일정 탭, 지난 일정은 흐리게 */
+button.badge{font:inherit;cursor:pointer;text-align:left}
+.badge.past{opacity:.62;text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:rgba(15,23,42,.35)}
+.badge.past::before{background:#94A3B8!important}
+
+/* 안내 문구(토스트) — 여러 줄이어도 읽기 좋게, 눌러서 닫기, 홈 바·저장 바에 가리지 않게 */
+.toast{border-radius:16px;line-height:1.45;padding:13px 18px;width:max-content;max-width:min(92vw,440px);
+  bottom:calc(env(safe-area-inset-bottom) + 92px);word-break:keep-all}
+.toast.show{pointer-events:auto;cursor:pointer}
+
+/* '아직 안 드신 약' 카드 — 알림 켜기 바로가기 */
+.miss-callout .mc-note{font-size:13px}
+.miss-callout .mc-go{width:100%;margin-top:9px;min-height:48px;border-color:#FCD34D;color:#92400E;background:#fff}
+
+@media (prefers-reduced-motion:reduce){
+  .toast{transition:none}
+  .tab{transition:none}
+}
+
+/* 요양보호사 첫 화면 '2초 컷' — 약포지 번호 카드를 가로로 눕혀 약 버튼 4개가 첫 화면에 들어오게
+   (번호 숫자는 54px 그대로 크게, 설명은 왼쪽에) */
+.pouch-hero:not(.empty){display:grid;grid-template-columns:1fr auto;
+  grid-template-areas:"lab num" "sub num";column-gap:12px;row-gap:2px;
+  text-align:left;align-items:center;padding:12px 16px}
+.pouch-hero:not(.empty) .ph-lab{grid-area:lab;align-self:end;font-size:15px}
+.pouch-hero:not(.empty) .ph-num{grid-area:num;font-size:54px;margin:0;line-height:1}
+.pouch-hero:not(.empty) .ph-sub{grid-area:sub;align-self:start;font-size:13.5px;line-height:1.35}
+.pouch-hero:not(.empty) .ph-pack{grid-column:1;justify-self:start;margin-top:6px}
+.pouch-hero:not(.empty) .ph-memo{grid-column:2;justify-self:end;margin-top:6px}
+/* 머리의 일정 배지 — 여러 개여도 한 줄(가로로 밀기)로, 첫 화면 공간을 약 버튼에 */
+.elder-head .badges{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-right:-16px;padding-right:16px;padding-bottom:2px}
+.elder-head .badges::-webkit-scrollbar{display:none}
+.elder-head .badge{flex:0 0 auto;white-space:nowrap;min-height:40px}
+/* 지난 일정은 흐리게만 — 줄을 그으면 '취소된 일정'으로 오해 */
+.badge.past{text-decoration:none}
+/* 두 번 눌러 지우기 — 첫 번째 누름 상태 */
+.btn-danger.armed{background:var(--red);color:#fff;border-color:var(--red)}
+/* 랜딩 아래 링크 — 줄이 바뀌어도 '·'가 줄 끝에 매달리지 않게 칩 형태로 */
+.land-links{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px}
+.land-pharm::before{content:none}
+/* 일정 — 오늘·내일·D-n 표시, 지난 일정 구분선 */
+.si-dday{display:inline-block;margin-right:7px;padding:1px 8px;border-radius:7px;background:#EFF6FF;color:#1D4ED8;font-size:13px;font-weight:900;vertical-align:1px}
+.si-dday.today{background:var(--green-soft);color:var(--green-deep)}
+.sched-sep{margin:16px 2px 8px;font-size:13.5px;font-weight:900;color:var(--muted);display:flex;align-items:center;gap:8px}
+.sched-sep::after{content:"";flex:1;height:1px;background:var(--line)}

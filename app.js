@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v5.4';
+  var BUILD = 'v5.5';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -26,6 +26,10 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  /* v5.5 '동작 줄이기'를 켠 폰에서는 부드러운 스크롤·움직임을 쓰지 않습니다 */
+  function reduceMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
   /* v4.6 성함을 아직 안 적은 방에서 ' 어르신'처럼 앞이 비어 보이지 않게 */
   function whoOf(st) {
     var n = String((st && st.cfg && st.cfg.elder) || '').trim();
@@ -213,12 +217,20 @@
   /* v5.1 먹은 약 사진 — 최대 변 640px·JPEG 0.65로 줄이고, 그래도 크면 한 단계씩 더 줄입니다.
      서버 op 한 건 제한(300,000바이트) 안에 넉넉히 들어오도록 dataURL 8만 자(약 59KB)를 목표로 합니다. */
   function compressPhoto(file, cb) {
-    var reader = new FileReader();
-    reader.onerror = function () { cb(null); };
-    reader.onload = function () {
+    /* v5.5 큰 카메라 사진(10MB 안팎)을 base64 문자열로 바꾸지 않고 파일 그대로 읽습니다 —
+       저사양 안드로이드에서 메모리가 모자라 '사진을 읽지 못했어요'가 나던 경우를 줄임 */
+    var objUrl = '';
+    try { if (window.URL && URL.createObjectURL) objUrl = URL.createObjectURL(file); } catch (e) { objUrl = ''; }
+    var done = function (u) { if (objUrl) { try { URL.revokeObjectURL(objUrl); } catch (e) {} } cb(u); };
+    var start = function (src) {
       var img = new Image();
-      img.onerror = function () { cb(null); };
+      img.onerror = function () {
+        /* 파일 주소로 못 열면 예전 방식(데이터 주소)으로 한 번 더 */
+        if (objUrl && src === objUrl) { readAsData(); return; }
+        done(null);
+      };
       img.onload = function () {
+        var cb0 = cb; cb = function (u) { cb = cb0; done(u); };
         try {
           var w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
           if (!w0 || !h0) { cb(null); return; }
@@ -242,9 +254,15 @@
           cb(url);
         } catch (e) { cb(null); }
       };
-      img.src = reader.result;
+      img.src = src;
     };
-    reader.readAsDataURL(file);
+    function readAsData() {
+      var reader = new FileReader();
+      reader.onerror = function () { done(null); };
+      reader.onload = function () { start(reader.result); };
+      reader.readAsDataURL(file);
+    }
+    if (objUrl) start(objUrl); else readAsData();
   }
 
   /* 폰 사진을 가로 360px·JPEG 0.62로 줄여 저장 (수십 KB → v4.0은 20KB 내외) */
@@ -2633,6 +2651,11 @@
     }
     /* 이 기기의 마지막 방 기억 — 홈 화면 아이콘·새로고침용 */
     saveLastRoom(Sync.room, App.k || storedToken());
+    /* v5.5 브라우저 탭·최근 앱 목록에서 어느 방·어느 화면인지 바로 알 수 있게 */
+    try {
+      var roleTxt = App.mode === 'senior' ? '어르신 화면' : App.mode === 'family' ? '자녀 화면' : '요양보호사 화면';
+      document.title = whoOf(st) + ' · ' + roleTxt + ' — 안심핑';
+    } catch (e) {}
     if (!App._tracked) {
       App._tracked = true;
       track(Sync.room === DEMO_ROOM ? 'demo_open' : 'open_' + roleNow(st), true);
@@ -2657,6 +2680,7 @@
         } catch (e) {}
       }
     }
+    restoreSettingsInputs();
   }
 
   function topbar(modeLabel) {
@@ -2665,7 +2689,7 @@
         '<div class="brand">안심핑</div>' +
         '<div class="topbar-actions">' +
           roomSwitchBtn() +
-          '<span class="chip" id="syncChip">● 연결 중</span>' +
+          '<button type="button" class="chip" id="syncChip" data-a="sync-help" aria-label="저장 상태 설명 보기">● 연결 중</button>' +
           '<button class="icon-btn" data-a="share" aria-label="공유 링크">🔗</button>' +
         '</div>' +
       '</div>';
@@ -2716,13 +2740,21 @@
         '<div class="elder-name">' + esc(st.cfg.elder) + '<small>어르신</small></div>' +
         '<div class="elder-date">' + (isToday ? fmtLong(day) + ' · ' + suffix : fmtDay(day) + ' · ' + suffix + ' · 지난 날짜') + '</div>';
     var badges = [];
-    st.sched.filter(function (s) { return s.date === day; }).forEach(function (s) {
-      badges.push('<span class="badge today">' + schedIco(s.type) + ' ' + (isToday ? '오늘 ' : fmtShort(s.date) + ' ') + esc(s.time || '') + ' ' + esc(s.title) + '</span>');
-    });
-    if (isToday) {
-      st.sched.filter(function (s) { return s.date > day; }).slice(0, 3).forEach(function (s) {
-        badges.push('<span class="badge soon">' + schedIco(s.type) + ' ' + fmtShort(s.date) + ' ' + esc(s.time || '') + ' ' + esc(s.title) + '</span>');
+    /* v5.5 오늘 일정은 시각 순으로, 이미 지난 일정은 흐리게 '지남' 표시 — 누르면 일정 탭으로 */
+    var nowHMs = isToday ? pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()) : '';
+    st.sched.filter(function (s) { return s.date === day; })
+      .sort(function (a, b) { return String(a.time || '').localeCompare(String(b.time || '')); })
+      .forEach(function (s) {
+        var past = isToday && s.time && String(s.time) < nowHMs;
+        badges.push('<button type="button" class="badge today' + (past ? ' past' : '') + '" data-a="tab" data-v="sched" aria-label="' + esc(s.title) + ' 일정 보기">' +
+          schedIco(s.type) + ' ' + (isToday ? '오늘 ' : fmtShort(s.date) + ' ') + esc(s.time || '') + ' ' + esc(s.title) + (past ? ' · 지남' : '') + '</button>');
       });
+    if (isToday) {
+      st.sched.filter(function (s) { return s.date > day; })
+        .sort(function (a, b) { return (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')); })
+        .slice(0, 3).forEach(function (s) {
+          badges.push('<button type="button" class="badge soon" data-a="tab" data-v="sched" aria-label="' + esc(s.title) + ' 일정 보기">' + schedIco(s.type) + ' ' + fmtShort(s.date) + ' ' + esc(s.time || '') + ' ' + esc(s.title) + '</button>');
+        });
     }
     if (badges.length) html += '<div class="badges">' + badges.join('') + '</div>';
     html += '</header>';
@@ -2798,7 +2830,7 @@
         '</div>' +
         '<div class="land-trust">💊 약포지에 인쇄된 <b>순번(01/60)</b>과 맞춰 확인하도록, <b>현직 약사</b>가 약국 현장에서 만들었습니다.</div>' +
         '<div class="land-note">복약·일정 기록 도구이며, 진단·처방을 대신하지 않습니다.</div>' +
-        '<div class="land-links"><a href="help.html">자주 묻는 질문</a> · <a href="print-kit.html">약국 인쇄 키트</a> · <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침 · 이용약관</a></div>' +
+        '<nav class="land-links" aria-label="안내 링크"><a href="help.html">자주 묻는 질문</a><a href="print-kit.html">약국 인쇄 키트</a><a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></nav>' +
         '<div class="land-ver">안심핑 ' + BUILD + ' · ' + BUILD_AT + '</div>' +
       '</div>';
   }
@@ -3247,7 +3279,8 @@
           p_token: (App.k || storedToken() || ''),
           p_role: roleNow(App.st),
           p_endpoint: sub.endpoint,
-          p256dh: keys.p256dh,
+          /* v5.5 — 함수 매개변수 이름(p_p256dh)과 같아야 PostgREST 가 함수를 찾습니다(이전: 404) */
+          p_p256dh: keys.p256dh,
           p_auth: keys.auth,
           p_ua: String(navigator.userAgent || '').slice(0, 200)
         });
@@ -3564,6 +3597,23 @@
     cand.sort();
     return cand[0];
   }
+  /* v5.5 복약 순응도의 시작일 — 복약 설정이 처음 생긴 날 또는 첫 복약 체크 중 빠른 날.
+     (예전: 가장 오래된 '아무 기록'이라, 지난 혈압을 채워 넣거나 지난달 병원 일정을 적으면
+      그날부터 약을 안 먹은 것으로 세어 순응도가 1%처럼 터무니없이 낮게 나왔습니다) */
+  function firstDoseDay(st) {
+    var cand = [];
+    Object.keys((st && st.days) || {}).forEach(function (k) {
+      var d = st.days[k];
+      if (d && d.slots && Object.keys(d.slots).length) cand.push(k);
+    });
+    var firstCfg = null;
+    Sync.ops.forEach(function (o) {
+      if (o && o.k === 'config' && o.v && o.v.slots && o.t && (!firstCfg || o.t < firstCfg)) firstCfg = o.t;
+    });
+    if (firstCfg) cand.push(dayKey(new Date(firstCfg)));
+    cand = cand.filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= dayKey(); }).sort();
+    return cand.length ? cand[0] : dayKey();
+  }
   /* 기록 시작일 ~ 오늘 (최대 30일) */
   function repRange(st) {
     var end = dayKey();
@@ -3592,7 +3642,9 @@
     var perSlot = onSlots.map(function (s) { return { id: s.id, ico: s.ico, label: s.label, done: 0, skip: 0, miss: 0, expect: 0 }; });
     var doneAll = 0, expected = 0;
     var nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    var doseStart = firstDoseDay(st);
     r.days.forEach(function (k) {
+      if (k < doseStart) return;                              /* v5.5 복약 설정 전 날짜는 분모에서 뺌 */
       var d = st.days[k] || emptyDay();
       var isToday = k === dayKey();
       perSlot.forEach(function (o) {
@@ -3663,6 +3715,7 @@
       start: r.start, end: r.end, days: r.days, first: r.first, limited: r.limited,
       asOf: fmtHM(Date.now()),
       expected: expected, done: doneAll, pct: expected ? Math.round((doneAll / expected) * 100) : 0,
+      doseStart: doseStart > r.start ? doseStart : '',
       perSlot: perSlot,
       medTable: medTable, slotN: slotN, prnN: prnN,
       caution: String(st.cfg.caution || ''),
@@ -3711,6 +3764,7 @@
       '<div class="rep-big"><b>' + rep.pct + '<small>%</small></b>' +
         '<span>체크 ' + rep.done + ' / ' + rep.expected + '회<br>' +
         (rep.expected ? (rep.pct >= 90 ? '아주 잘 지키셨어요' : rep.pct >= 70 ? '대체로 잘 지키셨어요' : rep.expected < 4 ? '아직 기록이 적어 순응도를 판단하기 일러요' : '빠진 약이 적지 않아요') : '켜 둔 복약 시간이 없어 계산하지 못했어요') +
+        (rep.doseStart ? '<br><small>복약 체크는 ' + repDayShort(rep.doseStart) + '부터 셌어요</small>' : '') +
         '</span></div>';
     if (rep.perSlot.length) {
       html += '<table class="rep-table"><thead><tr><th>복용 시간</th><th>체크</th><th>못 먹음</th><th>누락</th></tr></thead><tbody>';
@@ -3919,7 +3973,7 @@
           '<button type="button" class="ps-x" data-a="pouch-step" data-v="1" aria-label="한 포 뒤로">+</button>' +
         '</div>' +
         '<div class="ps-fields">' +
-          '<label class="field"><span class="lab">다음 먹을 번호</span>' +
+          '<label class="field"><span class="lab">다음에 드실 번호</span>' +
             '<input id="pouchNextFix" type="number" inputmode="numeric" min="1" max="999" step="1" value="' + f.next + '"></label>' +
           '<label class="field"><span class="lab">전체 포수</span>' +
             '<input id="pouchTotalFix" type="number" inputmode="numeric" min="1" max="999" step="1" value="' + f.total + '"></label>' +
@@ -4309,7 +4363,8 @@
   function slotPhotoPending() {
     var p = App.pendingSlotPhoto;
     if (!p || !p.slot) return null;
-    if (p.at && Date.now() - p.at > 120000) { App.pendingSlotPhoto = null; return null; }
+    /* v5.5 2분 → 10분: 카메라 앱에서 천천히 찍고 돌아와도 사진이 버려지지 않게 */
+    if (p.at && Date.now() - p.at > 600000) { App.pendingSlotPhoto = null; return null; }
     return p;
   }
   /* v5.4 안드로이드 카메라·갤러리가 file.type 을 비우거나 octet-stream 으로 주는 경우가 있어
@@ -4988,7 +5043,9 @@
       late.map(function (s) {
         return '<div class="mc-row"><b>' + s.ico + ' ' + s.label + '약</b><span>예정 ' + slotClock(st.cfg, s.id) + ' · ' + slotState(st.cfg, s.id).text + '</span></div>';
       }).join('') +
-      '<div class="mc-note">이 화면은 열었을 때의 기록을 보여 줄 뿐이에요. [⚙️ 설정 → <b>🔔 무료 푸시 알림</b>]을 켜 두면 약 시각이 지났을 때 <b>잠금 화면</b>으로 알려 드려요. (아이폰은 홈 화면에 추가 후)</div>' +
+      '<div class="mc-note">이 화면은 열었을 때의 기록을 보여 줄 뿐이에요. <b>🔔 무료 푸시 알림</b>을 켜 두면 약 시각이 지났을 때 <b>잠금 화면</b>으로 알려 드려요. (아이폰은 홈 화면에 추가 후)</div>' +
+      /* v5.5 설명만 있고 가는 길이 없던 것 — 바로 알림 설정으로 */
+      ((App.pw && App.pw.sub) ? '' : '<button type="button" class="btn-ghost mc-go" data-a="goto-push">🔔 잠금 화면 알림 켜러 가기</button>') +
     '</div>';
   }
   function familyToday(st) {
@@ -5897,6 +5954,33 @@
     '</div>';
   }
 
+  /* v5.5 설정 묶음 머리 — 바로가기(set-jump)가 여기로 스크롤합니다 */
+  function setGroup(id, title, sub) {
+    return '<div class="set-group" id="set-' + id + '"><b>' + title + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>';
+  }
+  /* v5.5 저장하지 않은 변경이 있는지 — 입력칸에 적은 것(App.cfgInputs) 또는 스위치로 바꾼 초안 */
+  var SET_INPUT_IDS = /^(elderName|caution|pouchTotal|pouchStart|pouchMemo|al_[a-z]+|phName|phPhone|phAddr)$/;
+  function settingsDirty() {
+    if (App.cfgInputs && Object.keys(App.cfgInputs).length) return true;
+    try { return !!App.cfgDraft && JSON.stringify(App.cfgDraft) !== App.cfgSig; } catch (e) { return false; }
+  }
+  function updateSaveBar() {
+    var bar = document.getElementById('saveBar'), msg = document.getElementById('saveBarMsg');
+    if (!bar || !msg) return;
+    var d = settingsDirty();
+    bar.classList.toggle('dirty', d);
+    msg.textContent = d ? '저장하지 않은 변경이 있어요' : '위 내용을 바꾼 뒤 눌러 주세요';
+  }
+  /* v5.5 화면을 다시 그려도(스위치를 누르는 등) 적어 둔 글자가 지워지지 않게 되돌려 놓습니다 */
+  function restoreSettingsInputs() {
+    if (App.tab !== 'settings' || !App.cfgInputs) return;
+    Object.keys(App.cfgInputs).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && el.value !== App.cfgInputs[id]) el.value = App.cfgInputs[id];
+    });
+    updateSaveBar();
+  }
+
   function settingsTab(st) {
     /* 초안이 '손대지 않은 상태'면 최신 방 설정을 그대로 따라갑니다.
        (데이터가 늦게 도착하거나 다른 기기에서 설정이 바뀌었을 때 옛 값으로 덮어쓰는 것을 막음) */
@@ -5912,26 +5996,20 @@
     var ac = alarmCfg({ cfg: cfg });
     var html = '';
 
+    /* v5.5 설정이 8천 px 가 넘어 원하는 칸을 찾기 어려웠습니다 — 묶음별 바로가기 */
+    html += '<nav class="set-nav" aria-label="설정 바로가기">' +
+      [['med', '💊 어르신·약'], ['noti', '🔔 알림'], ['rec', '🩺 기록 기능'], ['pharm', '🏥 우리 약국'], ['sec', '🔒 링크·보안'], ['dev', '📱 이 기기'], ['data', '📁 백업·정리']].map(function (x) {
+        return '<button type="button" class="sn-chip" data-a="set-jump" data-v="' + x[0] + '">' + x[1] + '</button>';
+      }).join('') + '</nav>';
+
+    /* v5.5 자주 바꾸는 '어르신·약'을 맨 위로 */
+    html += setGroup('med', '💊 어르신·약', '성함 · 약 시간 · 알람 · 약포지 번호 · 약사 메모');
+
     /* 어르신 */
     html += '<div class="card"><h3>👤 어르신</h3>' +
       '<label class="field" style="margin-bottom:0"><span class="lab">성함</span>' +
-      '<input id="elderName" type="text" maxlength="12" placeholder="예: 김순자" value="' + esc(cfg.elder || '') + '"></label>' +
+      '<input id="elderName" type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="예: 김순자" value="' + esc(cfg.elder || '') + '"></label>' +
       '</div>';
-
-    /* v4.7 우리 약국 */
-    html += settingsPharmacy(st);
-
-    /* v3.4 방 잠금 PIN */
-    html += settingsPin(st);
-
-    /* v3.6 역할별 초대 링크 */
-    html += settingsLinks(st);
-
-    /* v3.5 이 기기 지문·얼굴인식 */
-    html += settingsBio(st);
-
-    /* v4.9 이 기기 화면 — 큰 글씨·진동 */
-    html += settingsDisplay();
 
     /* 정규 복약 */
     html += '<div class="card"><h3>⏰ 정규 복약<span class="side">켜면 화면에 나와요</span></h3>';
@@ -5969,7 +6047,7 @@
     SLOT_DEF.forEach(function (s) {
       var a = ac[s.id] || { on: false, time: '08:00' };
       html += '<div class="row-line">' +
-        '<span class="r-lab">' + s.ico + ' ' + (s.id === 'fast' ? '아침 공복(식전) 약' : s.label) + '</span>' +
+        '<span class="r-lab">' + s.ico + ' ' + (s.id === 'fast' ? '공복(식전)' : s.label) + '</span>' +
         '<input class="timeinp" id="al_' + s.id + '" type="time" value="' + esc(a.time) + '" aria-label="' + s.label + ' 약 알람 시각">' +
         '<button type="button" class="switch' + (a.on ? ' on' : '') + '" data-a="toggle-slot-alarm" data-v="' + s.id + '" aria-pressed="' + (a.on ? 'true' : 'false') + '" aria-label="' + s.label + ' 약 알람 ' + (a.on ? '끄기' : '켜기') + '"></button>' +
       '</div>';
@@ -6003,7 +6081,7 @@
       html += '<div class="ps-fields">' +
         '<label class="field"><span class="lab">총 포수</span>' +
           '<input id="pouchTotal" type="number" inputmode="numeric" min="1" max="999" step="1" value="' + tot0 + '"></label>' +
-        '<label class="field"><span class="lab">다음 먹을 번호</span>' +
+        '<label class="field"><span class="lab">다음에 드실 번호</span>' +
           '<input id="pouchStart" type="number" inputmode="numeric" min="1" max="999" step="1" value="' + next0 + '"></label>' +
       '</div>';
       html += '<div class="field" style="margin-bottom:10px"><span class="lab">포장 타입</span><div class="ps-packs">' +
@@ -6019,17 +6097,6 @@
       html += '<div class="footnote" style="text-align:left">약포지에 <b>01/60</b>처럼 번호가 인쇄되어 나오면 켜 주세요. 어르신·요양보호사 화면에 지금 드실 번호가 크게 뜹니다.</div>';
     }
     html += '</div>';
-
-    /* v5.0 무료 웹 푸시 (이 기기) — 일반 사용자는 이것만 보면 됩니다 */
-    html += settingsPushWeb(st);
-
-    /* 혈압·혈당 */
-    html += settingsVitals(st);
-    /* v4.4 어르신 화면 스스로 관리 */
-    html += settingsSelfcare(st);
-
-    /* v5.1 먹은 약 사진 토글 */
-    html += settingsMedPhoto(st);
 
     /* 약 사진 관리 */
     html += '<div class="card"><h3>📷 약 사진 관리<span class="side">' + st.meds.length + '개</span></h3>';
@@ -6061,12 +6128,13 @@
     (cfg.prn || []).forEach(function (p) {
       html += '<div class="row-line">' +
         '<span class="r-lab">' + esc(p.ico || '💊') + ' ' + esc(p.label) + '</span>' +
-        '<button type="button" class="btn-danger" data-a="del-prn" data-v="' + esc(p.id) + '">삭제</button>' +
+        '<button type="button" class="btn-danger' + (App.prnDelArm && App.prnDelArm.id === p.id && Date.now() - App.prnDelArm.t < 5000 ? ' armed' : '') + '" data-a="del-prn" data-v="' + esc(p.id) + '" aria-label="' + esc(p.label) + ' 목록에서 지우기">' +
+          (App.prnDelArm && App.prnDelArm.id === p.id && Date.now() - App.prnDelArm.t < 5000 ? '한 번 더' : '삭제') + '</button>' +
         '<button type="button" class="switch' + (p.on ? ' on' : '') + '" data-a="toggle-prn" data-v="' + esc(p.id) + '" aria-pressed="' + (p.on ? 'true' : 'false') + '" aria-label="' + esc(p.label) + ' ' + (p.on ? '끄기' : '켜기') + '"></button>' +
       '</div>';
     });
     html += '<div class="row-line" style="border-top:1px solid #edf1f4;padding-top:12px">' +
-      '<input id="newPrn" class="memo" style="flex:1;min-height:50px" placeholder="새 약 이름 (예: 진통제)">' +
+      '<input id="newPrn" class="memo" style="flex:1;min-height:50px" maxlength="12" enterkeyhint="done" autocomplete="off" aria-label="새 필요시 약 이름" placeholder="새 약 이름 (예: 진통제)">' +
       '<button type="button" class="btn-ghost" data-a="add-prn">추가</button></div>';
     html += '</div>';
 
@@ -6079,7 +6147,35 @@
       '<div class="footnote" style="text-align:left">이 내용은 <b>요양보호사·어르신 화면</b>과 <b>진료용 한 달 요약서</b>에 그대로 보입니다. 칩을 누르면 뒤에 붙습니다.</div>' +
       '</div>';
 
-    html += '<button class="btn-primary" data-a="savecfg">설정 저장</button>';
+    /* v5.0 무료 웹 푸시 (이 기기) — 일반 사용자는 이것만 보면 됩니다 */
+    html += setGroup('noti', '🔔 알림', '잠금 화면 푸시 · 이 기기에서 바로 켜고 끕니다');
+    html += settingsPushWeb(st);
+
+    html += setGroup('rec', '🩺 기록 기능', '혈압·혈당 · 어르신 스스로 관리 · 먹은 약 사진');
+    html += settingsVitals(st);
+    html += settingsSelfcare(st);
+    html += settingsMedPhoto(st);
+
+    html += setGroup('pharm', '🏥 우리 약국', '화면 꼬리말 · 진료 요약서 · 인쇄 키트');
+    html += settingsPharmacy(st);
+
+    /* v5.5 [설정 저장]을 화면 아래에 붙여 둡니다 — 맨 위 성함을 고치고 8천 px 를 내려가지 않게.
+       저장하지 않은 변경이 있으면 색이 바뀝니다(updateSaveBar). */
+    html += '<div class="save-bar' + (settingsDirty() ? ' dirty' : '') + '" id="saveBar">' +
+      '<span class="sb-msg" id="saveBarMsg">' + (settingsDirty() ? '저장하지 않은 변경이 있어요' : '위 내용을 바꾼 뒤 눌러 주세요') + '</span>' +
+      '<button type="button" class="btn-primary sb-btn" data-a="savecfg">설정 저장</button>' +
+    '</div>';
+
+    /* 아래는 누르는 즉시 저장되는 항목 */
+    html += setGroup('sec', '🔒 링크·보안', '초대 링크 · 화면 잠금 PIN · 지문 — 누르면 바로 저장돼요');
+    html += settingsLinks(st);
+    html += settingsPin(st);
+    html += settingsBio(st);
+
+    html += setGroup('dev', '📱 이 기기 화면', '큰 글씨 · 진동 — 이 폰에만 적용돼요');
+    html += settingsDisplay();
+
+    html += setGroup('data', '📁 백업·정리', '기록 내려받기 · 방 초기화 · 앱 정보');
     html += settingsData(st);
     /* v5.2 고급 설정 — 개발·테스트용 ntfy 알림은 접어 두어 [무료 푸시 알림]과 헷갈리지 않게 */
     html += '<details class="card adv-card">' +
@@ -6246,14 +6342,27 @@
   function schedTab(st) {
     var today = dayKey();
     var html = medAlarmCard(st);
-    var list = st.sched.slice().sort(function (a, b) { return (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')); });
+    /* v5.5 다가올 일정을 위로(가까운 순), 지난 일정은 아래로(최근 순) — 지난 일정이 쌓여 새 일정이 밀려 내려가던 문제 */
+    var keyOf = function (s) { return s.date + ' ' + (s.time || '99:99'); };
+    var nowKey = today + ' ' + pad(new Date().getHours()) + ':' + pad(new Date().getMinutes());
+    var upcoming = st.sched.filter(function (s) { return keyOf(s) >= nowKey || (s.date === today && !s.time); })
+      .sort(function (a, b) { return keyOf(a).localeCompare(keyOf(b)); });
+    var gone = st.sched.filter(function (s) { return upcoming.indexOf(s) < 0; })
+      .sort(function (a, b) { return keyOf(b).localeCompare(keyOf(a)); });
+    var list = upcoming.concat(gone);
+    var dLabel = function (s) {
+      var n = Math.round((parseDay(s.date).getTime() - parseDay(today).getTime()) / 864e5);
+      return n === 0 ? '오늘' : n === 1 ? '내일' : n === 2 ? '모레' : n > 0 ? 'D-' + n : '';
+    };
     html += '<div class="card"><h3>📅 일정<span class="side">' + list.length + '개</span></h3>' +
       '<div class="sched-tip"><span class="st-ico">💡</span>' +
         '<span>일정을 <b>꾹 누르거나 연필(✏️) 버튼</b>을 누르면 바로 고치거나 지울 수 있어요.</span></div>' +
       '<button type="button" class="sched-add" data-a="sched-new">➕ 일정 추가</button>';
     if (!list.length) html += '<div class="empty">등록된 일정이 없어요.<br>위의 [➕ 일정 추가]로 첫 일정을 넣어 주세요.</div>';
-    list.forEach(function (s) {
-      var past = s.date < today;
+    list.forEach(function (s, ix) {
+      var past = gone.indexOf(s) >= 0;
+      var dl = past ? '' : dLabel(s);
+      if (ix === upcoming.length && gone.length && upcoming.length) html += '<div class="sched-sep">지난 일정</div>';
       var al = schedAlarmOn(s);
       var at = schedAlarmAt(s);
       var d = parseDay(s.date);
@@ -6264,6 +6373,7 @@
           '<button type="button" class="si-edit" data-a="sched-edit" data-v="' + esc(s.id) + '" aria-label="' + esc(s.title) + ' 일정 수정·삭제">✏️</button>' +
         '</div>' +
         '<div class="si-when">' + (past ? '<span class="si-past">지난 일정</span>' : '') +
+          (dl ? '<span class="si-dday' + (dl === '오늘' ? ' today' : '') + '">' + dl + '</span>' : '') +
           esc(fmtShort(s.date)) + ' (' + DOW[d.getDay()] + ')' + (s.time ? ' ' + esc(s.time) : '') + '</div>' +
         '<button type="button" class="alarm-line' + (al ? ' on' : '') + '" data-a="sched-alarm" data-v="' + esc(s.id) + '">' +
           '<span class="al-ico">🔔</span>' +
@@ -7169,14 +7279,22 @@
       return;
     }
     if (a === 'tab') {
+      /* v5.5 설정에서 저장하지 않고 다른 탭으로 가면 한 번 묻습니다 */
+      if (App.tab === 'settings' && v !== 'settings' && settingsDirty()) {
+        var goAway = true;
+        try { goAway = window.confirm('저장하지 않은 설정 변경이 있어요.\n저장하지 않고 이동할까요?\n(취소를 누르면 그대로 남아 [설정 저장]을 누를 수 있어요)'); } catch (e) {}
+        if (!goAway) return;
+      }
+      if (App.tab !== v) App.cfgInputs = {};
       App.tab = v;
       if (v === 'settings') {
         App.cfgDraft = clone(st.cfg);
         App.cfgSig = JSON.stringify(st.cfg || {});
+        App.cfgInputs = {};
         pwRefresh(false);
       }
       render();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
       return;
     }
     if (a === 'vtrend-mode') {
@@ -7985,8 +8103,17 @@
       return;
     }
     if (a === 'del-prn') {
+      /* v5.5 스위치 바로 옆이라 잘못 누르기 쉬워 — 두 번 눌러 삭제 */
+      if (!(App.prnDelArm && App.prnDelArm.id === v && Date.now() - App.prnDelArm.t < 5000)) {
+        App.prnDelArm = { id: v, t: Date.now() };
+        render();
+        toast('한 번 더 누르면 이 약을 목록에서 지워요');
+        return;
+      }
+      App.prnDelArm = null;
       cfg.prn = (cfg.prn || []).filter(function (p) { return p.id !== v; });
       render();
+      toast('목록에서 지웠어요 — [설정 저장]을 누르면 반영돼요', 2600);
       return;
     }
     if (a === 'add-prn') {
@@ -7994,8 +8121,15 @@
       var name = (inp && inp.value || '').trim();
       if (!name) { toast('약 이름을 적어 주세요'); return; }
       cfg.prn = cfg.prn || [];
-      cfg.prn.push({ id: 'c_' + uid(), ico: '💊', label: name, on: true });
+      /* v5.5 같은 이름을 두 번 넣지 않게 */
+      if (cfg.prn.some(function (p) { return String(p.label).replace(/\s/g, '') === name.replace(/\s/g, ''); })) {
+        toast('이미 목록에 있는 약이에요'); return;
+      }
+      cfg.prn.push({ id: 'c_' + uid(), ico: '💊', label: name.slice(0, 12), on: true });
       render();
+      toast('「' + name.slice(0, 12) + '」을 추가했어요 — [설정 저장]을 누르면 반영돼요', 2600);
+      var np = document.getElementById('newPrn');
+      if (np) { try { np.focus(); } catch (e) {} }
       return;
     }
     if (a === 'savecfg') {
@@ -8045,9 +8179,41 @@
       cfg.medPhoto = !!(st.cfg && st.cfg.medPhoto);
       cfg.tokens = clone((st.cfg && st.cfg.tokens) || DEFAULT_CONFIG.tokens);
 
+      App.cfgInputs = {};
       Sync.send({ k: 'config', v: clone(cfg), by: roleNow(st) });
       App.cfgSig = JSON.stringify(cfg);
-      toast('약 설정을 저장했어요');
+      updateSaveBar();
+      toast('✅ 설정을 저장했어요 — 모든 화면에 바로 반영돼요', 2600);
+      return;
+    }
+    /* v5.5 '아직 안 드신 약' 카드 → 설정의 알림 묶음으로 바로 이동 */
+    if (a === 'goto-push') {
+      App.tab = 'settings';
+      App.cfgDraft = clone(st.cfg);
+      App.cfgSig = JSON.stringify(st.cfg || {});
+      App.cfgInputs = {};
+      pwRefresh(false);
+      render();
+      var gp = document.getElementById('set-noti');
+      if (gp) { try { gp.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch (e) { gp.scrollIntoView(); } }
+      return;
+    }
+    /* v5.5 오른쪽 위 상태 칩을 누르면 무슨 뜻인지 알려 줍니다 */
+    if (a === 'sync-help') {
+      var qn = Sync.pendingCount();
+      toast(!navigator.onLine ? '📴 인터넷이 끊겼어요 — 누른 기록은 이 폰에 저장돼 있다가 연결되면 자동으로 보내져요'
+        : qn ? '◐ 아직 서버로 못 보낸 기록 ' + qn + '건이 있어요 — 연결되면 자동으로 보내요. 앱을 닫아도 지워지지 않아요'
+        : Sync.status === 'demo' ? '체험 모드예요 — 누른 기록은 이 폰에만 남고 다른 사람에게 보이지 않아요'
+        : Sync.status === 'live' ? '● 실시간 공유 중 — 누른 기록이 가족·요양보호사 화면에 바로 보여요'
+        : '● 이 폰에만 저장 중 — 서버와 연결되면 자동으로 함께 보내요', 4500);
+      return;
+    }
+    /* v5.5 설정 바로가기 — 묶음 머리로 부드럽게 이동 */
+    if (a === 'set-jump') {
+      var sj = document.getElementById('set-' + v);
+      if (sj) {
+        try { sj.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }); } catch (e) { sj.scrollIntoView(); }
+      }
       return;
     }
 
@@ -8105,7 +8271,13 @@
       App.renderHoldUntil = 0;
       return;
     }
-    if (!pend) { clearInput(); return; }
+    if (!pend) {
+      /* v5.5 조용히 버리지 않고 알려 줍니다 */
+      clearInput();
+      App.renderHoldUntil = 0;
+      toast('어느 약 칸의 사진인지 놓쳤어요 — 그 칸의 [📸 약 사진]을 한 번 더 눌러 주세요', 4500);
+      return;
+    }
     var phDay = /^\d{4}-\d{2}-\d{2}$/.test(String(pend.day || '')) ? pend.day : curDay();
     var phSlot = String(pend.slot || '');
     if (!phSlot || !isImageFile(file)) {
@@ -8129,8 +8301,8 @@
       var stP = App.st || derive(Array.from(Sync.ops.values()));
       Sync.send({ k: 'slotphoto', date: phDay, slot: phSlot, ph: url, t: opStamp(phDay, phSlot), by: roleNow(stP) });
       fx(true);
-      toast('사진을 저장했어요 — 가족 화면에서도 볼 수 있어요' +
-        (Sync.adapter === 'demo' ? ' (체험 모드라 이 기기에만 저장돼요)' : ''));
+      toast('📸 ' + slotLabel(phSlot) + ' 약 사진을 저장했어요' +
+        (Sync.adapter === 'demo' ? ' (체험 모드라 이 기기에만 저장돼요)' : ' — 가족 화면에서도 볼 수 있어요'), 3000);
       if (App.mode === 'senior') { try { renderSelfcareSheet(); } catch (e) {} }
       render();
     });
@@ -8193,9 +8365,41 @@
     }
   });
 
+  /* v5.5 숫자칸(포수·번호·혈압·혈당)을 누르면 전체 선택 — '60'을 지우고 다시 쓰는 수고를 덜어 줌 */
+  document.addEventListener('focusin', function (e) {
+    var el = e.target;
+    if (el && el.tagName === 'INPUT' && el.type === 'number') {
+      setTimeout(function () { try { el.select(); } catch (er) {} }, 0);
+    }
+  });
+  /* v5.5 키보드 [완료/엔터] — 새 필요시 약은 바로 추가, 설정 글자칸은 키보드를 닫음 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    var el = e.target;
+    if (!el || el.tagName !== 'INPUT') return;
+    if (el.id === 'newPrn') {
+      e.preventDefault();
+      var addBtn = document.querySelector('[data-a="add-prn"]');
+      if (addBtn) addBtn.click();
+      return;
+    }
+    if (App.tab === 'settings' && SET_INPUT_IDS.test(el.id || '')) { e.preventDefault(); try { el.blur(); } catch (er) {} }
+  });
+
+  /* v5.5 긴 안내(토스트)는 눌러서 바로 닫을 수 있게 */
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.id === 'toast') { e.target.classList.remove('show'); clearTimeout(e.target._t); }
+  });
+
   document.addEventListener('input', function (e) {
     var el = e.target;
     if (!el || !el.id) return;
+    /* v5.5 설정 입력칸에 적은 글자를 기억 — 저장 전에 스위치를 눌러 화면이 다시 그려져도 남습니다 */
+    if (App.tab === 'settings' && SET_INPUT_IDS.test(el.id)) {
+      App.cfgInputs = App.cfgInputs || {};
+      App.cfgInputs[el.id] = el.value;
+      updateSaveBar();
+    }
     if (el.id === 'vfTime' || el.id === 'vfSys' || el.id === 'vfDia' || el.id === 'vfPulse' || el.id === 'vfGlu' || el.id === 'vfMemo') {
       collectVitalForm();
       return;
