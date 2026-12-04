@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v5.9';
+  var BUILD = 'v5.9.1';
   var BUILD_AT = '2026-12-03';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1453,8 +1453,10 @@
     },
     check: function (st) {
       if (!st) return;
-      /* v5.9 조용한 시간(밤 10시~아침 7시)에는 이 폰에서 알람을 울리지 않습니다 */
-      if (quietNow(st.cfg)) return;
+      /* v5.9 조용한 시간(밤 10시~아침 7시)에는 가족·요양보호사 폰 알람을 울리지 않습니다.
+         v5.9.1 어르신 본인 폰의 약·일정 알람은 직접 정한 시각이므로 조용한 시간에도 울립니다
+         (기본 아침 공복 약 06:30, 늦은 취침 전 약이 막히던 문제) */
+      if (App.mode !== 'senior' && quietNow(st.cfg)) return;
       if (this.perm() !== 'granted') return;
       var self = this;
       var now = Date.now();
@@ -2650,8 +2652,14 @@
         var m = modeOfToken(st, App.k);
         if (m) {
           /* v5.9 초대 링크 유효기간 — 이 기기에서 썼던 방은 그대로 열립니다 */
-          var known = !!storedToken() || Sync.ops.size > 0 || lsGet('ansim:invok:' + Sync.room) === '1';
-          if (!isDemo && inviteExpired(st) && !known) { App.gateKind = 'exp'; return renderInviteExpired(); }
+          /* v5.9.1 'Sync.ops.size > 0'은 열쇠가 맞으면 늘 참이라(기록을 받은 뒤 판정) 기한이 한 번도 걸리지 않았습니다.
+             이 기기에 남은 열쇠·이전 통과 표시만 '이미 쓰던 기기'로 봅니다. */
+          var known = !!App.tkKnown || lsGet('ansim:invok:' + Sync.room) === '1';
+          if (!isDemo && inviteExpired(st) && !known) {
+            /* 불러올 때 미리 저장한 열쇠를 지워, 새로고침으로 기한을 넘기지 못하게 합니다 */
+            try { if (localStorage.getItem(tkStoreKey()) === App.k) localStorage.removeItem(tkStoreKey()); } catch (e) {}
+            App.gateKind = 'exp'; return renderInviteExpired();
+          }
           App.mode = m; App.kResolved = true; App.kBad = false; storeToken(App.k);
           lsSet('ansim:invok:' + Sync.room, '1');
           return '';
@@ -5995,7 +6003,7 @@
       '<span>부터</span><input id="quietTo" type="time" value="' + esc(c.quietTo) + '" aria-label="조용한 시간 끝">' +
       '<button type="button" class="btn-ghost" data-a="quiet-save">저장</button></div>';
     html += row('toCare', '요양보호사 폰에도 미복용 리마인드', '서버 스케줄(RPC)이 실행되면 함께 발송돼요');
-    html += '<div class="footnote" style="text-align:left">조용한 시간은 이 폰의 알람에 바로 적용되고, 잠금 화면 알림은 서버 스케줄이 같은 설정을 읽도록 v5.9 SQL을 실행해 주세요.</div></div>';
+    html += '<div class="footnote" style="text-align:left">조용한 시간은 가족·요양보호사 폰 알람에 바로 적용돼요(어르신 폰의 약 알람은 그대로 울립니다). 잠금 화면 알림은 서버 스케줄이 같은 설정을 읽도록 v5.9 SQL을 실행해 주세요.</div></div>';
     return html;
   }
 
@@ -9550,6 +9558,8 @@
     if (App.k && App.room) {
       var tkKey = 'ansim:ktoken:' + App.room;
       var tkPrev = lsGet(tkKey) || '';
+      /* v5.9.1 초대 기한 판정용: 이번에 열기 '전부터' 이 기기에 열쇠가 있었는지 */
+      App.tkKnown = !!tkPrev;
       if (!tkPrev || tkPrev === App.k) lsSet(tkKey, App.k);
     }
     /* 주소창에서 즉시 열쇠를 지웁니다 — 카톡 미리보기·방문 기록·Referer에 남지 않게 */
@@ -9562,7 +9572,7 @@
       App.kBad = false;
       var hs = App.st || derive(Array.from(Sync.ops.values()));
       var hm = modeOfToken(hs, hk);
-      if (hm) { App.mode = hm; storeToken(hk); }
+      if (hm && !(inviteExpired(hs) && !App.tkKnown && lsGet('ansim:invok:' + Sync.room) !== '1')) { App.mode = hm; storeToken(hk); }
       rewriteUrl(true);
       render();
     });
