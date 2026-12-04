@@ -152,7 +152,11 @@ with sync_playwright() as p:
     p5.goto(LIVE + '/index.html?room=livev6qd01&mode=family', wait_until='load')
     p5.wait_for_timeout(1400)
     check('라이브 자녀: 알림 0개인 날 카드', p5.is_visible('.quiet-day'))
+    p5.evaluate("() => { const e=document.querySelector('.quiet-day'); if(e) e.scrollIntoView({block:'center'}); }")
+    p5.wait_for_timeout(400)
     shot(p5, '09-family-quiet-day.png')
+    p5.evaluate("() => window.scrollTo(0,0)")
+    p5.wait_for_timeout(200)
 
     # 7) 요양보호사: 근무 일지 센터 양식
     c6 = local_only(b.new_context(viewport={'width': 390, 'height': 844}))
