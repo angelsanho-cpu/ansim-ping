@@ -722,7 +722,7 @@
     var d0 = day || dayKey();
     /* v6.0 — 처방 종료일이 지났다고 조용히 멈추지 않습니다. 어르신·가족이 [중단]을 고른 날부터만 비웁니다.
        (예전: 종료일이 지나면 확인 없이 꺼져 새벽 약·알림이 소리 없이 사라졌습니다) */
-    if (rxStopOf(cfg)) return [];
+    if (rxStopOf(cfg) && String(d0) >= rxStopOf(cfg)) return [];
     return SLOT_DEF.filter(function (s) {
       return cfg.slots && cfg.slots[s.id] && cfg.slots[s.id].on && slotApplies(cfg, s.id, d0);
     });

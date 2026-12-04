@@ -118,6 +118,14 @@ export async function run(db, dbq) {
   await mkRoom('testrooml', { s: 'sssssbbb', c: 'cccccbbb', f: 'fffffbbb' }, [{ invite: { exp: '2020-01-01' } }]);
 
   try {
+    /* v5.9.1 검증 — 저장소의 ansim_push_due(v55 기반 수정본)가 조각 설정 방을 제대로 잡는지 */
+    const v59 = await q("select public.ansim_push_due(15, 240) as r");
+    const l59 = v59.rows[0].r || [];
+    check('v5.9.1 SQL: 조각 설정 방에서 리마인드 2건(회귀 수정 확인)', l59.filter((x) => x.room === 'testrooma').length === 2,
+      JSON.stringify(l59.filter((x) => x.room === 'testrooma').map((x) => x.slot)));
+    check('v5.9(이전 규칙): 처방 종료일 지난 방은 제외 — v6.0이 바꾼 지점', !l59.some((x) => x.room === 'testroomb'));
+    await q("delete from public.ansim_push_sent where room_id like 'testroom%'");
+
     /* A — 조각 설정 */
     const due1 = await q("select public.ansim_push_due2('first', 15, 240) as r");
     const list1 = due1.rows[0].r || [];
