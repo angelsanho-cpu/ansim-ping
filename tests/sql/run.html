@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>안심핑 SQL 테스트 (PGlite)</title>
+<style>body{font-family:monospace;padding:16px;white-space:pre-wrap}</style>
+</head>
+<body>
+<div id="out">불러오는 중…</div>
+<script type="module">
+/* PGlite(PostgreSQL WASM)로 안심핑 SQL을 실제 실행해 검증합니다.
+   - v4는 기준 스키마, 이후 버전별 SQL을 순서대로 적용
+   - v6.0 시나리오(단계 알림·안부·요약·초대·정리)를 실행하고 결과를 window.__result 로 넘깁니다. */
+const out = document.getElementById('out');
+const log = (s) => { out.textContent += '\n' + s; };
+window.__result = { ok: false, steps: [], errors: [] };
+
+let PGlite;
+try {
+  ({ PGlite } = await import('https://cdn.jsdelivr.net/npm/@electric-sql/pglite@0.2.17/dist/index.js'));
+} catch (e) {
+  window.__result.errors.push('import: ' + e.message);
+  out.textContent = 'PGlite 불러오기 실패: ' + e.message;
+  throw e;
+}
+
+const files = [
+  'supabase/ansim_ping_rooms.sql',
+  'supabase/ansim_ping_v4_rls.sql',
+  'supabase/ansim_ping_v41_patch.sql',
+  'supabase/ansim_ping_v46_retention_metrics.sql',
+  'supabase/ansim_ping_v47_touch_purge.sql',
+  'supabase/ansim_ping_v48_keys_clock.sql',
+  'supabase/ansim_ping_v50_push.sql',
+  'supabase/ansim_ping_v55_push_fix.sql',
+  'supabase/ansim_ping_v56_hardening.sql',
+  'supabase/ansim_ping_v59_update.sql',
+  'supabase/ansim_ping_v60_update.sql'
+];
+
+const db = new PGlite();
+window.__db = db;
+
+async function q(sql, params) {
+  return await db.query(sql, params);
+}
+window.__q = q;
+
+function step(name, ok, detail) {
+  window.__result.steps.push({ name, ok: !!ok, detail: detail || '' });
+  if (!ok) window.__result.errors.push(name + ': ' + (detail || ''));
+  log((ok ? '✅ ' : '❌ ') + name + (detail ? ' — ' + detail : ''));
+}
+
+try {
+  /* v4_rls 등은 auth 스키마·역할을 참조할 수 있어 미리 만들어 둡니다 */
+  await q("create schema if not exists auth;");
+  await q("do $$ begin if not exists (select 1 from pg_roles where rolname='anon') then create role anon; end if; end $$;");
+  await q("do $$ begin if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated; end if; end $$;");
+  await q("do $$ begin if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role; end if; end $$;");
+
+  for (const f of files) {
+    const res = await fetch('/' + f);
+    if (!res.ok) throw new Error('파일 없음: ' + f);
+    const sql = await res.text();
+    try {
+      await db.exec(sql);
+      step('SQL ' + f, true);
+    } catch (e) {
+      step('SQL ' + f, false, String(e.message || e).slice(0, 300));
+      throw e;
+    }
+  }
+  window.__result.schemaLoaded = true;
+
+  if (location.search.indexOf('scenario') >= 0) {
+    const mod = await import('./scenario.js');
+    const rows = await mod.run(db, q);
+    window.__result.scenario = rows;
+    const pass = rows.filter((r) => r.ok).length;
+    log('\n— 시나리오 ' + pass + '/' + rows.length + ' 통과');
+    window.__result.ok = rows.length > 0 && pass === rows.length;
+  }
+  window.__result.done = true;
+} catch (e) {
+  window.__result.ok = false;
+  window.__result.fatal = String(e.message || e);
+  log('\n중단: ' + (e.message || e));
+}
+</script>
+</body>
+</html>

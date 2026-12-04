@@ -1,8 +1,9 @@
 /* ============================================================
-   안심핑 v5.9 — 웹 푸시 Edge Function (Supabase / Deno)
+   안심핑 v6.0 — 웹 푸시 Edge Function (Supabase / Deno)
    ------------------------------------------------------------
-   v5.9: 미복용 리마인드(크론)를 요양보호사 폰에도 보낼 수 있습니다(방 설정 care.toCare).
-         조용한 시간·처방 종료일은 SQL(ansim_push_due v5.9)이 걸러 냅니다.
+   v6.0: ① 단계 알림(first → care → fam2) ② 「오늘 기록 0건」 안부 확인
+         ③ 밤사이 놓친 약 요약 ④ 크론 실행 기록(ansim_cron_log)
+         ⑤ 초대 링크 기한 확인(ansim_invite_state)
    ※ 이 파일을 고쳤으면 **재배포**해야 라이브에 반영됩니다:
       supabase functions deploy ansim-push --project-ref dvguhjohruxjlynysams
    ------------------------------------------------------------
@@ -11,7 +12,7 @@
      { mode: 'event', room, token, event, slot, label, who, to, exclude }
                                                         → 복약 기록·못 먹음 등 가족에게 알림
      { mode: 'cron' }  + 헤더 x-ansim-cron: <ANSIM_CRON_SECRET>
-                                                        → 미복용 방 리마인드(스케줄)
+                                                        → 미복용 단계 알림 · 안부 · 밤사이 요약
    필요한 시크릿:
      VAPID_PUBLIC_KEY, VAPID_PRIVATE_JWK, VAPID_SUBJECT(선택), ANSIM_CRON_SECRET
    SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY 는 Supabase 가 자동으로 넣어 줍니다.
@@ -19,6 +20,7 @@
 
 import { encryptPayload, vapidAuthorization } from './push_crypto.ts';
 
+const VERSION = 'v6.0';
 const SUPA_URL = (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const VAPID_PUBLIC = Deno.env.get('VAPID_PUBLIC_KEY') || '';
@@ -183,7 +185,17 @@ async function handleEvent(b: Record<string, unknown>): Promise<Response> {
     return json({ ok: false, error: 'bad room or token' }, 400);
   }
   const role = await roleOf(room, token);
-  if (!role) return json({ ok: false, error: 'unauthorized' }, 403);
+  if (!role) return json({ ok: false, error: 'unauthorized', version: VERSION }, 403);
+
+  /* v6.0 초대 링크 기한 확인 — 지난 열쇠로는 알림 요청도 받지 않습니다 */
+  const inv = await rest('/rest/v1/rpc/ansim_invite_state', {
+    method: 'POST',
+    body: JSON.stringify({ p_room: room, p_token: token })
+  });
+  if (inv.ok) {
+    const st = await inv.json().catch(() => null);
+    if (st && st.expired === true) return json({ ok: false, error: 'invite expired', version: VERSION }, 403);
+  }
 
   const mode = clean(b.mode, 10) || 'event';
   if (mode === 'test') {
@@ -195,7 +207,7 @@ async function handleEvent(b: Record<string, unknown>): Promise<Response> {
       tag: 'ansim-test-' + room
     }, '');
     /* v5.8 ...r 의 ok(보낸 건수)가 ok:true 를 덮어 앱이 실패로 보던 것 — 건수는 sent 로 */
-    return json({ ok: true, mode: 'test', devices: subs.length, sent: r.ok, failed: r.failed, removed: r.removed, skipped: r.skipped });
+    return json({ ok: true, mode: 'test', version: VERSION, devices: subs.length, sent: r.ok, failed: r.failed, removed: r.removed, skipped: r.skipped });
   }
 
   const event = clean(b.event, 12);
@@ -214,54 +226,121 @@ async function handleEvent(b: Record<string, unknown>): Promise<Response> {
     url: '?room=' + room,
     tag: 'ansim-' + event + '-' + room + '-' + clean(b.slot, 8) + '-' + kstNow().day
   }, clean(b.exclude, 800));
-  return json({ ok: true, mode: 'event', event: event, to: to, devices: subs.length, sent: r.ok, failed: r.failed, removed: r.removed, skipped: r.skipped });
+  return json({ ok: true, mode: 'event', version: VERSION, event: event, to: to, devices: subs.length, sent: r.ok, failed: r.failed, removed: r.removed, skipped: r.skipped });
 }
 
-/* ---------------- 크론 — 미복용 리마인드 ---------------- */
+/* ---------------- v6.0 크론 — 단계 알림 · 안부 · 밤사이 요약 ---------------- */
+async function rpc(name: string, body: unknown): Promise<any[]> {
+  const r = await rest('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(body || {}) });
+  if (!r.ok) return [];
+  const v = await r.json().catch(() => []);
+  return Array.isArray(v) ? v : (v ? [v] : []);
+}
+
+const STAGES: { stage: string; grace: number; window: number }[] = [
+  { stage: 'first', grace: 15, window: 240 },
+  { stage: 'care', grace: 15, window: 300 },
+  { stage: 'fam2', grace: 15, window: 360 }
+];
+
 async function handleCron(req: Request): Promise<Response> {
   if (!CRON_SECRET || req.headers.get('x-ansim-cron') !== CRON_SECRET) {
-    return json({ ok: false, error: 'forbidden' }, 403);
+    return json({ ok: false, error: 'forbidden', version: VERSION }, 403);
   }
-  const r = await rest('/rest/v1/rpc/ansim_push_due', {
-    method: 'POST',
-    body: JSON.stringify({ p_grace_min: 15, p_window_min: 180 })
-  });
-  if (!r.ok) return json({ ok: false, error: 'due query failed', status: r.status }, 500);
-  const due = await r.json().catch(() => []);
-  const list = Array.isArray(due) ? due : [];
   const total: SendResult = { ok: 0, failed: 0, removed: 0, skipped: 0 };
-  const sentRooms: string[] = [];
+  const notes: Record<string, number> = {};
+  let dueTotal = 0;
 
-  for (const d of list) {
-    const room = clean(d.room, 24);
-    if (!room) continue;
-    /* v5.9 조용한 시간 · 처방 종료일은 SQL(ansim_push_due)이 이미 걸러 냅니다.
-       여기서는 요양보호사 수신 선택(toCare)만 추가로 처리합니다. */
-    const toCare = !!(d as Record<string, unknown>).toCare;
-    const roles: string[] = toCare ? ['family', 'caregiver'] : ['family'];
-    const who = d.noname ? '복약 체크' : (clean(d.elder, 20) ? clean(d.elder, 20) + ' 어르신' : '어르신');
-    const label = slotLabelOf(clean(d.slot, 8), clean(d.label, 20));
-    for (const role of roles) {
-      const subs = await subsOf(room, role);
-      if (!subs.length) continue;
-      const res = await sendTo(subs, {
-        title: '💊 ' + label + ' 드실 시간이에요',
-        body: who + ' · ' + clean(d.dueAt, 5) + ' · 아직 기록이 없어요',
-        url: '?room=' + room,
-        tag: 'ansim-remind-' + room + '-' + clean(d.slot, 8)
-      }, '');
-      total.ok += res.ok; total.failed += res.failed; total.removed += res.removed;
+  for (const st of STAGES) {
+    const list = await rpc('ansim_push_due2', { p_stage: st.stage, p_grace_min: st.grace, p_window_min: st.window });
+    dueTotal += list.length;
+    for (const d of list) {
+      const room = clean(d.room, 24);
+      if (!room) continue;
+      const toCare = !!d.toCare;
+      const isCare = st.stage === 'care';
+      const isFam2 = st.stage === 'fam2';
+      /* 단계별 수신자 — 첫 알림은 자녀(+toCare면 요양보호사), 2단계는 요양보호사, 3단계는 자녀 */
+      const roles: string[] = isCare ? ['caregiver'] : (isFam2 ? ['family'] : (toCare ? ['family', 'caregiver'] : ['family']));
+      const label = slotLabelOf(clean(d.slot, 8), clean(d.label, 20));
+      const mins = Number((d as Record<string, unknown>).mins || 0);
+      for (const role of roles) {
+        const subs = await subsOf(room, role);
+        if (!subs.length) continue;
+        /* v6.0 요양보호사 폰에는 성함을 숨기는 것이 기본 */
+        const hideName = role === 'caregiver' ? ((d as Record<string, unknown>).nonameCare !== false) : !!d.noname;
+        const who = hideName ? '복약 체크' : (clean(d.elder, 20) ? clean(d.elder, 20) + ' 어르신' : '어르신');
+        const title = isCare
+          ? '⏰ ' + label + ' 아직 기록이 없어요'
+          : isFam2
+            ? '⏰ ' + label + ' 확인이 필요해요'
+            : '💊 ' + label + ' 드실 시간이에요';
+        const body = isCare
+          ? who + ' · ' + clean(d.dueAt, 5) + ' 약속 · ' + mins + '분 지남'
+          : isFam2
+            ? who + ' · ' + clean(d.dueAt, 5) + ' · ' + mins + '분째 기록 없음'
+            : who + ' · ' + clean(d.dueAt, 5) + ' · 아직 기록이 없어요';
+        const res = await sendTo(subs, {
+          title: title,
+          body: body,
+          url: '?room=' + room,
+          tag: 'ansim-' + st.stage + '-' + room + '-' + clean(d.slot, 8)
+        }, '');
+        total.ok += res.ok; total.failed += res.failed; total.removed += res.removed;
+      }
     }
-    sentRooms.push(room + ':' + clean(d.slot, 8));
+    notes[st.stage] = list.length;
   }
 
-  return json({ ok: true, mode: 'cron', due: list.length, sentRooms: sentRooms, sent: total.ok, failed: total.failed, removed: total.removed });
+  /* 「오늘 기록 0건」 안부 확인 — 하루 한 번 */
+  const nudge = await rpc('ansim_nudge_due', {});
+  for (const n of nudge) {
+    const room = clean(n.room, 24);
+    if (!room) continue;
+    const subs = await subsOf(room, 'family');
+    if (!subs.length) continue;
+    const who = n.noname ? '복약 체크' : (clean(n.elder, 20) ? clean(n.elder, 20) + ' 어르신' : '어르신');
+    const res = await sendTo(subs, {
+      title: '🫶 오늘 아직 소식이 없어요',
+      body: who + ' · 복약 기록이 하나도 없어요. 안부를 한 번 여쭤봐 주세요',
+      url: '?room=' + room,
+      tag: 'ansim-nudge-' + room
+    }, '');
+    total.ok += res.ok; total.failed += res.failed; total.removed += res.removed;
+  }
+  notes.nudge = nudge.length;
+
+  /* 조용한 시간이 끝나면 밤사이 놓친 약 요약 — 하루 한 번 */
+  const digest = await rpc('ansim_quiet_digest', {});
+  for (const g of digest) {
+    const room = clean(g.room, 24);
+    if (!room) continue;
+    const subs = await subsOf(room, 'family');
+    if (!subs.length) continue;
+    const who = g.noname ? '복약 체크' : (clean(g.elder, 20) ? clean(g.elder, 20) + ' 어르신' : '어르신');
+    const res = await sendTo(subs, {
+      title: '🌙 밤사이 알림을 쉬었어요',
+      body: who + ' · ' + clean(g.from, 5) + '~' + clean(g.to, 5) + ' 사이 약은 아침에 확인해 주세요',
+      url: '?room=' + room,
+      tag: 'ansim-digest-' + room
+    }, '');
+    total.ok += res.ok; total.failed += res.failed; total.removed += res.removed;
+  }
+  notes.digest = digest.length;
+
+  /* 실행 기록 — 앱의 [크론 상태 확인]이 읽습니다 */
+  await rest('/rest/v1/rpc/ansim_cron_note', {
+    method: 'POST',
+    body: JSON.stringify({ p_version: VERSION, p_stage: 'cron', p_due: dueTotal, p_sent: total.ok })
+  });
+
+  return json({ ok: true, mode: 'cron', version: VERSION, due: dueTotal, stages: notes, sent: total.ok, failed: total.failed, removed: total.removed });
 }
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ ok: false, error: 'method not allowed' }, 405);
-  if (!meOk()) return json({ ok: false, error: 'server not configured (VAPID secrets missing)' }, 503);
+  if (!meOk()) return json({ ok: false, error: 'server not configured (VAPID secrets missing)', version: VERSION }, 503);
 
   let body: Record<string, unknown>;
   try {
@@ -274,6 +353,6 @@ Deno.serve(async (req: Request) => {
     if (clean(body.mode, 10) === 'cron') return await handleCron(req);
     return await handleEvent(body);
   } catch (e) {
-    return json({ ok: false, error: String((e && (e as Error).message) || e) }, 500);
+    return json({ ok: false, error: String((e && (e as Error).message) || e), version: VERSION }, 500);
   }
 });
