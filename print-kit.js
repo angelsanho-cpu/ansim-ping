@@ -272,17 +272,26 @@
       });
     }
     function qrAll() {
+      /* v6.1 방 열쇠가 든 QR은 가족에게 건네는 1쪽 안내문에만 넣습니다.
+         약봉투·약통 스티커, 카운터 카드, 복지관 교실 안내는 여러 사람이 보거나 잃어버릴 수 있어
+         항상 '안심핑 첫 화면' QR(열쇠 없음)로 인쇄합니다. (v6.0 은 8장 스티커 전부에 가족 열쇠가 들어갔습니다) */
       var svg = qrSvg(link, 200);
-      document.querySelectorAll('.qr-slot').forEach(function (el) { el.innerHTML = svg; });
+      var startSvg = roomOk ? qrSvg(base + '?src=kit', 200) : svg;
+      var firstPage = document.querySelector('#pages .page') || document.querySelector('.page');
+      document.querySelectorAll('.qr-slot').forEach(function (el) {
+        el.innerHTML = (firstPage && firstPage.contains(el)) ? svg : startSvg;
+      });
       document.querySelectorAll('.js-room').forEach(function (el) {
-        el.textContent = roomOk ? ('방 ' + room.toUpperCase() + ' · ' + (role === 'family' ? '가족 링크' : role === 'caregiver' ? '요양보호사 링크' : '어르신 링크'))
+        el.textContent = roomOk && firstPage && firstPage.contains(el) ?('방 ' + room.toUpperCase() + ' · ' + (role === 'family' ? '가족 링크' : role === 'caregiver' ? '요양보호사 링크' : '어르신 링크'))
           : '안심핑 시작 QR';
       });
       var bar = document.getElementById('roombar');
       if (roomOk) {
         bar.hidden = false;
-        bar.innerHTML = '🔗 이 키트는 <b>' + (role === 'family' ? '가족' : '요양보호사') + ' 링크</b> QR로 인쇄됩니다(방 ' + room + '). ' +
-          (role === 'family' ? '가족에게만 건네 주세요.' : '요양보호사에게 건네 주세요.');
+        var rname = role === 'family' ? '가족' : role === 'caregiver' ? '요양보호사' : '어르신';
+        bar.innerHTML = '🔗 <b>1쪽 안내문</b>의 QR에만 <b>' + rname + ' 링크</b>(방 ' + room + ')가 들어갑니다 — ' +
+          (role === 'family' ? '가족에게만 건네 주세요.' : role === 'caregiver' ? '요양보호사에게만 건네 주세요.' : '어르신 폰에서만 쓰세요.') +
+          ' 스티커·카운터 카드는 열쇠 없는 시작 QR이라 약봉투에 붙여도 안전해요.';
       } else {
         bar.hidden = false;
         bar.innerHTML = '이 키트는 <b>안심핑 첫 화면</b> QR로 인쇄됩니다. 앱 [설정 → 우리 약국]에서 <b>이 방 QR 카드</b>를 열면 가족 링크가 들어간 카드가 나옵니다.';

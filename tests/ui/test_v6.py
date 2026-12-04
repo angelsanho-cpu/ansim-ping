@@ -208,7 +208,7 @@ def main():
         pg.wait_for_timeout(900)
         check('처방 종료: 어르신 화면에 큰 확인 배너', pg.is_visible('.rx-ask.sr'))
         pg.click('[data-a="rx-stop"]')
-        pg.wait_for_timeout(300)
+        pg.wait_for_timeout(500)   # v6.1: 0.4초 안의 두 번 누름(손떨림)은 무시
         check('중단은 두 번 눌러야 함', pg.is_visible('[data-a="rx-stop"]'))
         pg.click('[data-a="rx-stop"]')
         pg.wait_for_timeout(600)

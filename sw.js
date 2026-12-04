@@ -1,5 +1,5 @@
 /* =========================================================
-   안심핑 v5.9 서비스 워커
+   안심핑 v6.1 서비스 워커
    - 앱 껍데기(HTML·CSS·JS·아이콘)를 캐시해 지하·비행기 모드에서도 열립니다
    - Supabase 등 다른 사이트 요청은 건드리지 않습니다
    - v5.0: 웹 푸시(push)를 받아 잠금 화면에 표시하고, 누르면 그 방을 엽니다
@@ -13,22 +13,23 @@
    - v5.9: 복약 안전·알림·접근성 80+ 업데이트, 받은 알림을 앱 이력으로 전달 (정적 자원 v=76, 캐시 ansim-v59-1)
    - v5.9.1: 조용한 시간에도 어르신 폰 약 알람은 울림 · 초대 링크 기한이 실제로 걸리게 수정 (정적 자원 v=77, 캐시 ansim-v591-1)
    - v6.0: 처방 종료 확인 · 알림 단계(요양보호사→자녀) · 안부 확인 · 밤사이 요약 · 자랑 카드 · 기기 안내 · 보기 전용 · CSP 강화 (정적 자원 v=80, 캐시 ansim-v60-1)
+   - v6.1: v6.0 검토 — 안드로이드 앱 안 알람·후속 알람·보기 전용 링크·NFC·밤사이 요약 판정·인쇄 키트 열쇠 분리 등 (정적 자원 v=81, 캐시 ansim-v61-1)
    - v5.4: 카메라에서 돌아올 때 사진이 끊기지 않게 (화면 밖 고정 입력칸, 정적 자원 v=71)
    - v5.5: 푸시 구독 저장 매개변수(p_p256dh)·설정 저장 바·전수 점검 반영 (정적 자원 v=72)
    - 새 버전을 배포하면 CACHE 이름을 올려 예전 캐시를 지웁니다
    ========================================================= */
-var CACHE = 'ansim-v60-1';
+var CACHE = 'ansim-v61-1';
 var ASSETS = [
   './',
   './index.html',
-  './app.js?v=80',
-  './style.css?v=80',
+  './app.js?v=81',
+  './style.css?v=81',
   './manifest.webmanifest',
   './privacy.html',
   './help.html',
-  './boot.js?v=80',
+  './boot.js?v=81',
   './print-kit.html',
-  './print-kit.js?v=80',
+  './print-kit.js?v=81',
   './print-kit.html',
   './icon-192.png',
   './icon-512.png',
@@ -106,6 +107,8 @@ self.addEventListener('notificationclick', function (e) {
   var abs;
   /* 앱 껍데기 기준으로 주소를 만듭니다 (sw.js 기준이면 sw.js?room=… 이 됩니다) */
   try { abs = new URL(target, self.registration.scope).href; } catch (err) { abs = self.location.origin + '/'; }
+  /* v6.1 앱 안 알람(열어 둔 탭에서 울린 것)은 새로 불러오지 않고 그 탭만 앞으로 */
+  var onlyFocus = !!(e.notification.data && e.notification.data.focus);
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (wins) {
       var i, w;
@@ -113,6 +116,7 @@ self.addEventListener('notificationclick', function (e) {
         w = wins[i];
         try {
           if (new URL(w.url).origin !== self.location.origin) continue;
+          if (onlyFocus && w.focus) return w.focus();
           if (w.navigate) {
             return w.navigate(abs).then(function (c) {
               return (c && c.focus) ? c.focus() : (w.focus ? w.focus() : null);

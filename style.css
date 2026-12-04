@@ -2592,15 +2592,23 @@ body.dark .rx-soon{background:#3A2A08;border-color:#7C5A16;color:#FDE68A}
    v6.0 — 처방 확인 · 알림 단계 · 자랑 카드 · 기기 안내 · 보기 전용
    ========================================================= */
 .rx-ask.sr{margin:12px 0;padding:18px 18px 14px;border-radius:20px;background:#FFF7ED;border:2px solid #FDBA74}
-.rx-ask .ra-h{font-size:24px;font-weight:900;color:#9A3412;letter-spacing:-.5px}
+.rx-ask .ra-h{font-size:21px;font-weight:900;color:#9A3412;letter-spacing:-.5px;word-break:keep-all}
 .rx-ask .ra-s{font-size:18px;line-height:1.5;font-weight:700;color:#7C2D12;margin:8px 0 14px;word-break:keep-all}
-.rx-ask .ra-yes{background:#B45309;margin-top:2px}
-.rx-ask .ra-no{margin-top:10px}
+/* v6.1 어르신 처방 확인 — 복약 버튼보다 작게(헷갈리지 않게), 약국 전화를 먼저 */
+.rx-ask .ra-tel{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:14px;background:#9A3412;color:#fff;
+  font-size:19px;font-weight:900;text-decoration:none;margin-bottom:10px}
+.rx-ask .ra-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rx-ask .ra-b{min-height:56px;border-radius:14px;font-size:18px;font-weight:800;border:2px solid #FDBA74;background:#fff;color:#7C2D12;font-family:inherit}
+.rx-ask .ra-b.ra-yes{border-color:#B45309}
+.rx-ask .ra-b:focus-visible,.rx-ask .ra-tel:focus-visible{outline:3px solid #1D4ED8;outline-offset:2px}
+body.dark .rx-ask .ra-b{background:#2A1F08;color:#FDE68A;border-color:#7C5A16}
 .rx-ask .ra-note{text-align:center;font-size:14px;font-weight:700;color:#9A3412;margin-top:10px;opacity:.85}
 .rx-ask-card{border:1.5px solid #FDBA74;background:#FFFBF5}
 .rx-ask-card h3{color:#9A3412}
 .rx-ask-card .rac-s{font-size:14px;line-height:1.6;font-weight:600;color:#7C2D12;margin:0 0 10px}
-.rx-no-btn{color:#B91C1C;border-color:#FCA5A5}
+.rx-no-btn{color:#B91C1C;border-color:#FCA5A5;grid-column:1/-1}
+/* v6.1 버튼이 하나뿐인 줄은 반쪽이 아니라 한 줄 가득 (줄바꿈되던 [복약 중단으로 바꾸기]) */
+.btn-row > :only-child{grid-column:1/-1}
 .rx-state{padding:11px 13px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);font-size:13.5px;font-weight:700;color:#334155;line-height:1.55;margin:0 0 10px;word-break:keep-all}
 .rx-state.ask{background:#FFF7ED;border-color:#FDBA74;color:#9A3412}
 .rx-state.stop{background:#F8FAFC;border-color:var(--line-strong);color:#475569}
@@ -2650,7 +2658,7 @@ body.dark .rx-soon{background:#3A2A08;border-color:#7C5A16;color:#FDE68A}
 
 .esc-plan{margin:10px 0 4px;padding:10px 12px;border-radius:12px;background:var(--green-soft);border:1px solid #A7F3D0;font-size:13px;font-weight:700;color:#065F46;line-height:1.5}
 .row-chips{display:inline-flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
-.row-chips .chipbtn{min-height:38px;padding:0 11px;font-size:13px}
+.row-chips .chipbtn{min-height:44px;min-width:44px;padding:0 12px;font-size:14px}  /* v6.1 38px → 44px 손가락 기준 */
 .q-chip{background:#FFF7ED;border-color:#FDBA74;color:#9A3412}
 
 .ho-prev{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:3px}

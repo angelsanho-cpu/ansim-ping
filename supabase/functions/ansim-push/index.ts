@@ -20,7 +20,7 @@
 
 import { encryptPayload, vapidAuthorization } from './push_crypto.ts';
 
-const VERSION = 'v6.0';
+const VERSION = 'v6.1';
 const SUPA_URL = (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const VAPID_PUBLIC = Deno.env.get('VAPID_PUBLIC_KEY') || '';
@@ -123,7 +123,12 @@ async function noteResult(id: number, ok: boolean, status: number): Promise<void
 type SendResult = { ok: number; failed: number; removed: number; skipped: number };
 
 /* ---------------- 실제 발송 ---------------- */
-async function sendTo(subs: Sub[], payload: unknown, exclude: string): Promise<SendResult> {
+/* v6.1 메시지마다 유효 시간(TTL)·긴급도 — 폰이 꺼져 있다가 다음 날 '아침 약 드실 시간'이 뒤늦게 오지 않게.
+   미복용 리마인드는 1시간, 안부·밤사이 요약은 3시간, 복용 소식은 6시간, 테스트는 10분 */
+type SendOpt = { ttl?: number; urgency?: 'very-low' | 'low' | 'normal' | 'high' };
+async function sendTo(subs: Sub[], payload: unknown, exclude: string, opt: SendOpt = {}): Promise<SendResult> {
+  const ttl = String(Math.max(60, Math.min(86400, Math.round(opt.ttl || 21600))));
+  const urgency = opt.urgency || 'normal';
   const bodyText = JSON.stringify(payload);
   const out: SendResult = { ok: 0, failed: 0, removed: 0, skipped: 0 };
   if (!subs.length) return out;
@@ -139,8 +144,8 @@ async function sendTo(subs: Sub[], payload: unknown, exclude: string): Promise<S
           'Authorization': auth,
           'Content-Encoding': 'aes128gcm',
           'Content-Type': 'application/octet-stream',
-          'TTL': '86400',
-          'Urgency': 'normal'
+          'TTL': ttl,
+          'Urgency': urgency
         },
         body: body
       });
@@ -205,7 +210,7 @@ async function handleEvent(b: Record<string, unknown>): Promise<Response> {
       body: '이 기기로 푸시가 잘 와요 · ' + kstNow().hm,
       url: '?room=' + room,
       tag: 'ansim-test-' + room
-    }, '');
+    }, '', { ttl: 600, urgency: 'high' });
     /* v5.8 ...r 의 ok(보낸 건수)가 ok:true 를 덮어 앱이 실패로 보던 것 — 건수는 sent 로 */
     return json({ ok: true, mode: 'test', version: VERSION, devices: subs.length, sent: r.ok, failed: r.failed, removed: r.removed, skipped: r.skipped });
   }
@@ -285,7 +290,7 @@ async function handleCron(req: Request): Promise<Response> {
           body: body,
           url: '?room=' + room,
           tag: 'ansim-' + st.stage + '-' + room + '-' + clean(d.slot, 8)
-        }, '');
+        }, '', { ttl: 3600, urgency: 'high' });
         total.ok += res.ok; total.failed += res.failed; total.removed += res.removed;
       }
     }
@@ -305,7 +310,7 @@ async function handleCron(req: Request): Promise<Response> {
       body: who + ' · 복약 기록이 하나도 없어요. 안부를 한 번 여쭤봐 주세요',
       url: '?room=' + room,
       tag: 'ansim-nudge-' + room
-    }, '');
+    }, '', { ttl: 10800, urgency: 'normal' });
     total.ok += res.ok; total.failed += res.failed; total.removed += res.removed;
   }
   notes.nudge = nudge.length;
@@ -318,12 +323,16 @@ async function handleCron(req: Request): Promise<Response> {
     const subs = await subsOf(room, 'family');
     if (!subs.length) continue;
     const who = g.noname ? '복약 체크' : (clean(g.elder, 20) ? clean(g.elder, 20) + ' 어르신' : '어르신');
+    /* v6.1 SQL v61 은 실제로 놓친 칸이 있을 때만 돌려주고, 칸 목록(items)을 함께 줍니다 */
+    const items: any[] = Array.isArray((g as Record<string, unknown>).items) ? (g as any).items : [];
+    const n = Number((g as Record<string, unknown>).n || items.length || 0);
+    const names = items.slice(0, 3).map((x) => (x && x.yday ? '어젯밤 ' : '') + slotLabelOf(clean(x && x.slot, 8), clean(x && x.label, 20))).join(', ');
     const res = await sendTo(subs, {
-      title: '🌙 밤사이 알림을 쉬었어요',
-      body: who + ' · ' + clean(g.from, 5) + '~' + clean(g.to, 5) + ' 사이 약은 아침에 확인해 주세요',
+      title: n ? '🌙 밤사이 기록 없는 약 ' + n + '건' : '🌙 밤사이 알림을 쉬었어요',
+      body: who + ' · ' + (names ? names + ' · ' : '') + clean(g.from, 5) + '~' + clean(g.to, 5) + ' 조용한 시간이었어요. 지금 드셔도 되는지는 약사에게 확인해 주세요',
       url: '?room=' + room,
       tag: 'ansim-digest-' + room
-    }, '');
+    }, '', { ttl: 10800, urgency: 'normal' });
     total.ok += res.ok; total.failed += res.failed; total.removed += res.removed;
   }
   notes.digest = digest.length;
