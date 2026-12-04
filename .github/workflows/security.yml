@@ -1,0 +1,49 @@
+# 안심핑 무료 보안 자동 점검
+# - 푸시·PR 마다: 자체 보안 점검(CSP·인라인 스크립트·비밀키·클릭재킹·표 직접 쓰기)
+# - main 배포(GitHub Pages)가 끝나면: OWASP ZAP 기본 점검(수동 스캔, 공격 요청 없음)으로 라이브 사이트 확인
+# - 매주 월요일: 같은 ZAP 점검 한 번
+# 외부 유료 서비스·키가 필요 없습니다. ZAP 결과는 Actions 실행 화면의 'zap-report' 파일로 받습니다.
+name: security
+
+on:
+  push:
+  pull_request:
+  workflow_run:
+    workflows: ["pages-build-deployment"]
+    types: [completed]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 자체 보안 점검
+        run: python3 tests/security/static_check.py
+      - name: 자바스크립트 문법 확인
+        run: |
+          for f in boot.js sw.js print-kit.js app.js; do node --check "$f"; done
+
+  zap:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: OWASP ZAP 기본 점검 (라이브)
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: "https://angelsanho-cpu.github.io/ansim-ping/"
+          rules_file_name: ".github/zap-rules.tsv"
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: "zap-report"
+          cmd_options: "-a"

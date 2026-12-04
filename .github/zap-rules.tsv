@@ -1,0 +1,4 @@
+10020	IGNORE	(X-Frame-Options: GitHub Pages 는 헤더를 못 보냄 — boot.js 스크립트로 막음)
+10038	WARN	(CSP: 메타 태그로 적용 중, 헤더는 GitHub Pages 한계)
+10035	IGNORE	(HSTS: github.io 도메인이 이미 HSTS preload)
+10096	IGNORE	(타임스탬프 노출: 빌드 날짜 문자열 오탐)
