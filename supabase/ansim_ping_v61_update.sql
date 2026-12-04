@@ -8,7 +8,7 @@
 -- ■ 왜 필요한가 (로컬 PostgreSQL 16 시나리오 시험에서 찾은 것)
 --   1) v60 ansim_quiet_digest 는 '밤사이 놓친 약'이 없어도 조용한 시간이 끝나면
 --      가족 구독이 있는 모든 방에 매일 아침 알림을 보냈습니다(기본값이 켜짐이라 사실상 매일).
---      → 조용한 시간 안에 약 시각이 있었고, 그 칸이 아직 기록 없음(또는 못 먹음)일 때만 보냅니다.
+--      → 조용한 시간 안에 약 시각이 있었고, 그 칸이 아직 기록 없음일 때만 보냅니다('못 먹음'은 이미 기록·알림이 나간 칸이라 제외 — 앱 카드도 같은 기준).
 --        자정을 넘는 조용한 시간(22:00~07:00)이면 밤 10시 이후 칸은 '어제' 칸으로 봅니다.
 --   2) v60 ansim_quiet_digest 는 [복약 중단](rx.stop)한 방에도 보냈습니다 → 중단한 방은 제외.
 --   3) v60 ansim_nudge_due 는 켜진 약 칸이 하나도 없는 방(예: 주 1회 약만 있고 오늘은 아닌 날)에도
@@ -133,8 +133,9 @@ begin
          and case when m.qa < m.qb then v_nowm >= m.qa and v_nowm < m.qb
                   else v_nowm >= m.qa or v_nowm < m.qb end
        )
-       -- v6.1 오늘 해당하는 약 칸이 하나라도 있어야 합니다
-       and exists (select 1 from public.ansim_slots_for_day(m.room, v_today))
+       -- v6.1 오늘 해당하는 약 칸이 하나라도 있어야 하고, 그 약 시각이 이미 지났어야 합니다
+       --      (첫 약이 저녁인 날 낮 12시에 '기록 0건' 안부가 가지 않게)
+       and exists (select 1 from public.ansim_slots_for_day(m.room, v_today) sd where sd.mins <= v_nowm)
   ),
   silent as (
     select d.* from due d

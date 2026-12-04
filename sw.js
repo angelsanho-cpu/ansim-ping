@@ -30,7 +30,6 @@ var ASSETS = [
   './boot.js?v=81',
   './print-kit.html',
   './print-kit.js?v=81',
-  './print-kit.html',
   './icon-192.png',
   './icon-512.png',
   './icon-512-maskable.png'
@@ -167,7 +166,7 @@ self.addEventListener('fetch', function (e) {
       var net = fetch(req).then(function (res) {
         if (res && res.ok) {
           var cl = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(req, cl); });
+          caches.open(CACHE).then(function (c) { return c.put(req, cl); }).catch(function () {});
         }
         return res;
       }).catch(function () { return hit; });

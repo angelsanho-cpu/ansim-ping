@@ -1595,7 +1595,10 @@
     'photo-view': 1, 'photo-close': 1, 'close-sheet': 1, 'sync-help': 1, 'set-jump': 1,
     'view-off': 1, rooms: 1, 'open-room': 1, 'room-forget': 1, 'vtrend-mode': 1, worklog: 1,
     'worklog-mode': 1, 'worklog-print': 1, 'worklog-csv': 1, 'goto-today': 1,
-    'ev-more': 1, 'report-open': 1, 'guide-ok': 1, 'proud-close': 1
+    'ev-more': 1, 'report-open': 1, 'guide-ok': 1, 'proud-close': 1,
+    /* v6.2 새 기기에서 보기 전용 링크를 열면 동의·PIN 잠금·안내 띠 버튼이 막혀 앱을 못 쓰던 문제 */
+    'cs-ok': 1, 'pin-key': 1, 'pin-del': 1, 'bio-unlock': 1, 'pin-forgot': 1,
+    'sw-refresh': 1, 'sw-off': 1, 'inapp-off': 1, 'skew-off': 1, 'stale-off': 1, 'open-browser': 1
   };
 
   /* ---------------- v3.2 캘린더(.ics) 내보내기 ---------------- */
@@ -2012,13 +2015,15 @@
           this.touch();
           return true;
         }
-        if (rr.status === 404) { this.rpcReady = false; this.apiMode = 'table'; }        /* 함수 없음 = SQL 미실행 */
+        if (rr.status === 404) { this.probeState = 'error'; return false; }   /* v6.2 함수 없음(배포 공백) = 서버 점검 중. 표 직접 쓰기로 빠지지 않고 기기에 보관 */
         else if (rr.status === 0) { this.probeState = 'neterr'; return false; }
         else if (rr.status === 401 || rr.status === 403) { this.probeState = 'denied'; return false; }
-        else { this.probeState = 'error'; }
+        else { this.probeState = 'error'; return false; }
       }
+      if (this.rpcReady === false) { this.probeState = 'error'; return false; }
 
-      /* (2) v3.6 호환: 테이블 직접 읽기 (SQL 실행 전 라이브가 깨지지 않게) */
+      /* (2) v3.6 호환 경로는 v6.2 에서 막았습니다 — 표 전체를 읽고 덮어쓰는 구조라 표 권한이 열리면 남의 기록을 덮을 수 있음 */
+      if (true) return false;
       try {
         var r = await fetch(SUPA.url + '/rest/v1/' + SUPA.table + '?select=id,ops&id=eq.' + encodeURIComponent(this.room), {
           headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key }, cache: 'no-store'
@@ -2083,9 +2088,7 @@
           }
           return;
         }
-        if (!this.rowExists) { await this.pushTable(0); return; }
-        var missing = Array.from(this.ops.keys()).some(function (id) { return !Sync.serverIds[id]; });
-        if (missing) await this.pushTable(0);
+        return;   /* v6.2 표 직접 쓰기 경로 없음 */
       } catch (e) {}
     },
 
@@ -2141,6 +2144,9 @@
           var ok = await this.pullSupa();
           if (!ok && (this.probeState === 'denied' || this.tokenMismatch)) { this.setStatus('local'); return; }
         } else {
+          /* v6.2 RPC 가 아직 안 되면 표를 직접 읽지 않고 다시 확인만 */
+          if (await this.probeSupa()) { if (this.status !== 'pending') this.setStatus('live'); return; }
+          this.setStatus('local'); return;
           var r = await fetch(SUPA.url + '/rest/v1/' + SUPA.table + '?select=ops&id=eq.' + encodeURIComponent(this.room), {
             headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key }, cache: 'no-store'
           });
@@ -2173,7 +2179,7 @@
         var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: [op] });
         if (rr.ok) { this.tokenMismatch = false; return true; }
         if (rr.status === 401 || rr.status === 403) { this.tokenMismatch = true; this.lastErr = { code: '42501', at: Date.now() }; return false; }
-        if (rr.status === 404) { this.rpcReady = false; this.apiMode = 'table'; }
+        if (rr.status === 404) { this.lastErr = { code: 'maint', at: Date.now() }; return false; }   /* v6.2 서버 점검 중 — 기기에 보관 후 다시 */
         else if (rr.status === 0) throw new Error('net');
         else {
           /* v4.7 서버 오류 코드를 쉬운 말로 (한도·권한·형식) */
@@ -2181,11 +2187,12 @@
           return false;
         }
       }
-      return this.pushTable(depth || 0);
+      return false;   /* v6.2 RPC 가 준비되지 않았으면 보내지 않고 대기열에 둡니다 (표 직접 쓰기 없음) */
     },
 
     /* v3.6 호환 경로 — 테이블 전체 배열에 합쳐 PATCH (응답 코드를 반드시 확인) */
     pushTable: async function (depth) {
+      return false;   /* v6.2 사용 중지 — 표 전체 덮어쓰기 구조 (작심 검토 #1) */
       var url = SUPA.url + '/rest/v1/' + SUPA.table;
       var h = { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' };
       var r = await fetch(url + '?select=ops&id=eq.' + encodeURIComponent(this.room), { headers: h, cache: 'no-store' });
@@ -2248,6 +2255,7 @@
       var code = this.lastErr && this.lastErr.code;
       if (code === '54000') { if (!this._errToast) { this._errToast = true; toast('이 방은 기록 한도에 가까워요 — 오래된 사진·기록을 정리해 주세요'); } }
       else if (code === '22023') { if (!this._errToast) { this._errToast = true; toast('저장 형식 오류가 있었어요 — [설정 → 오류 신고 내용 복사]로 알려 주세요'); } }
+      else if (code === 'maint') { if (!this._errToast) { this._errToast = true; toast('서버 점검 중이에요 — 기록은 이 폰에 보관했다가 자동으로 보내요', 4500); } }
       else if (code === '42501') { if (!this._errToast) { this._errToast = true; toast('링크 권한이 만료됐어요 — 가족에게 새 링크를 받아 주세요'); } }
       if (op && op.id && this.queue.has(op.id)) {
         op._f = (op._f || 0) + 1;
@@ -2362,7 +2370,6 @@
             res.queued = true;
             return res;
           }
-          if (rr.status === 404) { this.rpcReady = false; this.apiMode = 'table'; }
         } catch (e) {}
       }
 
@@ -5037,7 +5044,7 @@
         html += rxEndNote(st);
       } else {
         html += '<div class="sr-main"><div class="sr-badge late">약 시간이 아직 설정되지 않았어요</div>' +
-          '<div class="sr-empty">가족이 안심핑 [약 설정]에서<br>약 시간을 정해 주세요</div></div>';
+          '<div class="sr-empty">가족이 안심핑 [⚙️ 설정 → 💊 약 시간]에서<br>약 시간을 정해 주세요</div></div>';
       }
       html += seniorCareRows(st, sc);
       if (sc.schedule) html += seniorScheduleSection(st);
@@ -5265,7 +5272,7 @@
       /* v5.9 약포지 번호 — 못 먹은 포를 다음 번호로 넘길지 한 번만 묻습니다 (§5) */
       var trn = pouchTrack(st);
       html += '<div class="srm-head"><b>' + slotLabel(s.slot) + '약 못 먹음</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
-      html += '<div class="srm-q">이 번 약포지(' + (trn.empty ? '—' : padTo(trn.next, trn.cfg.total) + '/' + trn.cfg.total) + ')는 어떻게 할까요?</div>';
+      html += '<div class="srm-q">이번 약포지(' + (trn.empty ? '—' : padTo(trn.next, trn.cfg.total) + '/' + trn.cfg.total) + ')는 어떻게 할까요?</div>';
       html += '<div class="srm-sub">넘기면 다음 약부터 다음 번호로 세요. 번호를 그대로 두면 같은 번호가 다시 나옵니다.</div>';
       html += '<button class="sr-btn" data-a="sr-skip-next" data-v="' + esc(s.reason || '') + '">다음 번호로 넘기기</button>';
       html += '<button class="sr-btn sr-skipwhy" data-a="sr-skip-keep" data-v="' + esc(s.reason || '') + '">번호는 그대로 두기</button>';
@@ -5567,7 +5574,7 @@
     if (!p.on) return '';
     if (tr.empty) {
       return '<div class="card pouch-card"><h3>🔢 약포지 번호<span class="side">' + p.total + '포</span></h3>' +
-        '<div class="empty">약포지 ' + p.total + '포를 모두 드셨어요. 새 처방이 나오면 [약 설정]에서 시작 번호를 바꿔 주세요.</div></div>';
+        '<div class="empty">약포지 ' + p.total + '포를 모두 드셨어요. 새 처방이 나오면 [⚙️ 설정 → 약포지]에서 시작 번호를 바꿔 주세요.</div></div>';
     }
     return '<div class="card pouch-card"><h3>🔢 약포지 번호<span class="side">' + p.total + '포</span></h3>' +
       '<div class="pc-top"><b>' + padTo(tr.next, p.total) + '</b><span>/ ' + p.total + '</span></div>' +
@@ -6183,7 +6190,7 @@
     html += '<div class="quiet-row"><input id="quietFrom" type="time" value="' + esc(c.quietFrom) + '" aria-label="조용한 시간 시작">' +
       '<span>부터</span><input id="quietTo" type="time" value="' + esc(c.quietTo) + '" aria-label="조용한 시간 끝">' +
       '<button type="button" class="btn-ghost" data-a="quiet-save">저장</button></div>';
-    html += row('toCare', '요양보호사 폰에도 미복용 리마인드', '서버 스케줄(RPC)이 실행되면 함께 발송돼요');
+    html += row('toCare', '요양보호사 폰에도 미복용 리마인드', '서버 정기 확인이 돌면 함께 보내요');
     html += '<div class="footnote" style="text-align:left">조용한 시간은 가족·요양보호사 폰 알람에 바로 적용돼요(어르신 폰의 약 알람은 그대로 울립니다). 잠금 화면 알림은 서버 스케줄이 같은 설정을 읽도록 v5.9 SQL을 실행해 주세요.</div></div>';
     return html;
   }
@@ -6316,9 +6323,9 @@
       '<div class="kv"><span class="k">이 폰 구독</span><span class="v">' + (s.sub ? '켜짐' : '꺼짐') + ' · 권한 ' + esc(s.perm || '—') + '</span></div>' +
       '<div class="kv"><span class="k">마지막으로 받은 알림</span><span class="v">' + (log.length ? fmtShort(dayKey(new Date(log[0].at))) + ' ' + fmtHM(log[0].at) + ' · ' + esc(log[0].title) : '—') + '</span></div>' +
       (hist && hist.length ? '<div class="kv"><span class="k">서버 발송 기록</span><span class="v">최근 ' + hist.length + '건 · ' + esc(String((hist[0] && (hist[0].slot || hist[0].label)) || '')) + '</span></div>' : '') +
-      '<div class="kv"><span class="k">자동 리마인드(크론)</span><span class="v">' + cronStatusLine(st) + '</span></div>' +
+      '<div class="kv"><span class="k">자동 리마인드(서버 정기 확인)</span><span class="v">' + cronStatusLine(st) + '</span></div>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="push-state-check">서버에 확인</button>' +
-        '<button type="button" class="btn-ghost" data-a="cron-check">크론 상태 확인</button></div>' +
+        '<button type="button" class="btn-ghost" data-a="cron-check">서버 정기 확인 상태</button></div>' +
       '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="push-hist">발송 기록 보기</button></div>' +
       '<div class="footnote" style="text-align:left">서버 확인은 알림 서버에 가벼운 신호만 보냅니다(알림 발송 없음). 발송 기록은 v5.9 SQL(ansim_push_history)을 실행한 뒤부터 보입니다.</div></div>';
     return html;
@@ -6350,7 +6357,7 @@
     var has = !!(tk.s || tk.c || tk.f);
     var isDemo = Sync.room === DEMO_ROOM;
     var html = '<div class="card"><h3>🔗 초대 링크<span class="side">' + (has ? '역할별 전용 링크' : '방 번호 링크') + '</span></h3>';
-    html += '<div class="footnote" style="text-align:left;margin:0 0 10px">링크마다 여는 화면이 다릅니다. 공유 모달에서 QR도 바로 보여 줄 수 있어요.' +
+    html += '<div class="footnote" style="text-align:left;margin:0 0 10px">링크마다 여는 화면이 다릅니다. 공유 창에서 QR도 바로 보여 줄 수 있어요.' +
       (isDemo ? '<br><b>데모 방</b>은 체험 모드예요. 모든 링크가 늘 열려 있고, 누른 기록은 <b>이 기기에만</b> 남아요.' : '') + '</div>';
     if (has) {
       html += '<div class="row-line"><span class="r-lab">🔒 전용 토큰 링크만 허용</span>' +
@@ -8496,7 +8503,7 @@
       Sync.send({ k: 'config', v: svp });
       var scName = sk === 'bp' ? '혈압 일지' : sk === 'glu' ? '혈당 일지'
         : sk === 'schedule' ? '일정·병원 예약' : '약 번호 입력';
-      var scJosa = sk === 'schedule' ? '을' : '를';
+      var scJosa = josaOf(scName, '을', '를');   /* v6.2 받침에 맞게 ('약 번호 입력를' 방지) */
       if (App.mode === 'senior') {
         /* 어르신 화면에서는 시트를 가리지 않게 짧게 */
         toast(scName + (scNext[sk] ? ' 켜짐' : ' 꺼짐'));
@@ -8505,7 +8512,7 @@
           ? scName + scJosa + ' 켰어요' + (sk === 'pouch' ? ' — 어르신이 약포지 번호를 직접 맞출 수 있어요'
               : sk === 'schedule' ? ' — 어르신 화면에 다가오는 일정과 [일정 추가]가 생겼어요'
               : ' — 어르신 화면에 버튼이 생겼어요')
-          : scName + scJosa + ' 껐어요 — 어르신 화면에서 숨쉈어요');
+          : scName + scJosa + ' 껐어요 — 어르신 화면에서 숨겼어요');
       }
       if (App.mode === 'senior') renderSelfcareSheet(); else render();
       return;
@@ -8687,7 +8694,7 @@
       lsSet('ansim:fxstyle', order[ni]);
       fx(true);
       render();
-      toast('버튼 소리를 ' + (order[ni] === 'click' ? '짧은 클릭' : order[ni] === 'chime' ? '세 음 차임' : '기본 삐') + '으로 바꿨어요');
+      toast('버튼 소리를 ' + (order[ni] === 'click' ? '짧은 클릭' : order[ni] === 'chime' ? '세 음 차임' : '기본 삐 소리') + '로 바꿨어요');
       return;
     }
     if (a === 'care-toggle') {
@@ -8701,7 +8708,7 @@
       }
       Sync.send({ k: 'config', v: { care: nextC }, by: roleNow(st) });
       var nmCare = { mealAsk: '식사 확인', skipNext: '놓친 약 번호 확인', refillAlert: '리필 안내', quietOn: '조용한 시간', toCare: '요양보호사 리마인드', doseTimeServer: '복용 시각 기록' }[ck];
-      toast(nmCare + (nextC[ck] ? '을 켰어요' : '을 껐어요'));
+      toast(nmCare + josaOf(nmCare, '을', '를') + (nextC[ck] ? ' 켰어요' : ' 껐어요'));
       render();
       return;
     }
@@ -8782,7 +8789,7 @@
       }
       Sync.send({ k: 'config', v: { care: nextC2 }, by: roleNow(st) });
       var nm2 = { escOn: '단계 알림', nudgeOn: '안부 확인', quietDigest: '밤사이 요약', hideCareName: '요양보호사 알림 성함 숨기기', followUp: '30분 뒤 한 번 더' }[ck2];
-      toast(nm2 + (nextC2[ck2] ? '을 켰어요' : '을 껐어요'));
+      toast(nm2 + josaOf(nm2, '을', '를') + (nextC2[ck2] ? ' 켰어요' : ' 껐어요'));
       render();
       return;
     }
@@ -9532,14 +9539,14 @@
       var m = slotStartMin(st.cfg, s.id);
       var inQ = a < b ? (m >= a && m < b) : (m < b);
       var rec = d.slots[s.id];
-      return inQ && (!rec || rec.skip);
+      return inQ && !rec;   /* v6.2 서버(v61)와 같은 기준: 기록 없는 칸만 ('못 먹음'은 이미 기록·알림됨) */
     });
     if (a > b) {
       var yk = addDays(day, -1), yd = st.days[yk] || emptyDay();
       activeSlots(st.cfg, yk).forEach(function (s) {
         var m = slotStartMin(st.cfg, s.id);
         var rec = yd.slots[s.id];
-        if (m >= a && (!rec || rec.skip)) out.push(Object.assign({}, s, { yday: true }));
+        if (m >= a && !rec) out.push(Object.assign({}, s, { yday: true }));
       });
     }
     return out;
@@ -9794,7 +9801,7 @@
       weekDays.push({ k: k, on: on });
     }
     var cols = SLOT_DEF.filter(function (s) { return used[s.id]; });
-    if (!cols.length) { try { w.close(); } catch (e) {} toast('이번 주에 켜진 약 칸이 없어요 — [약 설정]에서 먼저 켜 주세요', 4000); return; }
+    if (!cols.length) { try { w.close(); } catch (e) {} toast('이번 주에 켜진 약 칸이 없어요 — [⚙️ 설정 → 💊 약 시간]에서 먼저 켜 주세요', 4000); return; }
     var rows = weekDays.map(function (wd) {
       return '<tr><td>' + fmtShort(wd.k) + ' (' + DOW[parseDay(wd.k).getDay()] + ')</td>' +
         cols.map(function (s) { return '<td class="c">' + (wd.on[s.id] ? '☐ ' + esc(slotClock(st.cfg, s.id)) : '—') + '</td>'; }).join('') +
@@ -9902,6 +9909,12 @@
   }
   /* v6.0 처방 상태 — 끝났는지, 답을 기다리는지, 중단했는지 */
   /* v6.1 — 바로 저장되는 설정을 바꿀 때 '저장된 값' 서명에도 같은 변경만 반영 (초안의 다른 입력은 지우지 않음) */
+  /* v6.2 받침 있으면 a(을·이·은·으로), 없으면 b */
+  function josaOf(w, a, b) {
+    var t = String(w || '').replace(/[\s\)\]」』'"]+$/, ''), c = t.charCodeAt(t.length - 1);
+    if (c >= 0xAC00 && c <= 0xD7A3) return (c - 0xAC00) % 28 ? a : b;
+    return /[0-9]$/.test(t) ? ('013678'.indexOf(t.slice(-1)) >= 0 ? a : b) : a;
+  }
   function sigPatch(key, patch) {
     try { var sg = JSON.parse(App.cfgSig || '{}'); sg[key] = Object.assign({}, DEFAULT_CONFIG[key] || {}, sg[key] || {}, patch || {}); App.cfgSig = JSON.stringify(sg); } catch (e) {}
   }
