@@ -4659,8 +4659,9 @@
     MOODS.forEach(function (m) { if (d.mood && m.v === d.mood.v) mood = m; });
     var html = '<div class="card tsum' + (isToday ? '' : ' pastday') + '"><h3>' + (isToday ? '오늘 상태' : fmtDay(day) + ' 기록') +
       '<span class="side">' + (isToday ? fmtDay(day) : relDay(day)) + '</span></h3>';
-    html += '<div class="tsum-top"><span class="tsum-num">' + doneN + '<small>/' + slots.length + '</small></span>' +
-      '<span class="tsum-lab">' + (slots.length && doneN === slots.length ? '약 모두 드셨어요' : doneN ? '복약 중' : '아직 체크 없음') + '</span>';
+    var paused = pausedOn(st.cfg, day);
+    html += '<div class="tsum-top"><span class="tsum-num">' + (paused ? '—' : doneN) + '<small>' + (paused ? '' : '/' + slots.length) + '</small></span>' +
+      '<span class="tsum-lab">' + (paused ? '쉬는 기간 (기록·알림을 세지 않아요)' : slots.length && doneN === slots.length ? '약 모두 드셨어요' : doneN ? '복약 중' : '아직 체크 없음') + '</span>';
     if (mood) html += '<span class="mood-pill ' + mood.v + '">' + mood.ico + ' ' + mood.label + '</span>';
     html += '</div>';
     html += '<div class="segs">';
