@@ -89,10 +89,10 @@
 </head>
 <body>
 <div class="tools">
-  <h1>💊 안심핑 약국 인쇄 키트 <span style="font-size:13px;color:#047857">v6.1</span></h1>
+  <h1>💊 안심핑 약국 인쇄 키트 <span style="font-size:13px;color:#047857">v6.2</span></h1>
   <p>약국 이름·전화번호를 넣고 [인쇄]를 누르세요. <b>1쪽</b> 보호자 안내문(A4), <b>2쪽</b> 복지관 스마트폰 교실 안내, <b>3쪽</b> 약봉투·약통에 붙이는 미니 QR 스티커 8컷, <b>4쪽</b> 카운터 카드 4컷(A6)입니다. 방 열쇠가 든 QR은 1쪽에만 들어갑니다.</p>
   <div class="two">
-    <div><label for="nm">약국 이름</label><input id="nm" maxlength="24" placeholder="예: 감성약국"></div>
+    <div><label for="nm">약국 이름</label><input id="nm" maxlength="30" placeholder="예: 감성약국"><!-- v6.2 앱 약국 이름 길이(30자)와 맞춤 --></div>
     <div><label for="tel">전화번호</label><input id="tel" maxlength="20" placeholder="예: 032-000-0000" inputmode="tel"></div>
   </div>
   <div id="roombar" class="tip" hidden></div>
@@ -129,7 +129,7 @@
         <li>🔗 공유의 <b>요양보호사 링크</b>를 보호자가 직접 요양보호사에게 보내게 안내합니다.</li>
       </ol>
     </div>
-    <p class="fine">안심핑은 가족과 돌봄 인력이 복약·일정을 함께 확인하는 기록 도구이며, 의학적 진단·처방을 대신하지 않습니다. 약 복용에 관한 판단은 처방한 의사·약사와 상담하세요. 개인정보 처리방침·자주 묻는 질문은 안심핑 첫 화면 아래에 있습니다. 약국은 방 열쇠(링크)를 보관하지 않습니다. 이 안내문의 QR에 가족 열쇠가 들어 있다면 다른 사람에게 보여 주지 말고, 잃어버리면 [설정 → 링크·보안 → 가족 링크 재발급]을 눌러 주세요.</p>
+    <p class="fine">안심핑은 가족과 돌봄 인력이 복약·일정을 함께 확인하는 기록 도구이며, 의학적 진단·처방을 대신하지 않습니다. 약 복용에 관한 판단은 처방한 의사·약사와 상담하세요. 개인정보 처리방침·자주 묻는 질문은 안심핑 첫 화면 아래에 있습니다. 약국은 방 열쇠(링크)를 보관하지 않습니다. 이 안내문의 QR에 가족 열쇠가 들어 있다면 다른 사람에게 보여 주지 말고, 잃어버리면 [🔗 공유 → 자녀 → 가족 링크 재발급]을 눌러 주세요.</p><!-- v6.2 앱의 실제 위치 -->
     <div class="pharm">
       <div>문의 · 복약 상담<br><span class="nm" data-f="nm"><span class="blank">&nbsp;</span></span></div>
       <div>☎ <span data-f="tel"><span class="blank">&nbsp;</span></span></div>
@@ -144,10 +144,11 @@
     <div class="row">
       <div class="qrbox"><span class="qr-slot"></span><span>카메라로 찍으면 바로 열려요</span></div>
       <ol class="steps">
-        <li><b>①</b> 자녀가 QR을 찍고 <b>[새로 시작하기]</b>를 눌러 방을 만듭니다.</li>
-        <li><b>②</b> 어르신 <b>성함</b>과 <b>약 드실 시간</b>을 적습니다.</li>
-        <li><b>③</b> 🔗 공유 → <b>요양보호사 링크</b>를 카톡으로 보냅니다.</li>
-        <li><b>④</b> 어르신 폰에서 [설정] → <b>글씨 크게</b>·<b>소리로 알려 주기</b>를 켭니다.</li>
+        <!-- v6.2 번호는 CSS 동그라미 숫자만 (①~④ 글자 번호 중복 제거), 버튼 이름은 앱과 같게 '글씨 크기' -->
+        <li>자녀가 QR을 찍고 <b>[새로 시작하기]</b>를 눌러 방을 만듭니다.</li>
+        <li>어르신 <b>성함</b>과 <b>약 드실 시간</b>을 적습니다.</li>
+        <li>🔗 공유 → <b>요양보호사 링크</b>를 카톡으로 보냅니다.</li>
+        <li>어르신 폰에서 [설정] → <b>글씨 크기</b>·<b>소리로 알려 주기</b>를 켭니다.</li>
       </ol>
     </div>
     <div class="who">
@@ -193,6 +194,6 @@
   </section>
 </div></div>
 
-<script src="print-kit.js?v=81"></script>
+<script src="print-kit.js?v=82"></script>
 </body>
 </html>

@@ -9,7 +9,9 @@
   var same = false;
   try { same = window.top.location.origin === window.location.origin; } catch (e) { same = false; }   /* 다른 사이트면 읽기에서 막힘 */
   if (same) return;   /* 같은 사이트의 preview.html(3화면 미리보기)은 허용 */
-  try { window.top.location = window.self.location.href; } catch (e2) { document.documentElement.style.display = 'none'; }
+  /* 크롬은 사용자 동작 없는 바깥 창 이동을 막으므로, 먼저 화면을 숨기고(누를 것이 없게) 이동을 시도합니다 */
+  document.documentElement.style.display = 'none';
+  try { window.top.location = window.self.location.href; } catch (e2) {}
 })();
 window.__errs = [];
 addEventListener('error', function (e) { window.__errs.push(String(e.message || e)); });

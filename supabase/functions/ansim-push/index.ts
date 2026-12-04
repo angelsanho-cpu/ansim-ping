@@ -1,6 +1,7 @@
 /* ============================================================
-   안심핑 v6.0 — 웹 푸시 Edge Function (Supabase / Deno)
+   안심핑 v6.2 — 웹 푸시 Edge Function (Supabase / Deno)
    ------------------------------------------------------------
+   v6.2: 밤사이 요약에 '외 n건' 표시
    v6.0: ① 단계 알림(first → care → fam2) ② 「오늘 기록 0건」 안부 확인
          ③ 밤사이 놓친 약 요약 ④ 크론 실행 기록(ansim_cron_log)
          ⑤ 초대 링크 기한 확인(ansim_invite_state)
@@ -20,7 +21,7 @@
 
 import { encryptPayload, vapidAuthorization } from './push_crypto.ts';
 
-const VERSION = 'v6.1';
+const VERSION = 'v6.2';
 const SUPA_URL = (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const VAPID_PUBLIC = Deno.env.get('VAPID_PUBLIC_KEY') || '';
@@ -326,7 +327,9 @@ async function handleCron(req: Request): Promise<Response> {
     /* v6.1 SQL v61 은 실제로 놓친 칸이 있을 때만 돌려주고, 칸 목록(items)을 함께 줍니다 */
     const items: any[] = Array.isArray((g as Record<string, unknown>).items) ? (g as any).items : [];
     const n = Number((g as Record<string, unknown>).n || items.length || 0);
-    const names = items.slice(0, 3).map((x) => (x && x.yday ? '어젯밤 ' : '') + slotLabelOf(clean(x && x.slot, 8), clean(x && x.label, 20))).join(', ');
+    /* v6.2 세 칸이 넘으면 '외 n건'을 붙임 */
+    const names = items.slice(0, 3).map((x) => (x && x.yday ? '어젯밤 ' : '') + slotLabelOf(clean(x && x.slot, 8), clean(x && x.label, 20))).join(', ') +
+      (items.length > 3 ? ' 외 ' + (items.length - 3) + '건' : '');
     const res = await sendTo(subs, {
       title: n ? '🌙 밤사이 기록 없는 약 ' + n + '건' : '🌙 밤사이 알림을 쉬었어요',
       body: who + ' · ' + (names ? names + ' · ' : '') + clean(g.from, 5) + '~' + clean(g.to, 5) + ' 조용한 시간이었어요. 지금 드셔도 되는지는 약사에게 확인해 주세요',

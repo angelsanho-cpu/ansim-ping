@@ -252,7 +252,7 @@
     var q = new URLSearchParams(location.search);
     var hash = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
     var nm = document.getElementById('nm'), tel = document.getElementById('tel');
-    nm.value = (q.get('name') || '').slice(0, 24);
+    nm.value = (q.get('name') || '').slice(0, 30);   /* v6.2 앱(30자)과 맞춤 */
     tel.value = (q.get('tel') || '').slice(0, 20);
 
     var base = location.origin + location.pathname.replace(/print-kit\.html$/, '');

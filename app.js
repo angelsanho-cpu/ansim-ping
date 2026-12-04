@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.1';
+  var BUILD = 'v6.2';
   var BUILD_AT = '2026-12-04';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1257,7 +1257,8 @@
     var n = 0;
     Object.keys(st.days).forEach(function (k) {
       if (k.slice(0, 7) !== mk) return;
-      n += Object.keys(st.days[k].slots || {}).length;
+      var sl = st.days[k].slots || {};
+      n += Object.keys(sl).filter(function (id) { return sl[id] && !sl[id].skip; }).length;   /* v6.2 '못 먹음'은 복약 횟수에서 뺌 */
     });
     return n;
   }
@@ -1560,10 +1561,12 @@
         if (fired[key]) return;
         if (diff < 0 || diff > 20 * 60 * 1000) return;
         var meal = (st.cfg.slots[s.id] && st.cfg.slots[s.id].meal) || '';
-        if (self.show('💊 ' + s.label + ' 약 드실 시간이에요', whoOf(st) + ' · ' + c.time + (meal ? ' · ' + meal : ''), key)) {
+        /* v6.2 잠금 화면 알람에도 '성함 숨기기'(push.noname, 요양보호사 폰은 hideCareName)를 따릅니다 */
+        var almWho = ((st.cfg.push && st.cfg.push.noname) || (App.mode === 'caregiver' && c2.hideCareName)) ? '어르신' : whoOf(st);
+        if (self.show('💊 ' + s.label + ' 약 드실 시간이에요', almWho + ' · ' + c.time + (meal ? ' · ' + meal : ''), key)) {
           self.mark(key);
           /* v6.0 같은 알람을 정한 횟수만큼 더 (기본 2회) */
-          if (App.mode === 'senior') self.repeat('💊 ' + s.label + ' 약 드실 시간이에요', whoOf(st) + ' · ' + c.time, key, careCfg(st.cfg).repeat);
+          if (App.mode === 'senior') self.repeat('💊 ' + s.label + ' 약 드실 시간이에요', almWho + ' · ' + c.time, key, careCfg(st.cfg).repeat);
         }
       });
       /* 2) 일정 알람 — 30분 안에 한 번 (v5.9 반복 일정은 오늘·내일 발생분도 확인) */
@@ -2646,13 +2649,14 @@
     if (App.netOff) return '';
     var q = Sync.pendingCount();
     if (!navigator.onLine) {
-      return '<div class="netbar off"><span>📴 인터넷이 끊겨 있어요 — ' + (q ? '지금 누른 기록 <b>' + q + '건</b>은 이 기기에 먼저 저장됐고, ' : '') +
+      /* v6.2 연결 상태 띠는 화면 읽기 프로그램이 알 수 있게 role=status */
+      return '<div class="netbar off" role="status" aria-live="polite"><span>📴 인터넷이 끊겨 있어요 — ' + (q ? '지금 누른 기록 <b>' + q + '건</b>은 이 기기에 먼저 저장됐고, ' : '') +
         '연결되면 자동으로 보내 드려요</span>' +
         (q ? '<button type="button" class="nb-b" data-a="retry-now">다시 시도</button>' : '') + '</div>';
     }
     if (q) {
       var oldest = queueOldest();
-      return '<div class="netbar wait"><span>⏳ 저장 대기 <b>' + q + '건</b>' +
+      return '<div class="netbar wait" role="status" aria-live="polite"><span>⏳ 저장 대기 <b>' + q + '건</b>' +
         (oldest ? ' · 가장 오래된 기록 ' + fmtHM(oldest) : '') +
         ' — 연결되면 자동으로 보내 드려요</span>' +
         '<button type="button" class="nb-b" data-a="retry-now">지금 보내기</button></div>';
@@ -4709,7 +4713,9 @@
     /* 배지와 같은 기준 — 막 시각이 된 약은 '지금', 지난 약만 '놓침' */
     var late = open.filter(function (s) { return slotState(st.cfg, s.id).cls === 'late'; });
     var next = open.filter(function (s) { return slotStartMin(st.cfg, s.id) > nowM; })[0];
-    var tail = !open.length ? '다 드셨어요'
+    /* v6.2 '못 먹음'이 섞였으면 '다 드셨어요' 대신 기록을 마쳤다고만 알림 */
+    var skipN = slots.filter(function (s) { return d.slots[s.id] && d.slots[s.id].skip; }).length;
+    var tail = !open.length ? (skipN ? '기록을 마쳤어요 (못 드신 약 ' + skipN + '번)' : '다 드셨어요')
       : (late.length ? '<em class="ds-late">놓침 ' + late.length + '</em>' : '') +
         (next ? (late.length ? ' · ' : '') + '다음 ' + next.ico + ' ' + next.label + ' ' + slotClock(st.cfg, next.id) : '');
     return '<div class="dose-sticky">' +
@@ -5124,7 +5130,10 @@
       if (!App.srUndo) html += '<button class="sr-undo" data-a="sr-undo" data-v="' + w.id + '">방금 잘못 눌렀어요 · 되돌리기</button>';
     } else {
       html += '<div class="sr-main">' +
-        '<div class="sr-badge done">✓ 오늘 약 다 드셨어요</div>' +
+        /* v6.2 '못 먹음'이 있으면 '다 드셨어요'라고 단정하지 않음 */
+        (Object.keys(d.slots || {}).some(function (id) { return d.slots[id] && d.slots[id].skip; })
+          ? '<div class="sr-badge done">✓ 오늘 약 기록을 마쳤어요</div>'
+          : '<div class="sr-badge done">✓ 오늘 약 다 드셨어요</div>') +
         '<div class="sr-done-big">수고하셨어요</div>';
       if (p.on && !tr.empty && v.enabled.length) {
         html += '<div class="sr-next">내일 ' + v.enabled[0].ico + ' ' + v.enabled[0].label + ' <b>' +
@@ -5216,7 +5225,9 @@
   function seniorOverlay(st) {
     var s = App.sr;
     if (!s) return '';
-    var html = '<div class="srm" role="dialog" aria-modal="true">';
+    /* v6.2 화면 읽기 프로그램이 대화 상자 이름을 읽도록 aria-label */
+    var srmLab = { list: '다른 약', take: '약 먹었는지 확인', done: '약 기록 완료', skip: '못 먹은 약', mealask: '식사 확인', skipnext: '약포지 번호 확인', vitals: '혈압·혈당' }[s.v] || '어르신 안내';
+    var html = '<div class="srm" role="dialog" aria-modal="true" aria-label="' + srmLab + '">';
     if (s.v === 'list') {
       html += '<div class="srm-head"><b>다른 약</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
       if (!st.meds.length) {
@@ -5382,13 +5393,13 @@
     if (!nm) return '';
     var tel = String(ph.phone || '').replace(/[^0-9+]/g, '');
     var map = 'https://map.naver.com/p/search/' + encodeURIComponent(nm + (String(ph.addr || '').trim() ? ' ' + String(ph.addr).trim() : ''));
-    var body = encodeURIComponent('[안심핑] ' + whoOf(st) + ' 약 상담·재처방 문의드립니다.');
+    var body = '[안심핑] ' + whoOf(st) + ' 약 상담·재처방 문의드립니다.';
     return '<div class="pharm-foot">' +
       '<div class="pf-line">💊 <b>' + esc(nm) + '</b>' + (ph.phone ? ' · ' + esc(ph.phone) : '') + '</div>' +
       '<div class="pf-btns">' +
         (tel ? '<a href="tel:' + esc(tel) + '">📞 전화</a>' : '') +
         '<a href="' + esc(map) + '" target="_blank" rel="noopener">🧭 길찾기</a>' +
-        (tel ? '<a href="sms:' + esc(tel) + '?body=' + body + '">💬 상담·재처방</a>' : '') +
+        (tel ? '<a href="' + esc(smsHref(tel, body)) + '">💬 상담·재처방</a>' : '') +   /* v6.2 아이폰 문자 본문 */
       '</div></div>';
   }
 
@@ -6185,13 +6196,14 @@
     html += row('refillAlert', '약이 7일분 이하일 때 리필 안내', '자녀·요양보호사 화면에 약국 전화 버튼과 함께');
     html += row('doseTimeServer', '복용 시각에 서버 확인 시각 함께 남기기', '가족·요양보호사가 다른 시각을 보면 비교할 수 있어요');
     html += '<div class="row-line" style="border-top:1px solid #edf1f4;padding-top:10px">' +
-      '<span class="r-lab">🔕 조용한 시간 (알림 쉼)<small class="r-sub">이 시간에는 이 폰에서 알람을 울리지 않아요</small></span>' +
+      /* v6.2 조용한 시간에 걸린 알림이 어떻게 되는지까지 설명 */
+      '<span class="r-lab">🔕 조용한 시간 (알림 쉼)<small class="r-sub">' + (c.quietDigest ? '이 시간에는 알림을 보내지 않고, 끝나면 밤사이 요약으로 한 번에 알려 드려요' : '이 시간에는 알림을 보내지 않아요') + '</small></span>' +
       '<button type="button" class="switch' + (c.quietOn ? ' on' : '') + '" data-a="care-toggle" data-v="quietOn" aria-pressed="' + (c.quietOn ? 'true' : 'false') + '" aria-label="조용한 시간 ' + (c.quietOn ? '끄기' : '켜기') + '"></button></div>';
     html += '<div class="quiet-row"><input id="quietFrom" type="time" value="' + esc(c.quietFrom) + '" aria-label="조용한 시간 시작">' +
       '<span>부터</span><input id="quietTo" type="time" value="' + esc(c.quietTo) + '" aria-label="조용한 시간 끝">' +
       '<button type="button" class="btn-ghost" data-a="quiet-save">저장</button></div>';
     html += row('toCare', '요양보호사 폰에도 미복용 리마인드', '서버 정기 확인이 돌면 함께 보내요');
-    html += '<div class="footnote" style="text-align:left">조용한 시간은 가족·요양보호사 폰 알람에 바로 적용돼요(어르신 폰의 약 알람은 그대로 울립니다). 잠금 화면 알림은 서버 스케줄이 같은 설정을 읽도록 v5.9 SQL을 실행해 주세요.</div></div>';
+    html += '<div class="footnote" style="text-align:left">조용한 시간은 가족·요양보호사 폰 알람에 바로 적용돼요(어르신 폰의 약 알람은 그대로 울립니다). 잠금 화면 알림은 서버 업데이트를 마친 뒤부터 같은 설정을 따라요.</div></div>';   /* v6.2 'SQL' 대신 쉬운 말 */
     return html;
   }
 
@@ -6211,7 +6223,8 @@
         }).join('') + '</span></div>';   /* v6.1 화면 읽기 프로그램이 고른 값을 알 수 있게 aria-pressed */
     };
     var html = '<div class="card"><h3>🔔 알림 단계<span class="side">' + (c.escOn ? '켜짐' : '꺼짐') + '</span></h3>';
-    html += row('escOn', '미복용 알림을 단계로 넓히기', '시간이 지나도 기록이 없으면 요양보호사 → 자녀로 이어서 알려요');
+    /* v6.2 실제 순서(first 자녀 → care 요양보호사 → fam2 자녀)와 같게 */
+    html += row('escOn', '미복용 알림을 단계로 넓히기', '시간이 지나도 기록이 없으면 자녀 → 요양보호사 → 자녀 한 번 더로 이어서 알려요');
     if (c.escOn) {
       html += numRow('escCare', '요양보호사에게', [5, 10, 15, 30], '분 뒤');
       html += numRow('escFam', '자녀에게 한 번 더', [30, 60, 120], '분 뒤');
@@ -6240,7 +6253,7 @@
     html += row('hideCareName', '요양보호사 폰 알림에 성함 숨기기', '잠금 화면에 이름이 보이지 않게');
     html += row('followUp', '어르신 폰에서 30분 뒤 한 번 더', '첫 알람 뒤 기록이 없으면 한 번만 다시');
     html += numRow('repeat', '알람 소리·진동 반복', [1, 2, 3], '회');
-    html += '<div class="footnote" style="text-align:left">단계 알림·안부 확인·밤사이 요약은 서버 스케줄이 보냅니다. v6.0·v6.1 SQL과 Edge Function v6.1을 올린 뒤부터 동작하고, 그 전에는 이 폰 알람만 적용돼요.</div></div>';
+    html += '<div class="footnote" style="text-align:left">단계 알림·안부 확인·밤사이 요약은 알림 서버가 보냅니다. 서버 업데이트를 마친 뒤부터 동작하고, 그 전에는 이 폰 알람만 적용돼요.</div></div>';   /* v6.2 'SQL·Edge Function' 대신 쉬운 말 */
     return html;
   }
 
@@ -6320,14 +6333,14 @@
     var log = pushLogGet();
     var hist = App.pushHist;
     var html = '<div class="card"><h3>🔔 알림 상태<span class="side">' + (s.sub ? '이 폰 켜짐' : '이 폰 꺼짐') + '</span></h3>' +
-      '<div class="kv"><span class="k">이 폰 구독</span><span class="v">' + (s.sub ? '켜짐' : '꺼짐') + ' · 권한 ' + esc(s.perm || '—') + '</span></div>' +
+      '<div class="kv"><span class="k">이 폰 구독</span><span class="v">' + (s.sub ? '켜짐' : '꺼짐') + ' · 권한 ' + esc({ granted: '허용됨', denied: '차단됨', 'default': '아직 안 물어봄', unsupported: '지원 안 함' }[s.perm] || s.perm || '—') + '</span></div>' +   /* v6.2 권한 값을 우리말로 */
       '<div class="kv"><span class="k">마지막으로 받은 알림</span><span class="v">' + (log.length ? fmtShort(dayKey(new Date(log[0].at))) + ' ' + fmtHM(log[0].at) + ' · ' + esc(log[0].title) : '—') + '</span></div>' +
       (hist && hist.length ? '<div class="kv"><span class="k">서버 발송 기록</span><span class="v">최근 ' + hist.length + '건 · ' + esc(String((hist[0] && (hist[0].slot || hist[0].label)) || '')) + '</span></div>' : '') +
       '<div class="kv"><span class="k">자동 리마인드(서버 정기 확인)</span><span class="v">' + cronStatusLine(st) + '</span></div>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="push-state-check">서버에 확인</button>' +
         '<button type="button" class="btn-ghost" data-a="cron-check">서버 정기 확인 상태</button></div>' +
       '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="push-hist">발송 기록 보기</button></div>' +
-      '<div class="footnote" style="text-align:left">서버 확인은 알림 서버에 가벼운 신호만 보냅니다(알림 발송 없음). 발송 기록은 v5.9 SQL(ansim_push_history)을 실행한 뒤부터 보입니다.</div></div>';
+      '<div class="footnote" style="text-align:left">서버 확인은 알림 서버에 가벼운 신호만 보냅니다(알림 발송 없음). 발송 기록은 서버 업데이트를 마친 뒤부터 보입니다.</div></div>';   /* v6.2 'SQL' 대신 쉬운 말 */
     return html;
   }
 
@@ -6360,8 +6373,9 @@
     html += '<div class="footnote" style="text-align:left;margin:0 0 10px">링크마다 여는 화면이 다릅니다. 공유 창에서 QR도 바로 보여 줄 수 있어요.' +
       (isDemo ? '<br><b>데모 방</b>은 체험 모드예요. 모든 링크가 늘 열려 있고, 누른 기록은 <b>이 기기에만</b> 남아요.' : '') + '</div>';
     if (has) {
-      html += '<div class="row-line"><span class="r-lab">🔒 전용 토큰 링크만 허용</span>' +
-        '<button type="button" class="switch' + (st.cfg.tokenOnly ? ' on' : '') + '" data-a="token-only" aria-pressed="' + (st.cfg.tokenOnly ? 'true' : 'false') + '" aria-label="전용 토큰 링크만 허용 ' + (st.cfg.tokenOnly ? '끄기' : '켜기') + '"></button></div>' +
+      /* v6.2 '토큰' 대신 '열쇠' */
+      html += '<div class="row-line"><span class="r-lab">🔒 전용 열쇠 링크만 허용</span>' +
+        '<button type="button" class="switch' + (st.cfg.tokenOnly ? ' on' : '') + '" data-a="token-only" aria-pressed="' + (st.cfg.tokenOnly ? 'true' : 'false') + '" aria-label="전용 열쇠 링크만 허용 ' + (st.cfg.tokenOnly ? '끄기' : '켜기') + '"></button></div>' +
         '<div class="footnote" style="text-align:left">켜 두면 방에서 받은 <b>전용 링크</b>로만 열립니다. 이 기기에서 쓰던 링크는 그대로 열리고, 새 요양보호사에게 새 링크를 주고 예전 링크는 [재발급]으로 끊으세요.</div>';
     } else {
       html += '<button type="button" class="btn-ghost" style="width:100%;min-height:50px" data-a="token-issue">🔐 역할별 전용 링크 만들기</button>' +
@@ -6419,7 +6433,17 @@
     var ok = downloadFile('ansim-' + Sync.room + '-' + dayKey() + '.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
     toast(ok ? '백업 파일을 저장했어요 — 방 열쇠는 들어 있지 않아요' : '저장하지 못했어요');
   }
-  function csvEsc(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
+  /* v6.2 문자 앱 주소 — 아이폰은 '?body=' 를 버리므로 '&body=' 를 씀 */
+  function smsHref(tel, body) {
+    var ios = /iPhone|iPad|iPod/.test((navigator && navigator.userAgent) || '');
+    return 'sms:' + (tel || '') + (ios ? '&body=' : '?body=') + encodeURIComponent(body || '');
+  }
+  function csvEsc(v) {
+    var s = String(v == null ? '' : v);
+    /* v6.2 엑셀 수식 주입 막기 — = + - @ 로 시작하는 글은 앞에 ' 를 붙임 (숫자·'-' 한 글자는 그대로) */
+    if (typeof v !== 'number' && s.length > 1 && /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
   function exportCsv(st) {
     var rows = [['날짜', '시간', '구분', '내용', '약포지', '비고']];
     st.events.slice().sort(function (a, b) { return (a.t || 0) - (b.t || 0); }).forEach(function (o) {
@@ -6526,7 +6550,7 @@
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:6px;min-height:48px" data-a="enc-open">🔓 암호화 백업 열어 보기</button>' +
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:6px;min-height:48px" data-a="print-week">🖨️ 주간 종이 체크표 인쇄</button>' +
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:6px;min-height:48px" data-a="recover-guide">🚨 폰을 잃어버렸을 때</button>' +
-      '<div class="footnote" style="text-align:left">기기를 바꾸거나 서비스를 그만둘 때 보관하세요. <b>백업 파일에는 방 열쇠(링크)가 들어 있지 않아</b> 병원·보험 제출에 쓸 수 있어요. 비밀번호 백업은 AES-GCM 암호화로 잠그고 저장 전에 풀리는지 확인합니다. 열쇠는 위 <b>가족 링크</b>로 따로 보관하세요.</div></div>';
+      '<div class="footnote" style="text-align:left">기기를 바꾸거나 서비스를 그만둘 때 보관하세요. <b>백업 파일에는 방 열쇠(링크)가 들어 있지 않아</b> 병원·보험 제출에 쓸 수 있어요. 비밀번호 백업은 암호화로 잠그고 저장 전에 풀리는지 확인합니다. 열쇠는 위 <b>가족 링크</b>로 따로 보관하세요.</div></div>';
 
     /* v5.9 최근 열람 기록 */
     html += accessCard(st);
@@ -6540,13 +6564,13 @@
 
     html += '<div class="card"><h3>ℹ️ 앱 정보<span class="side">' + BUILD + '</span></h3>' +
       '<div class="kv"><span class="k">빌드</span><span class="v">' + BUILD + ' · ' + BUILD_AT + '</span></div>' +
-      '<div class="kv"><span class="k">연결</span><span class="v">' + (Sync.adapter === 'supabase' ? '클라우드' : '이 기기') + (Sync.apiMode ? ' · ' + (Sync.apiMode === 'rpc' ? 'RPC' : '테이블') : '') + '</span></div>' +
+      '<div class="kv"><span class="k">연결</span><span class="v">' + (Sync.adapter === 'supabase' ? '클라우드' : '이 기기') + (Sync.apiMode ? ' · ' + (Sync.apiMode === 'rpc' ? '서버 기능' : '기본 저장') : '') + '</span></div>' +   /* v6.2 'RPC·테이블' 대신 쉬운 말 */
       '<div class="kv"><span class="k">기록</span><span class="v">' + nOps.toLocaleString('ko-KR') + ' / 50,000건' + (nOps > 45000 ? ' · 오래된 사진·기록을 정리해 주세요' : '') + '</span></div>' +
       '<div class="kv"><span class="k">마지막 저장</span><span class="v">' + (savedAt ? (savedDays ? savedDays + '일 전' : '오늘') : '—') + ' · 마지막 사용 후 180일이 지나면 정리됩니다</span></div>' +
       (lc ? '<div class="kv"><span class="k">약 설정 변경</span><span class="v">' + esc(roleName(lc.by)) + ' · ' + fmtShort(dayKey(new Date(lc.t))) + ' ' + fmtHM(lc.t) + '</span></div>' : '') +
       '<div class="kv"><span class="k">상태</span><span class="v">' + (navigator.onLine ? '온라인' : '오프라인') + ' · 저장 대기 ' + Sync.pendingCount() + '건 · 마지막 동기화 ' + lastSync + '</span></div>' +
       '<div class="kv"><span class="k">서버 잠금</span><span class="v">' + (Sync.adapter !== 'supabase' ? '이 기기에만 저장(체험)' :
-        (Sync.apiMode === 'rpc' ? '적용됨 (SQL·토큰 확인)' : '⚠️ 아직 적용 전 — 관리자가 SQL을 실행해야 합니다')) + '</span></div>' +
+        (Sync.apiMode === 'rpc' ? '적용됨 (서버가 열쇠 확인)' : '⚠️ 아직 적용 전 — 관리자가 서버 업데이트를 해야 합니다')) + '</span></div>' +   /* v6.2 'SQL·토큰' 대신 쉬운 말 */
       '<div class="kv"><span class="k">요금</span><span class="v">지금 쓰는 범위 · 방 1개 · 기기 5대까지</span></div>' +
       (App.firstPaint ? '<div class="kv"><span class="k">첫 화면</span><span class="v">' + (App.firstPaint / 1000).toFixed(2) + '초 · 상태 계산 캐시 켜짐</span></div>' : '') +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="err-copy">오류 신고 내용 복사</button>' +
@@ -6642,12 +6666,12 @@
         html += '<div class="cyc-row" data-slot-cyc="' + s.id + '">' +
           '<span class="cyc-lab">복용 주기</span>' +
           CYCLE_OPTS.map(function (o) {
-            return '<button type="button" class="cyc-btn' + (sc.cycle === o.v ? ' on' : '') + '" data-a="slot-cycle" data-slot="' + s.id + '" data-v="' + o.v + '">' + o.label + '</button>';
+            return '<button type="button" class="cyc-btn' + (sc.cycle === o.v ? ' on' : '') + '" aria-pressed="' + (sc.cycle === o.v ? 'true' : 'false') + '" data-a="slot-cycle" data-slot="' + s.id + '" data-v="' + o.v + '">' + o.label + '</button>';   /* v6.2 aria-pressed */
           }).join('') +
         '</div>';
         if (sc.cycle === 'weekly') {
           html += '<div class="dow-row"><span class="cyc-lab">요일</span>' + DOW.map(function (dn, di) {
-            return '<button type="button" class="dow-btn' + (sc.dow.indexOf(di) >= 0 ? ' on' : '') + '" data-a="slot-dow" data-slot="' + s.id + '" data-v="' + di + '">' + dn + '</button>';
+            return '<button type="button" class="dow-btn' + (sc.dow.indexOf(di) >= 0 ? ' on' : '') + '" aria-pressed="' + (sc.dow.indexOf(di) >= 0 ? 'true' : 'false') + '" data-a="slot-dow" data-slot="' + s.id + '" data-v="' + di + '">' + dn + '</button>';   /* v6.2 aria-pressed */
           }).join('') + '</div>';
         }
       }
@@ -6940,7 +6964,7 @@
     keys.forEach(function (k) {
       var day = st.days[k] || emptyDay();
       var slots = activeSlots(st.cfg, k);
-      var doneN = slots.filter(function (s) { return day.slots[s.id]; }).length;
+      var doneN = slots.filter(function (s) { return day.slots[s.id] && !day.slots[s.id].skip; }).length;   /* v6.2 '못 먹음'은 먹은 수에서 뺌 */
       var evs = map[k].slice().sort(function (a, b) { return (b.t || 0) - (a.t || 0); }).slice(0, 8);
       html += '<div class="daygrp"><div class="dg-h"><b>' + fmtShort(k) + ' (' + DOW[parseDay(k).getDay()] + ')</b>' +
         '<span>복약 ' + doneN + '/' + slots.length + ' · 기록 ' + map[k].length + '건</span></div>';
@@ -7185,6 +7209,7 @@
     /* v3.6 링크를 보내는 순간, 아직 토큰이 없는 방이면 역할별 전용 토큰을 발급합니다 */
     if (Sync.room !== DEMO_ROOM && !hasTokens(st)) ensureTokens(st);
     if (!App.shareTab) App.shareTab = 'caregiver';
+    App.sheetOpener = document.activeElement;   /* v6.2 닫으면 연 버튼으로 포커스를 돌려줌 */
     renderShareSheet();
     document.getElementById('sheet').hidden = false;
   }
@@ -7212,7 +7237,7 @@
     var isDemo = Sync.room === DEMO_ROOM;
     var sheet = document.getElementById('sheet');
     var html = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
-      '<div class="sheet-inner">' +
+      '<div class="sheet-inner" role="dialog" aria-modal="true" aria-label="초대 링크 공유">' +   /* v6.2 공유 시트를 대화 상자로 알림 */
         '<div class="sheet-head"><h2>🔗 초대 링크</h2><button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
         '<div class="sheet-sub">링크나 QR 하나면 설치 없이 바로 열립니다.</div>' +
         '<div class="sh-tabs" role="tablist">' +
@@ -7267,6 +7292,9 @@
     var sheet = document.getElementById('sheet');
     sheet.hidden = true;
     sheet.innerHTML = '';
+    /* v6.2 연 버튼이 화면에 남아 있으면 그쪽으로 포커스 복귀 */
+    var op = App.sheetOpener; App.sheetOpener = null;
+    if (op && op.focus && document.contains(op)) { try { op.focus({ preventScroll: true }); } catch (eF) {} }
   }
 
   /* ---- v3.2 일정 알람 설정 시트 ---- */
@@ -8643,7 +8671,7 @@
       return;
     }
     if (a === 'sr-undo') {
-      Sync.send({ k: 'slot', date: App.srDay || today(), slot: v, v: false });
+      Sync.send({ k: 'slot', date: App.srDay || today(), slot: v, v: false, by: roleNow(st) });   /* v6.2 누가 되돌렸는지 남김 */
       App.srUndo = null;
       App.srTap = 0;
       toast('기록을 취소했어요');
@@ -8904,7 +8932,7 @@
       var tel0 = String(ph0.phone || '').replace(/[^0-9+]/g, '');
       if (!tel0) { toast('먼저 [우리 약국]에 전화번호를 넣어 주세요'); return; }
       var body0 = '[안심핑] ' + (st.cfg.elder ? whoOf(st) + ' ' : '') + '약이 곧 떨어집니다. 리필·재처방 가능한지 여쭤봅니다. (' + fmtShort(dayKey()) + ') ';
-      location.href = 'sms:' + tel0 + '?body=' + encodeURIComponent(body0);
+      location.href = smsHref(tel0, body0);   /* v6.2 아이폰은 &body= */
       return;
     }
     if (a === 'goto-today') { App.tab = 'today'; App.viewDay = dayKey(); render(); return; }
@@ -8971,7 +8999,7 @@
     if (a === 'push-hist') {
       fetchPushHistory().then(function (rows) {
         if (rows) { App.pushHist = rows; toast('서버 발송 기록 ' + rows.length + '건을 불러왔어요', 4000); render(); }
-        else toast('서버 발송 기록은 v5.9 SQL(ansim_push_history)을 실행한 뒤부터 보여요 — 지금은 이 폰이 받은 알림만 보입니다', 6000);
+        else toast('서버 발송 기록은 서버 업데이트를 마친 뒤부터 보여요 — 지금은 이 폰이 받은 알림만 보입니다', 6000);   /* v6.2 'SQL' 대신 쉬운 말 */
       });
       return;
     }
@@ -9581,7 +9609,7 @@
       '<div class="btn-row">' +
         '<button type="button" class="btn-ghost" data-a="share-link" data-v="caregiver">요양보호사에게 링크 보내기</button>' +
         /* v6.1 약국이 아니라 어르신·가족에게 묻는 안부 문자 (받는 사람은 문자 앱에서 고름) */
-        '<a class="btn-ghost" style="text-decoration:none;display:flex;align-items:center;justify-content:center" href="sms:?body=' + encodeURIComponent('오늘 약 드셨어요? 안심핑에 아직 기록이 없어서 여쭤봐요 😊') + '">안부 문자 쓰기</a>' +
+        '<a class="btn-ghost" style="text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + esc(smsHref('', '오늘 약 드셨어요? 안심핑에 아직 기록이 없어서 여쭤봐요 😊')) + '">안부 문자 쓰기</a>' +   /* v6.2 아이폰 문자 본문 */
       '</div>' +
       '<div class="footnote" style="text-align:left">안부 알림은 잠금 화면 푸시로도 같은 시각에 한 번 나가요.</div></div>';
   }
@@ -9841,7 +9869,7 @@
     var mins = Math.max(0, Math.round((Date.now() - t) / 60000));
     var late = mins > 30;
     return '마지막 실행 ' + (mins < 1 ? '방금' : mins < 60 ? mins + '분 전' : mins < 2880 ? Math.round(mins / 60) + '시간 전' : Math.round(mins / 1440) + '일 전') +
-      (s.version ? ' · ' + esc(s.version) : '') + (late ? ' · ⚠ 30분 넘게 안 돌았어요 — 서버 스케줄(크론)을 확인해 주세요' : '') +
+      (s.version ? ' · ' + esc(s.version) : '') + (late ? ' · ⚠ 30분 넘게 안 돌았어요 — 서버 정기 확인 설정을 관리자에게 확인해 주세요' : '') +
       (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(s.roomLast || '')) ? ' · 이 방 마지막 리마인드 ' + esc(String(s.roomLast).slice(5, 10).replace('-', '/')) + ' ' + esc(String(s.roomLast).slice(11, 16)) : ' · 이 방은 아직 리마인드 발송 기록 없음');
   }
 
@@ -10325,7 +10353,7 @@
         (s.err ? '<div class="enc-err">' + esc(s.err) + '</div>' : '') +
         '<div class="btn-row"><button type="button" class="btn-primary" data-a="enc-go">' + (isOpen ? '열어 보기' : '잠그고 저장') + '</button>' +
         '<button type="button" class="btn-ghost" data-a="enc-cancel">취소</button></div>' +
-        '<div class="footnote" style="text-align:left">AES-GCM 256bit · PBKDF2 150,000회. 서버에는 아무것도 보내지 않습니다.</div>';
+        '<div class="footnote" style="text-align:left">이 기기 안에서 비밀번호로 암호화해요. 서버에는 아무것도 보내지 않습니다.</div>';   /* v6.2 기술 이름(AES-GCM)은 도움말로 */
     }
     html += '</div>';
     sheet.innerHTML = html;
