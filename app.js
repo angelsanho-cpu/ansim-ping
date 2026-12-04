@@ -9635,6 +9635,7 @@
       var slots = activeSlots(st.cfg, k);
       /* v6.1 격일·주 1회 약의 '쉬는 날'이나 중단 기간은 건너뛰기 (예전엔 거기서 끊겨 0일로 보였음) */
       if (!slots.length || rxStoppedOn(st, k)) { if (++empty > 14) break; continue; }
+      empty = 0;   /* v6.2 '연속으로' 빈 날만 셈 — 주 1회 약이 누적 14일에서 잘리던 문제 */
       var d = st.days[k] || emptyDay();
       var allDone = slots.every(function (s) { return d.slots[s.id] && !d.slots[s.id].skip; });
       if (!allDone) {

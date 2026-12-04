@@ -282,7 +282,7 @@ async function handleCron(req: Request): Promise<Response> {
             ? '⏰ ' + label + ' 확인이 필요해요'
             : '💊 ' + label + ' 드실 시간이에요';
         const body = isCare
-          ? who + ' · ' + clean(d.dueAt, 5) + ' 약속 · ' + mins + '분 지남'
+          ? who + ' · ' + clean(d.dueAt, 5) + ' 약 시각 · ' + mins + '분 지남'
           : isFam2
             ? who + ' · ' + clean(d.dueAt, 5) + ' · ' + mins + '분째 기록 없음'
             : who + ' · ' + clean(d.dueAt, 5) + ' · 아직 기록이 없어요';
