@@ -2038,7 +2038,6 @@
         }
         var rows = await r.json();
         if (!Array.isArray(rows)) { this.probeState = 'error'; return false; }
-        if (this.apiMode !== 'rpc') this.apiMode = 'table';
         this.rowExists = !!rows[0];
         this.serverIds = {};
         if (rows[0] && Array.isArray(rows[0].ops)) {

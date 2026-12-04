@@ -19,18 +19,18 @@
    - v5.5: 푸시 구독 저장 매개변수(p_p256dh)·설정 저장 바·전수 점검 반영 (정적 자원 v=72)
    - 새 버전을 배포하면 CACHE 이름을 올려 예전 캐시를 지웁니다
    ========================================================= */
-var CACHE = 'ansim-v62-2';
+var CACHE = 'ansim-v62-3';
 var ASSETS = [
   './',
   './index.html',
-  './app.js?v=83',
-  './style.css?v=83',
+  './app.js?v=84',
+  './style.css?v=84',
   './manifest.webmanifest',
   './privacy.html',
   './help.html',
-  './boot.js?v=83',
+  './boot.js?v=84',
   './print-kit.html',
-  './print-kit.js?v=83',
+  './print-kit.js?v=84',
   './icon-192.png',
   './icon-512.png',
   './icon-512-maskable.png'

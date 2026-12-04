@@ -8,7 +8,7 @@
 
 ## v6.2 (2026-12-04) — 작심 교차 검토 55 · 2차 점검 74 반영
 
-정적 자원 `v=83` · 캐시 `ansim-v62-2` · 빌드 `v6.2` · SQL `ansim_ping_v61_update.sql` 갱신(안부는 약 시각이 지난 칸이 있을 때만) · Edge Function v6.2
+정적 자원 `v=84` · 캐시 `ansim-v62-3` · 빌드 `v6.2` · SQL `ansim_ping_v61_update.sql` 갱신(안부는 약 시각이 지난 칸이 있을 때만) · Edge Function v6.2
 
 | 구분 | 핵심 |
 |---|---|
