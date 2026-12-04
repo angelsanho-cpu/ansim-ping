@@ -35,7 +35,9 @@ const files = [
   'supabase/ansim_ping_v55_push_fix.sql',
   'supabase/ansim_ping_v56_hardening.sql',
   'supabase/ansim_ping_v59_update.sql',
-  'supabase/ansim_ping_v60_update.sql'
+  'supabase/ansim_ping_v60_update.sql',
+  'supabase/ansim_ping_v61_update.sql',
+  'supabase/ansim_ping_v63_update.sql'
 ];
 
 const db = new PGlite();
@@ -73,7 +75,14 @@ try {
   }
   window.__result.schemaLoaded = true;
 
-  if (location.search.indexOf('scenario') >= 0) {
+  if (location.search.indexOf('scenario=63') >= 0) {
+    const mod = await import('../../tests/v63/scenario_v63.js');
+    const rows = await mod.run(db, q);
+    window.__result.scenario = rows;
+    const pass = rows.filter((r) => r.ok).length;
+    log('\n— v6.3 시나리오 ' + pass + '/' + rows.length + ' 통과');
+    window.__result.ok = rows.length > 0 && pass === rows.length;
+  } else if (location.search.indexOf('scenario') >= 0) {
     const mod = await import('./scenario.js');
     const rows = await mod.run(db, q);
     window.__result.scenario = rows;

@@ -2706,3 +2706,114 @@ body.dark .recover-sheet .rec-steps b{color:#E2E8F0}
 body.dark .rf-sms{background:#10251C;border-color:#065F46;color:#A7F3D0}
 
 /* v6.2 최소 글자 13px — 작심 검토 #21 (어르신·저가 화면 가독성). 예전 9~12.5px 71곳을 13px로 */
+
+/* =========================================================
+   v6.3 — 방 대상 확인 · 입원·외박 · 보내지 못한 기록
+   ========================================================= */
+/* 방 대상 확인 띠 — 여러 어르신을 돌보는 폰에서 "지금 누구 방인지" 항상 보이게 */
+.target-bar{display:flex;align-items:center;gap:9px;margin:0 0 10px;padding:10px 12px;border-radius:14px;
+  background:var(--green-soft);border:1.5px solid #A7F3D0}
+.target-bar .tb-i{font-size:17px;line-height:1;flex:none}
+.target-bar .tb-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.target-bar .tb-t b{font-size:15px;font-weight:900;color:#064E3B;letter-spacing:-.02em}
+.target-bar .tb-t small{font-size:13px;font-weight:700;color:#065F46}
+.target-bar .tb-b{flex:none;min-height:44px;padding:0 12px;border-radius:11px;border:1.5px solid #6EE7B7;
+  background:var(--surface);color:var(--green-deep);font-size:13.5px;font-weight:900}
+.target-bar .tb-x{flex:none;min-height:44px;min-width:44px;padding:0 10px;border-radius:11px;border:1.5px solid #6EE7B7;
+  background:var(--surface);color:var(--green-deep);font-size:14px;font-weight:900}
+.target-bar.just{background:#FFFBEB;border-color:#FCD34D}
+.target-bar.just .tb-t b{color:#92400E}
+.target-bar.just .tb-t small{color:#B45309}
+.target-bar.just .tb-x{border-color:#FCD34D;color:#92400E}
+body.dark .target-bar{background:#0F2E24;border-color:#14532D}
+body.dark .target-bar .tb-t b{color:#A7F3D0}
+body.dark .target-bar .tb-t small{color:#6EE7B7}
+body.dark .target-bar .tb-b,body.dark .target-bar .tb-x{background:#182335;border-color:#14532D;color:#6EE7B7}
+body.dark .target-bar.just{background:#3A2A08;border-color:#7C5A16}
+body.dark .target-bar.just .tb-t b,body.dark .target-bar.just .tb-x{color:#FDE68A}
+body.dark .target-bar.just .tb-t small{color:#FCD34D}
+
+/* 방 바꾸기 확인 창 */
+.rq-confirm{padding:4px 0 8px}
+.rq-confirm .rq-q{font-size:22px;font-weight:900;letter-spacing:-.03em;margin:6px 0 8px;color:var(--ink)}
+.rq-confirm .rq-a{font-size:15px;line-height:1.6;font-weight:700;color:var(--muted);margin:0 0 16px}
+.rq-confirm .rq-a b{color:var(--ink)}
+
+/* 보내지 못한 기록 카드 */
+.fail-card{border:1.5px solid #FCD34D;background:#FFFBEB}
+.fail-card h3{color:#92400E}
+body.dark .fail-card{background:#2A2110;border-color:#7C5A16}
+body.dark .fail-card h3{color:#FDE68A}
+
+/* 입원·외박(쉬는 기간) */
+.pause-card{margin:8px 0 14px;padding:18px 16px;border-radius:18px;background:var(--surface);border:1.5px solid #BAE6FD;text-align:center;box-shadow:var(--shadow-sm)}
+.pause-card .pc-ico{font-size:34px;line-height:1;margin-bottom:6px}
+.pause-card .pc-t{font-size:18px;font-weight:900;color:var(--ink);letter-spacing:-.02em}
+.pause-card .pc-s{font-size:14.5px;font-weight:700;line-height:1.6;color:var(--muted);margin-top:6px}
+.pause-card .pc-foot{font-size:13px;font-weight:700;color:var(--muted);margin-top:10px}
+.pause-card .sr-next{border:1.5px solid var(--line);background:var(--surface-2);border-radius:12px;padding:10px 12px;font-size:15px;font-weight:800;color:var(--ink);width:100%;min-height:44px}
+body.dark .pause-card{background:#131C2B;border-color:#1E3A5F}
+body.dark .pause-card .pc-t{color:#E8EEF7}
+body.dark .pause-card .pc-s,body.dark .pause-card .pc-foot{color:#9FB0C4}
+body.dark .pause-card .sr-next{background:#182335;border-color:#3A4C66;color:#E8EEF7}
+
+/* =========================================================
+   v6.3 다크 모드 — v5.9 다크 모드에서 빠져 있던 밝은 판·글씨 보정
+   (실측 대비 검사에서 4.5:1 미만으로 나온 요소를 하나씩 고쳤습니다)
+   ========================================================= */
+body.dark .tabs{background:#182335}
+body.dark .tab{color:#C7D2E0}
+body.dark .tab.on{background:#1F2C40;color:#E8EEF7;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+body.dark .seg,body.dark .vt-seg,body.dark .segsel,body.dark .tabs.v32,
+body.dark .pt-lab,body.dark .med-thumb,body.dark .vt-badge,body.dark .ps-now,
+body.dark .push-sub,body.dark .vt-when,body.dark .pl-cur{background:#182335;border-color:#25344A;color:#E8EEF7}
+body.dark .seg button,body.dark .segsel button,body.dark .tabs.v32 .tab{color:#C7D2E0}
+body.dark .seg button.on,body.dark .segsel button.on,body.dark .tabs.v32 .tab.on{background:#1F2C40;color:#E8EEF7}
+body.dark .meal,body.dark .s-badge{background:#1F2C40;color:#C7D2E0;border-color:#25344A}
+body.dark .dn-arr,body.dark .dn-pick,body.dark .cyc-btn,body.dark .rc-chip,
+body.dark .pt-btn,body.dark .vi-edit,body.dark .pg-b{background:#182335;border-color:#3A4C66;color:#E8EEF7}
+body.dark .dose-sticky,body.dark .save-bar{background:rgba(19,28,43,.97);border-color:#25344A;color:#E8EEF7}
+body.dark .dose-sticky b,body.dark .save-bar .sb-msg{color:#E8EEF7}
+body.dark .pouch-guide{background:#131C2B;border-color:#25344A}
+body.dark .pouch-guide,body.dark .pouch-guide b,body.dark .pouch-guide span{color:#E8EEF7}
+body.dark .vadd-b{background:#182335;border-color:#25344A}
+body.dark .vadd-b span,body.dark .vadd-b b{color:#E8EEF7}
+body.dark .th-btn{background:#1F2C40;border-color:#3A4C66;color:#E8EEF7}
+body.dark .demo-note{background:#2A2110;border-color:#7C5A16;color:#FDE68A}
+body.dark .switch{background:#3A4C66}
+body.dark .switch.on{background:linear-gradient(180deg,#10B981,#059669)}
+body.dark .sr-badge.late{background:#3A2A08;border-color:#7C5A16;color:#FDE68A}
+body.dark .big-ask,body.dark .name-card,body.dark .all-done{background:#131C2B;border-color:#25344A;color:#E8EEF7}
+body.dark .big-ask b,body.dark .name-card b,body.dark .all-done b{color:#E8EEF7}
+body.dark .big-ask .ba-sub,body.dark .name-card .nc-sub,body.dark .all-done span{color:#9FB0C4}
+body.dark .q-chip,body.dark button.chip{background:#182335;color:#C7D2E0;border-color:#3A4C66}
+body.dark .sr-progress .srp,body.dark .sticky-day,body.dark .daynav{color:#C7D2E0}
+body.dark .footnote,body.dark .sub,body.dark .r-sub,body.dark .muted{color:#9FB0C4}
+
+/* v6.3 다크 모드 글씨 보정 (실측) */
+body.dark .med-label,body.dark .ho-ico,body.dark .sr-next,body.dark .prn-lab{color:var(--ink)}
+body.dark .chipbtn.on{background:#065F46;border-color:#065F46;color:#D1FAE5}
+body.dark .vt-seg .on{background:#1F2C40;color:#E8EEF7}
+body.dark .ph-memo,body.dark .pl-m,body.dark .demo-note .dnb-x{color:#FDE68A}
+body.dark .sched-tip{background:#0F2E24;color:#C7F5E0}
+body.dark .sched-tip .st-ico,body.dark .sched-tip b{color:#6EE7B7}
+body.dark .alarm-line .al-go{background:#182335;color:#6EE7B7}
+body.dark .vt-refnote,body.dark .vt-line-label{color:#9FB0C4}
+/* 라이트에서도 상속 색이 검정으로 떨어지던 곳 */
+.sr-next,.med-label{color:var(--ink)}
+
+/* v6.3 다크 모드 — 파란/에메랄드 안내 판과 작은 글씨 (실측 보정) */
+body.dark .consent-banner,body.dark .vitals-tip,body.dark .bio-tip .bt-txt,
+body.dark .sh-g-h,body.dark .sh-g-row b,body.dark .prn.has .prn-n,body.dark .rep-cy,
+body.dark .demo-bar .db-t,body.dark .rc-gate summary,body.dark .ph-status.wait,
+body.dark .vitals-tip b,body.dark .netbar.warn,body.dark .wk-top b,body.dark .wk-top small{color:#A7F3D0}
+body.dark .netbar.warn{background:#0F2E24;border-color:#14532D}
+body.dark .disclaimer{background:#131C2B;border-color:#25344A;color:#9FB0C4}
+body.dark .disclaimer b{color:#C7D2E0}
+body.dark .footnote{color:#9FB0C4}
+body.dark #app a:not([class]){color:#7DD3FC}
+body.dark .rep-cta,body.dark .sh-g-row{background:#131C2B}
+
+/* v6.3 꺼짐 표시 — 다크 모드에서도 읽히게 (인라인 회색 제거) */
+.v-off{color:var(--muted);font-weight:800}
+body.dark summary,body.dark .pouch-guide summary{color:var(--ink)}

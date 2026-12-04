@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.2';
-  var BUILD_AT = '2026-12-04';
+  var BUILD = 'v6.3';
+  var BUILD_AT = '2026-12-05';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -50,11 +50,25 @@
   function say(text) {
     try {
       if (!ttsOn() || !window.speechSynthesis) return;
+      if (koVoiceOk() === false) return;   /* v6.3 한국어 음성이 없는 폰에서는 조용히 건너뜀 */
       var u = new SpeechSynthesisUtterance(String(text || ''));
       u.lang = 'ko-KR'; u.rate = 0.92; u.pitch = 1;
       speechSynthesis.cancel();
       speechSynthesis.speak(u);
     } catch (e) {}
+  }
+  /* v6.3 이 폰에 한국어 음성이 있는지 — 목록을 아직 못 읽었으면(빈 배열) 판단을 미룹니다 */
+  function koVoiceOk() {
+    try {
+      if (!window.speechSynthesis || !speechSynthesis.getVoices) return false;
+      var vs = speechSynthesis.getVoices() || [];
+      if (!vs.length) return null;
+      return vs.some(function (v) { return /^ko([-_]|$)/i.test(String((v && v.lang) || '')); });
+    } catch (e) { return null; }
+  }
+  function voiceNote() {
+    if (!ttsOn() || koVoiceOk() !== false) return '';
+    return '<div class="footnote" style="text-align:left;color:#B45309">⚠️ 이 폰에는 <b>한국어 음성</b>이 없어 소리 안내가 나오지 않아요. 폰 [설정 → 언어 및 입력 → 텍스트 음성 변환]에서 한국어를 받으면 들려 드려요. 그동안 큰 글씨로 안내해 드릴게요.</div>';
   }
   /* 진동·효과음 — 기본 켜짐. 화면을 보지 않아도 눌린 것을 알 수 있게 */
   var FX_CTX = null;
@@ -632,7 +646,7 @@
     pouch: { on: false, total: 60, start: 1, at: 0, pack: 'mixed', memo: '' },
     /* v3.6 역할별 전용 초대 토큰 — 링크 ?k= 로 어르신/요양보호사/자녀 화면을 구분합니다.
        tokenOnly: 켜면 예전 ?mode= 링크로는 열리지 않습니다(데모 방은 예외) */
-    tokens: { s: '', c: '', f: '' },
+    tokens: { s: '', c: '', f: '', v: '' },
     tokenOnly: false,
     /* v3.4 방 잠금 — h: PIN 4자리 해시(이 기기 화면을 가리는 잠금), seniorFree: 어르신 화면은 PIN 없이 */
     pin: { on: false, h: '', seniorFree: true },
@@ -641,6 +655,8 @@
     push: { on: true, topic: '', noname: false },
     /* v4.7 우리 약국 — 어르신·자녀 화면 꼬리말과 진료 요약서에 함께 표시 (비어 있으면 표시 안 함) */
     pharmacy: { name: '', phone: '', addr: '' },
+    /* v6.3 입원·외박(쉬는 기간) — 이 기간은 기록·알림·통계에서 빠집니다 (중단 기간과 같은 원리) */
+    pause: { on: false, from: '', to: '', why: '' },
     /* 혈압·혈당 일지 — 기본은 꺼짐. seniorBtn: (v4.3까지) 어르신 화면에 버튼까지 보일지 */
     vitals: { on: false, seniorBtn: false },
     /* v5.1 먹은 약 사진 — 켜면 복약 칸에 [📸 약 사진] 버튼이 생깁니다 (기본 꺼짐) */
@@ -723,9 +739,24 @@
     /* v6.0 — 처방 종료일이 지났다고 조용히 멈추지 않습니다. 어르신·가족이 [중단]을 고른 날부터만 비웁니다.
        (예전: 종료일이 지나면 확인 없이 꺼져 새벽 약·알림이 소리 없이 사라졌습니다) */
     if (rxStopOf(cfg) && String(d0) >= rxStopOf(cfg)) return [];
+    if (pausedOn(cfg, d0)) return [];   /* v6.3 입원·외박 기간 — 놓친 약으로 세지 않음 */
     return SLOT_DEF.filter(function (s) {
       return cfg.slots && cfg.slots[s.id] && cfg.slots[s.id].on && slotApplies(cfg, s.id, d0);
     });
+  }
+  /* v6.3 입원·외박 — 기간 안의 날은 "쉬는 날"로 봅니다 */
+  function pauseOf(cfg) {
+    var p = (cfg && cfg.pause) || {};
+    var d = function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) ? String(x) : ''; };
+    var from = d(p.from), to = d(p.to);
+    return { on: !!p.on && !!from && !!to && to >= from, from: from, to: to, why: String(p.why || '') };
+  }
+  function pausedOn(cfg, day) {
+    var p = pauseOf(cfg);
+    return !!(p.on && day && day >= p.from && day <= p.to);
+  }
+  function pauseWhyLabel(w) {
+    return w === 'hosp' ? '입원' : w === 'out' ? '외박·여행' : w === 'check' ? '건강검진' : '쉬는 기간';
   }
 
   /* 사진으로 찾는 약 — 효능 이름 빠른 칩 */
@@ -923,8 +954,11 @@
     var seq = (typeof Sync !== 'undefined' && Sync && typeof Sync.stateSeq === 'number') ? Sync.stateSeq : -1;
     if (seq >= 0 && _deriveCache.st && _deriveCache.seq === seq) return _deriveCache.st;
     var st = freshState();
+    /* v6.3 정렬 기준을 '기록한 시각'(rt)으로 — 지난 날짜를 나중에 고쳤을 때
+       op.t 는 그 날의 약 시각이라 예전 기록보다 앞서 적용되어 **보완한 기록이 묻히던 문제**를 고쳤습니다.
+       (rt 가 없는 예전 기록은 t 로 정렬 — 예전과 결과가 같습니다) */
     var list = opsArr.slice().sort(function (a, b) {
-      return ((a.t || 0) - (b.t || 0)) || (String(a.id) < String(b.id) ? -1 : 1);
+      return ((a.rt || a.t || 0) - (b.rt || b.t || 0)) || ((a.seq || 0) - (b.seq || 0)) || (String(a.id) < String(b.id) ? -1 : 1);
     });
     for (var i = 0; i < list.length; i++) {
       var op = list[i];
@@ -1836,6 +1870,8 @@
     room: '',
     ops: new Map(),
     queue: new Map(),          /* v4.0 오프라인·실패 큐 (아직 서버로 못 보낸 op) */
+    failed: new Map(),         /* v6.3 서버가 '거절'한 op — 보내도 같은 결과라 대기열과 분리해 따로 보여 줍니다 */
+    lastVerdict: '',           /* v6.3 pushOne 결과: ok | retry(연결·점검) | reject(서버가 거절) */
     status: 'init',
     adapter: 'local',          /* supabase | local */
     apiMode: '',               /* rpc | table — v4 SQL 실행 전후 자동 호환 */
@@ -1884,14 +1920,54 @@
     },
     qKey: function () { return 'ansim:queue:' + this.room; },
     cKey: function () { return 'ansim:cursor:' + this.room; },
+    fKey: function () { return 'ansim:failed:' + this.room; },
     loadQueue: function () {
       try {
         var raw = lsGet(this.qKey());
         if (raw) JSON.parse(raw).forEach(function (o) { if (o && o.id) Sync.queue.set(o.id, o); });
       } catch (e) {}
+      this.loadFailed();
     },
     saveQueue: function () {
       lsSet(this.qKey(), JSON.stringify(Array.from(this.queue.values())));
+    },
+    /* v6.3 서버가 거절한 기록 — 대기열(연결되면 다시 보낼 것)과 섞이지 않게 따로 저장합니다.
+       예전에는 거절 1건이 뒤따르는 정상 기록까지 영원히 막았습니다. */
+    loadFailed: function () {
+      try {
+        var raw = lsGet(this.fKey());
+        if (raw) JSON.parse(raw).forEach(function (o) { if (o && o.id) Sync.failed.set(o.id, o); });
+      } catch (e) {}
+    },
+    saveFailed: function () {
+      try { lsSet(this.fKey(), JSON.stringify(Array.from(this.failed.values()).slice(-40))); } catch (e) {}
+    },
+    failedCount: function () { return this.failed.size; },
+    /* 거절된 op를 대기열에서 빼서 '보내지 못한 기록'으로 옮깁니다 */
+    failOne: function (op, code) {
+      if (!op || !op.id) return;
+      this.queue.delete(op.id);
+      op._code = String(code || 'reject');
+      op._ft = Date.now();
+      op._f = 0;
+      this.failed.set(op.id, op);
+      this.saveQueue();
+      this.saveFailed();
+    },
+    retryFailed: function () {
+      if (!this.failed.size) return;
+      var n = 0;
+      this.failed.forEach(function (o) { if (o && o.id) { delete o._code; delete o._ft; o._f = 0; Sync.queue.set(o.id, o); n++; } });
+      this.failed.clear();
+      this.saveFailed();
+      this.saveQueue();
+      this.flush();
+      return n;
+    },
+    dropFailed: function () {
+      this.failed.clear();
+      this.saveFailed();
+      this.changed();
     },
     enqueue: function (op) {
       if (!op || !op.id) return;
@@ -2179,16 +2255,21 @@
           this.roomExists = true;
         }
         var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: [op] });
-        if (rr.ok) { this.tokenMismatch = false; return true; }
-        if (rr.status === 401 || rr.status === 403) { this.tokenMismatch = true; this.lastErr = { code: '42501', at: Date.now() }; return false; }
-        if (rr.status === 404) { this.lastErr = { code: 'maint', at: Date.now() }; return false; }   /* v6.2 서버 점검 중 — 기기에 보관 후 다시 */
-        else if (rr.status === 0) throw new Error('net');
+        if (rr.ok) { this.tokenMismatch = false; this.lastVerdict = 'ok'; return true; }
+        /* v6.3 보기 전용 열쇠 — 서버가 'read-only' 라고 알려 줍니다 (화면뿐 아니라 서버에서도 막힘) */
+        var srvMsg = String((rr.data && rr.data.message) || '');
+        if (/read-only/i.test(srvMsg)) { this.lastVerdict = 'reject'; this.lastErr = { code: 'viewreadonly', at: Date.now() }; return false; }
+        if (rr.status === 401 || rr.status === 403) { this.tokenMismatch = true; this.lastVerdict = 'reject'; this.lastErr = { code: '42501', at: Date.now() }; return false; }
+        if (rr.status === 404) { this.lastVerdict = 'retry'; this.lastErr = { code: 'maint', at: Date.now() }; return false; }   /* v6.2 서버 점검 중 — 기기에 보관 후 다시 */
+        else if (rr.status === 0) { this.lastVerdict = 'retry'; throw new Error('net'); }
         else {
           /* v4.7 서버 오류 코드를 쉬운 말로 (한도·권한·형식) */
+          this.lastVerdict = 'reject';
           this.lastErr = { code: String((rr.data && rr.data.code) || rr.status), at: Date.now() };
           return false;
         }
       }
+      this.lastVerdict = 'retry';
       return false;   /* v6.2 RPC 가 준비되지 않았으면 보내지 않고 대기열에 둡니다 (표 직접 쓰기 없음) */
     },
 
@@ -2237,7 +2318,15 @@
             this.schedulePoll(1500);   /* 내 기록이 다른 화면에 보이는지 짧게 확인 */
             return true;
           }
-        } catch (e) {}
+        } catch (e) { this.lastVerdict = 'retry'; }
+        if (this.lastVerdict === 'reject') {
+          /* v6.3 서버가 거절한 건은 대기열에 넣지 않습니다 — 넣으면 뒤의 정상 기록까지 막힙니다 */
+          this.failOne(op, (this.lastErr && this.lastErr.code) || 'reject');
+          this.explainFailed();
+          if (!this.queue.size && this.status === 'pending') this.setStatus('live');
+          this.changed();
+          return false;
+        }
         this.enqueue(op);
         this.setStatus('pending');
         this.explainError(op);
@@ -2269,6 +2358,22 @@
       this.saveQueue();
     },
 
+    /* v6.3 거절된 기록을 쉬운 말로 한 번만 알려 줍니다 */
+    explainFailed: function () {
+      if (this._failToast) return;
+      this._failToast = true;
+      var code = String((this.lastErr && this.lastErr.code) || 'reject');
+      var all = this.failedCount();
+      var msg;
+      if (code === 'viewreadonly') msg = '보기 전용 열쇠예요 — 기록은 바꿀 수 없어요 (가족 링크에서 해 주세요)';
+      else if (code === '42501') msg = '링크 권한이 만료됐어요 — 가족에게 새 링크를 받아 주세요 (못 보낸 기록은 이 폰에 있어요)';
+      else if (code === '54000') msg = '방 기록 한도가 가득 찼어요 — 오래된 사진·기록을 정리해 주세요';
+      else if (code === '22023') msg = '저장 형식 오류가 있었어요 — [설정 → 오류 신고 내용 복사]로 알려 주세요';
+      else msg = '서버가 기록 ' + all + '건을 받아들이지 않았어요 (코드 ' + code + ') — 이 폰에는 남아 있어요';
+      setTimeout(function () { toast(msg, 5200); }, 700);
+      setTimeout(function () { Sync._failToast = false; }, 20000);
+    },
+
     /* 큐에 쌓인 op를 순서대로 다시 보냅니다 */
     flush: async function () {
       if (this._flushing || !this.queue.size) return;
@@ -2281,18 +2386,25 @@
       }
       this._flushing = true;
       var list = Array.from(this.queue.values()).slice(0, 30);
-      var sent = 0;
+      var sent = 0, rejected = 0;
       for (var i = 0; i < list.length; i++) {
         var op = list[i];
         var ok = false;
         try {
           ok = await this.pushOne(op);
-        } catch (e) { ok = false; }
-        if (ok) { this.queue.delete(op.id); sent++; }
-        else break;   /* 연결이 끊기면 멈추고 다음 기회에 */
+        } catch (e) { ok = false; this.lastVerdict = 'retry'; }
+        if (ok) { this.queue.delete(op.id); sent++; continue; }
+        if (this.lastVerdict === 'reject') {
+          /* v6.3 거절된 건만 쏙 빼고, 뒤의 기록은 계속 보냅니다 */
+          this.failOne(op, (this.lastErr && this.lastErr.code) || 'reject');
+          rejected++;
+          continue;
+        }
+        break;   /* 연결이 끊기면 멈추고 다음 기회에 */
       }
       this.saveQueue();
       this._flushing = false;
+      if (rejected) this.explainFailed();
       if (this.queue.size) this.setStatus('pending');
       else {
         this.setStatus('live');
@@ -2304,6 +2416,8 @@
     send: async function (op) {
       if (!op.id) op.id = uid();
       if (!op.t) op.t = Date.now();
+      /* v6.3 기록한 시각(rt) — 지난 날짜 보완처럼 t 가 과거여도 실제 작성 순서를 알 수 있게 */
+      if (!op.rt) op.rt = Date.now();
       /* v5.9 복용 기록에 서버 기준 시각을 함께 남깁니다 — 폰 시계가 틀려도 비교할 수 있게
          (지난 날짜 보완·데모처럼 과거 시각으로 넣는 기록은 sv 를 그 시각으로 두어 헷갈리지 않게) */
       if (op.k === 'slot' && op.v && op.sv == null) {
@@ -2462,12 +2576,12 @@
   /* ---------------- v3.6 역할별 전용 초대 토큰 ---------------- */
   function tokensOf(st) {
     var t = (st && st.cfg && st.cfg.tokens) || {};
-    return { s: String(t.s || ''), c: String(t.c || ''), f: String(t.f || '') };
+    return { s: String(t.s || ''), c: String(t.c || ''), f: String(t.f || ''), v: String(t.v || '') };
   }
-  function hasTokens(st) { var t = tokensOf(st); return !!(t.s || t.c || t.f); }
+  function hasTokens(st) { var t = tokensOf(st); return !!(t.s || t.c || t.f || t.v); }
   function tokenFor(st, mode) {
     var t = tokensOf(st || App.st);
-    return mode === 'senior' ? t.s : mode === 'family' ? t.f : t.c;
+    return mode === 'senior' ? t.s : mode === 'family' ? t.f : mode === 'view' ? t.v : t.c;
   }
   function randToken(n) {
     var ch = '23456789abcdefghjkmnpqrstuvwxyz', s = '', i;
@@ -2480,8 +2594,8 @@
   function ensureTokens(st) {
     if (Sync.room === DEMO_ROOM) return null;
     var t = tokensOf(st);
-    if (t.s && t.c && t.f) return t;
-    var nt = { s: t.s || randToken(10), c: t.c || randToken(10), f: t.f || randToken(10) };
+    if (t.s && t.c && t.f && t.v) return t;
+    var nt = { s: t.s || randToken(10), c: t.c || randToken(10), f: t.f || randToken(10), v: t.v || randToken(10) };
     Sync.send({ k: 'config', v: { tokens: nt } });
     if (App.st && App.st.cfg) App.st.cfg.tokens = nt;
     /* v4.1 새로 발급받은 열쇠를 이 기기에도 붙입니다 — 주소에서 열쇠를 지우므로 이게 없으면 새로고침 때 잃습니다 */
@@ -2525,6 +2639,7 @@
   function roleNow(st) {
     var k = (App && App.k) || storedToken() || '';
     var m = k ? modeOfToken(st || App.st, k) : '';
+    if (m === 'view') return 'family';   /* v6.3 보기 열쇠 — 보는 화면·이름은 자녀와 같게, 쓰기는 막힘 */
     return m || (App && App.mode) || 'caregiver';
   }
   function modeOfToken(st, k) {
@@ -2533,6 +2648,7 @@
     if (t.s && k === t.s) return 'senior';
     if (t.c && k === t.c) return 'caregiver';
     if (t.f && k === t.f) return 'family';
+    if (t.v && k === t.v) return 'view';      /* v6.3 보기 열쇠 — 서버도 이 열쇠로는 쓰기를 거절합니다 */
     return '';
   }
   function appLink(room, extra) {
@@ -2542,6 +2658,9 @@
      링크 미리보기로 전송되지 않아 열쇠가 방문 기록·미리보기 서버에 남지 않습니다. */
   function linkFor(mode, st) {
     var tk = tokenFor(st, mode);
+    if (mode === 'view') {
+      return appLink(Sync.room, '&view=1' + (tk ? '#k=' + encodeURIComponent(tk) : ''));
+    }
     return appLink(Sync.room, tk ? '#k=' + encodeURIComponent(tk) : '&mode=' + mode);
   }
 
@@ -2581,7 +2700,7 @@
     } catch (e) {}
   }
   /* v4.6 서버에 남기는 동의 기록 — 이름·기기 정보 없이 시각·역할·처리방침 판만 */
-  var POLICY_VER = '2026-12-03';
+  var POLICY_VER = '2026-12-05';
   function consentOp(role, extra) {
     var t = Date.now();
     var v = { at: t, role: String(role || ''), ver: POLICY_VER, items: ['share', 'cloud', 'proxy'] };
@@ -2626,7 +2745,13 @@
        (화면이 아직 그려지기 전이면 App.st 가 빈 설정이라, 열기만 해도 토큰을 새로 발급해
         이미 보낸 링크를 끊어 버리는 일이 있었습니다) */
     var st = derive(Array.from(Sync.ops.values()));
-    if (hasTokens(st)) return;
+    var tk0 = tokensOf(st);
+    if (hasTokens(st)) {
+      /* v6.3 기존 방에 '보기 열쇠'만 없으면 가족 기기에서 한 번 발급합니다.
+         (가족이 아니면 다른 역할 열쇠가 '~' 로 가려져 있어 새로 만들면 안 됩니다) */
+      if (!tk0.v && roleNow(st) === 'family' && !viewOnly(st)) ensureTokens(st);
+      return;
+    }
     ensureTokens(st);
   }
 
@@ -2862,6 +2987,17 @@
     '</div>';
   }
 
+  /* v6.3 거절 사유를 쉬운 말로 */
+  function failReason(code) {
+    var c = String(code || '');
+    if (c === 'viewreadonly') return '보기 전용 열쇠';
+    if (c === '42501') return '링크 권한 만료';
+    if (c === '54000') return '방 한도 가득';
+    if (c === '22023') return '저장 형식';
+    if (c === 'maint') return '서버 점검';
+    return '서버 거절';
+  }
+
   function render() {
     var st = derive(Array.from(Sync.ops.values()));
     App.st = st;
@@ -2915,7 +3051,7 @@
     saveLastRoom(Sync.room, App.k || storedToken());
     /* v5.5 브라우저 탭·최근 앱 목록에서 어느 방·어느 화면인지 바로 알 수 있게 */
     try {
-      var roleTxt = App.mode === 'senior' ? '어르신 화면' : App.mode === 'family' ? '자녀 화면' : '요양보호사 화면';
+      var roleTxt = App.mode === 'senior' ? '어르신 화면' : App.mode === 'view' ? '보기 전용 화면' : App.mode === 'family' ? '자녀 화면' : '요양보호사 화면';
       document.title = whoOf(st) + ' · ' + roleTxt + ' — 안심핑';
     } catch (e) {}
     if (!App._tracked) {
@@ -2925,7 +3061,7 @@
     var active = document.activeElement;
     var keep = active && active.id ? { id: active.id, val: active.value, pos: active.selectionStart } : null;
     $('#app').innerHTML = App.mode === 'senior' ? renderSenior(st)
-      : App.mode === 'family' ? renderFamily(st) : renderCaregiver(st);
+      : (App.mode === 'family' || App.mode === 'view') ? renderFamily(st) : renderCaregiver(st);
     updateSyncChip();
     if (keep) {
       var el = document.getElementById(keep.id);
@@ -2959,6 +3095,32 @@
     if (rooms.length < 2) return '';
     return '<button type="button" class="icon-btn room-sw" data-a="rooms" aria-label="방 바꾸기 — 이 기기에 ' + rooms.length + '개">🔀<i>' + rooms.length + '</i></button>';
   }
+  /* v6.3 방을 바꿨다는 사실을 잊지 않게 — 방 이동 중에는 sessionStorage 에만 남깁니다 */
+  function switchKey() { return 'ansim:switched:' + Sync.room; }
+  function switchInfo() {
+    try {
+      var raw = sessionStorage.getItem(switchKey());
+      if (!raw) return null;
+      var v = JSON.parse(raw);
+      return (v && Date.now() - (Number(v.at) || 0) < 864e5) ? v : null;
+    } catch (e) { return null; }
+  }
+  function clearSwitchInfo() { try { sessionStorage.removeItem(switchKey()); } catch (e) {} }
+  /* v6.3 어르신·요양보호사가 '지금 누구 방인지' 항상 보고 체크하게 */
+  function targetBar(st) {
+    var sw = switchInfo();
+    var multi = myRooms().length >= 2;
+    if (!sw && !multi) return '';
+    var nm = st.cfg.elder ? String(st.cfg.elder) + ' 어르신' : '이름 없는 방';
+    if (sw) {
+      return '<div class="target-bar just"><span class="tb-i" aria-hidden="true">🔀</span><span class="tb-t"><b>' + esc(nm) + ' 방으로 바뀌었어요</b>' +
+        '<small>지금 이 화면의 체크는 ' + esc(nm) + ' 방에만 저장돼요</small></span>' +
+        '<button type="button" class="tb-x" data-a="target-ok">확인</button></div>';
+    }
+    return '<div class="target-bar"><span class="tb-i" aria-hidden="true">👤</span><span class="tb-t"><b>' + esc(nm) + '</b>' +
+      '<small>이 화면의 기록은 이 방에만 저장돼요</small></span>' +
+      '<button type="button" class="tb-b" data-a="rooms">방 바꾸기</button></div>';
+  }
   /* v5.9 여러 어르신을 않는 요양보호사 — 탭 바로 위에서 다른 방으로 한 번에 */
   function roomQuickBar(st) {
     if (App.mode === 'senior') return '';
@@ -2976,6 +3138,22 @@
     var rooms = myRooms();
     var sheet = document.getElementById('sheet');
     if (!sheet) return;
+    /* v6.3 방을 바꾸기 전에 '누구 방인지' 한 번 확인 — 다른 어르신 방에 잘못 기록하는 일을 막습니다 */
+    if (App.roomAsk) {
+      var cur = rooms.filter(function (r) { return r.id === Sync.room; })[0];
+      var to = rooms.filter(function (r) { return r.id === App.roomAsk.id; })[0] || {};
+      var toNm = (to.elder || App.roomAsk.elder || '') ? (to.elder || App.roomAsk.elder) + ' 어르신' : '이름 없는 방';
+      var curNm = (cur && cur.elder) ? cur.elder + ' 어르신' : '지금 방';
+      sheet.innerHTML = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+        '<div class="sheet-inner rooms-sheet"><div class="sheet-head"><h2>🔀 방을 바꿀까요?</h2>' +
+        '<button class="icon-btn" data-a="switch-cancel" aria-label="취소">✕</button></div>' +
+        '<div class="rq-confirm"><div class="rq-q">' + esc(toNm) + ' 맞나요?</div>' +
+        '<div class="rq-a">지금은 <b>' + esc(curNm) + '</b>을 보고 있어요. 바꾸면 이 폰 화면이 <b>' + esc(toNm) + '</b>으로 바뀌고, 체크한 기록은 <b>' + esc(toNm) + '</b>에 저장됩니다.</div>' +
+        '<button type="button" class="btn-primary" style="width:100%;min-height:54px" data-a="switch-go" data-v="' + esc(App.roomAsk.id) + '">네, ' + esc(toNm) + ' 방으로</button>' +
+        '<button type="button" class="btn-ghost" style="width:100%;min-height:50px;margin-top:8px" data-a="switch-cancel">아니요, 그대로 둘게요</button></div></div>';
+      sheet.hidden = false;
+      return;
+    }
     var html = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
       '<div class="sheet-inner rooms-sheet">' +
         '<div class="sheet-head"><h2>🔀 방 바꾸기</h2>' +
@@ -3110,6 +3288,47 @@
       '</div>';
   }
 
+  /* ---- v6.3 약국 발급 열쇠 보관 정리 ----
+     인쇄물에는 "약국은 열쇠를 보관하지 않아요"라고 적혀 있는데, v6.2까지는 발급한 방 열쇠를
+     약국 기기 저장소(ansim:phissued·ansimping)에 그대로 두었습니다.
+     이제 열쇠는 이 창(메모리)에만 있고, 기기에는 '열쇠 없는 발급 기록'만 남깁니다. */
+  var PH_INDEX = 'ansim:phissued:index';
+  function phIndex() {
+    try { var a = JSON.parse(lsGet(PH_INDEX) || '[]'); return Array.isArray(a) ? a.filter(function (r) { return r && r.room; }) : []; } catch (e) { return []; }
+  }
+  function phIndexSave(list) {
+    try { lsSet(PH_INDEX, JSON.stringify((list || []).slice(-20))); } catch (e) {}
+  }
+  function phRemember(rec) {
+    if (!rec || !rec.room) return;
+    var list = phIndex().filter(function (r) { return r.room !== rec.room; });
+    list.push({ room: rec.room, name: rec.name || '', tel: rec.tel || '', elder: rec.elder || '', at: Number(rec.at) || Date.now() });
+    phIndexSave(list);
+  }
+  function phIndexDel(room) { phIndexSave(phIndex().filter(function (r) { return r.room !== room; })); }
+  /* 약국 기기 저장소에서 이 방의 열쇠를 지웁니다 (기록·일정은 서버에 그대로) */
+  function phEraseKeys(room) {
+    if (!room) return;
+    ['ansimping:', 'ansim:queue:', 'ansim:failed:', 'ansim:cursor:', 'ansim:ktoken:', 'ansim:phissued:',
+      'ansim:consent:room:', 'ansim:viewonly:', 'ansim:bio:', 'ansim:unlocked:'].forEach(function (p) { lsDel(p + room); });
+    var lr = lsGet(LAST_ROOM) || '';
+    if (lr.indexOf(room) >= 0) lsDel(LAST_ROOM);
+    if (App.phDone && App.phDone.room === room) App.phDone.keysErased = true;
+  }
+  /* v6.3 이 약국 기기에서 발급한 방 목록 — 열쇠 없이 방·성함·날짜만 */
+  function phIssuedList() {
+    var list = phIndex().slice().reverse().slice(0, 5);
+    if (!list.length) return '';
+    var html = '<div class="card"><h3>🗂️ 이 기기에서 발급한 방<span class="side">' + phIndex().length + '개</span></h3>' +
+      '<div class="footnote" style="text-align:left;margin:0 0 8px">방 열쇠는 보관하지 않아요. 카드를 다시 인쇄하려면 가족에게 링크를 받아 주세요.</div><div class="myrooms">';
+    list.forEach(function (r) {
+      html += '<div class="mr-row"><button type="button" class="mr-open" data-a="open-room" data-v="' + esc(r.room) + '">' +
+        '<b>' + esc(r.elder ? r.elder + ' 어르신' : '이름 없는 방') + '</b>' +
+        '<span>방 ' + esc(r.room) + (r.at ? ' · ' + fmtShort(dayKey(new Date(r.at))) + ' 발급' : '') + '</span></button></div>';
+    });
+    return html + '</div></div>';
+  }
+
   /* ---- v4.9 약국 발급 도우미 (C21) — 로그인 없이 카운터에서 방을 만들어 QR 카드를 건넵니다 ---- */
   var PH_PRESETS = ['식후 30분', '아침 공복', '졸음 주의', '자몽주스 피하기', '혈압약 시간 지키기', '물 한 컵과 함께', '속쓰림 있으면 약사에게'];
   function phForm() {
@@ -3182,8 +3401,10 @@
         '<ul class="ph-list">' +
           '<li>개인정보(민감정보) 동의는 <b>가족이 링크를 처음 열 때</b> 직접 받습니다. 약국은 대신 동의하지 않습니다.</li>' +
           '<li>인쇄한 QR은 <b>가족 링크</b>예요. 가족에게만 건네고, 약국에 보관하지 마세요.</li>' +
+          '<li>이 약국 기기에는 <b>방 열쇠를 저장하지 않아요</b>. 인쇄물을 잃어버리면 가족에게 링크를 다시 받아야 합니다.</li>' +
           '<li>요양보호사 링크는 다음 화면에서 따로 복사해 가족에게 전달해 주세요.</li>' +
         '</ul></div>' +
+      phIssuedList() +
       '<button type="button" class="btn-primary ph-go" data-a="ph-create">🔗 방 만들고 QR 카드 만들기</button>' +
       '<div class="footnote" style="text-align:left">방은 이 기기에서 만들어 서버에 올립니다. 인터넷이 끊겨 있으면 다음 화면에서 다시 올릴 수 있어요.</div>' +
     '</div>';
@@ -3207,22 +3428,8 @@
         if (pr2.status === 401 || pr2.status === 403) return { ok: false, via: 'rpc' };
       }
     } catch (e) {}
-    var h = { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' };
-    try {
-      var r = await fetch(SUPA.url + '/rest/v1/' + SUPA.table, {
-        method: 'POST', headers: Object.assign({ Prefer: 'return=minimal' }, h),
-        body: JSON.stringify({ id: room, ops: ops })
-      });
-      if (r.ok) return { ok: true, via: 'table' };
-      if (r.status === 409) {
-        var r2 = await fetch(SUPA.url + '/rest/v1/' + SUPA.table + '?id=eq.' + encodeURIComponent(room), {
-          method: 'PATCH', headers: Object.assign({ Prefer: 'return=minimal' }, h),
-          body: JSON.stringify({ ops: ops, updated_at: new Date().toISOString() })
-        });
-        return { ok: r2.ok, via: 'table' };
-      }
-    } catch (e) {}
-    return { ok: false, via: 'table' };
+    /* v6.3 표에 직접 쓰던 마지막 경로를 없앴습니다 — RPC 가 아니면 보내지 않고 다음에 다시 시도합니다 */
+    return { ok: false, via: 'rpc' };
   }
 
   async function phCreate() {
@@ -3234,7 +3441,7 @@
     if (!elder) { toast('어르신 성함을 적어 주세요', 2600); return; }
     if (!(f.slots.am || f.slots.lunch || f.slots.dinner || f.slots.bed)) { toast('약 드실 시간을 하나 이상 켜 주세요', 2600); return; }
     var room = randToken(8);
-    var tk = { s: randToken(10), c: randToken(10), f: randToken(10) };
+    var tk = { s: randToken(10), c: randToken(10), f: randToken(10), v: randToken(10) };
     var cfg = clone(DEFAULT_CONFIG);
     cfg.elder = elder;
     cfg.tokens = tk;
@@ -3250,15 +3457,15 @@
     var total = clampInt(f.total, 1, 999, 60);
     cfg.pouch = { on: true, total: total, start: 1, at: 0, pack: 'mixed', memo: String(f.memo || '').replace(/\s+/g, ' ').trim().slice(0, 40) };
     var op = { id: 'seed-config', t: Date.now(), k: 'config', v: cfg };
-    lsSet('ansimping:' + room, JSON.stringify([op]));
-    App.phDone = { room: room, f: tk.f, c: tk.c, s: tk.s, name: name, tel: cfg.pharmacy.phone, elder: elder, ops: [op], tokens: tk, ok: null, busy: true };
-    /* 발급 카드는 이 기기에도 저장 — 실수로 화면을 닫아도 약국에서 다시 열 수 있게 */
-    lsSet('ansim:phissued:' + room, JSON.stringify(App.phDone));
+    App.phDone = { room: room, f: tk.f, c: tk.c, s: tk.s, v: tk.v, name: name, tel: cfg.pharmacy.phone, elder: elder, ops: [op], tokens: tk, ok: null, busy: true };
+    /* v6.3 열쇠는 이 창에만 — 약국 기기 저장소에는 '열쇠 없는 발급 기록'만 남깁니다 */
+    phEraseKeys(room);
+    phRemember(App.phDone);
     render();
     var res = await publishRoom(room, [op], tk);
     if (App.phDone && App.phDone.room === room) {
       App.phDone.ok = res.ok; App.phDone.via = res.via; App.phDone.busy = false;
-      try { lsSet('ansim:phissued:' + room, JSON.stringify(App.phDone)); } catch (e) {}
+      phEraseKeys(room);   /* 올린 뒤에도 기기에 열쇠가 남지 않게 한 번 더 */
       render();
     }
     if (!res.ok) toast('인터넷 연결을 확인해 주세요 — 다음 화면에서 [다시 올리기]를 누를 수 있어요', 4000);
@@ -3276,6 +3483,7 @@
   }
   function renderPharmacyDone() {
     var d = App.phDone || {};
+    if (!d.f || d.keysGone) return renderPharmacyIssued(d);
     var L = phLinks();
     var status = d.ok === null || d.busy
       ? '<div class="ph-status wait">서버에 올리는 중…</div>'
@@ -3305,8 +3513,30 @@
         '<li>가족에게 <b>가족 링크(QR 카드)</b>를 건넵니다.</li>' +
         '<li>가족이 링크를 열고 <b>동의</b>한 뒤 성함·약 시간을 확인합니다.</li>' +
         '<li>요양보호사 링크를 요양보호사에게 보내면 끝입니다.</li>' +
-      '</ol><div class="footnote" style="text-align:left">이 화면을 닫으면 링크를 다시 볼 수 없어요. <b>지금 인쇄하거나 보내 두세요</b>. (가족이 나중에 [설정 → 가족 링크 백업]에서 다시 볼 수는 있어요)</div></div>' +
+      '</ol><div class="footnote" style="text-align:left">' +
+      '<b>이 창을 닫으면 이 약국 기기에서 열쇠가 지워져요.</b> 열쇠는 인쇄물과 가족 폰에만 남습니다. 지금 인쇄하거나 보내 두세요. (가족은 나중에 [설정 → 가족 링크 백업]에서 다시 볼 수 있어요)' +
+      (d.keysErased ? '<br><b>✓ 이 기기 저장소의 열쇠는 이미 지웠어요.</b>' : '') +
+      '</div></div>' +
       '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="ph-new">➕ 다음 어르신 방 만들기</button>' +
+    '</div>';
+  }
+  /* v6.3 열쇠가 지워진 발급 기록 — 다시 열면 열쇠 없이 이 안내만 보입니다 */
+  function renderPharmacyIssued(d) {
+    var when = d.at ? fmtShort(dayKey(new Date(d.at))) + ' ' + fmtHM(d.at) : '';
+    return '<div class="ph-helper">' +
+      '<div class="ph-top"><span class="brand">안심핑</span><a class="ph-home" href="./">처음 화면</a></div>' +
+      '<h1 class="ph-h1">🗂️ 발급 기록<br><small>' + esc(d.elder || '어르신') + (d.name ? ' · ' + esc(d.name) : '') + '</small></h1>' +
+      '<div class="card"><h3>방 ' + esc(d.room || '') + '<span class="side">' + (when || '발급함') + '</span></h3>' +
+        '<div class="ph-status ok">✓ 발급한 방이에요</div>' +
+        '<div class="footnote" style="text-align:left">' +
+          '인쇄물 안내문대로 <b>이 약국 기기에는 방 열쇠를 보관하지 않아요</b>. 열쇠(가족 링크)는 인쇄해서 건넨 종이와 가족 폰에만 있습니다.' +
+        '</div>' +
+        '<div class="ph-sub2" style="margin-top:10px"><b>카드를 다시 인쇄해야 하나요?</b><br>' +
+          '가족에게 [설정 → 🔗 공유·QR]에서 <b>가족 링크</b>를 받아 그 링크로 인쇄해 주세요. 약국에서 새 열쇠를 만들면 기존 가족 링크가 끊깁니다.' +
+        '</div>' +
+        '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn-ghost" data-a="ph-issued-del" data-v="' + esc(d.room || '') + '">이 기록 지우기</button>' +
+        '<button type="button" class="btn-primary" data-a="ph-new">➕ 새 방 만들기</button></div>' +
+      '</div>' +
     '</div>';
   }
   /* ---- 요양보호사 화면 ---- */
@@ -3335,7 +3565,7 @@
     var buf = String(App.pinBuf || '');
     var lockLeft = Math.ceil(((App.pinLockUntil || 0) - Date.now()) / 1000);
     if (lockLeft < 0) lockLeft = 0;
-    var modeLabel = App.mode === 'senior' ? '어르신 화면' : App.mode === 'family' ? '자녀 화면' : '요양보호사 화면';
+    var modeLabel = App.mode === 'senior' ? '어르신 화면' : App.mode === 'view' ? '보기 전용 화면' : App.mode === 'family' ? '자녀 화면' : '요양보호사 화면';
     /* v3.5 — 이 기기에 등록된 지문·얼굴인식이 있고, 브라우저가 지원할 때만 버튼을 보입니다 */
     var bio = (App.bioOk === false) ? null : bioReg(st);
     var html = '<div class="lock' + (bio ? ' has-bio' : '') + '">' +
@@ -4606,7 +4836,7 @@
 
   function renderCaregiver(st) {
     var day = App.tab === 'today' ? curDay() : dayKey();
-    var html = topbar() + demoBar() + elderHead(st, '요양보호사 기록', day) + thanksBanner(st) + roomQuickBar(st) + tabsBar() + bioTipBanner(st) + deviceGuideBanner(st);
+    var html = topbar() + demoBar() + elderHead(st, '요양보호사 기록', day) + pauseBand(st) + targetBar(st) + thanksBanner(st) + roomQuickBar(st) + tabsBar() + bioTipBanner(st) + deviceGuideBanner(st);
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
@@ -4737,7 +4967,8 @@
       html += '<h2 class="sec-title">' + fmtShort(day) + ' 약 드셨어요?<span class="count">' + doneN + '/' + slots.length + '</span></h2>';
     }
     if (!slots.length) {
-      html += '<div class="card"><div class="empty">[⚙️ 설정]에서 복약 시간을 켜 주세요.</div></div>';
+      if (pausedOn(cfg, day)) html += pauseScreen(st, day, 'care');
+      else html += '<div class="card"><div class="empty">[⚙️ 설정]에서 복약 시간을 켜 주세요.</div></div>';
     } else {
       if (pc.on && isToday) html += pouchHero(st);
       html += '<div class="grid2">';
@@ -5040,7 +5271,9 @@
     html += famMsgCard(st);
 
     if (!v.enabled.length) {
-      if (rxStopOf(st.cfg)) {
+      if (pausedOn(st.cfg, dayKey())) {
+        html += pauseScreen(st, dayKey(), 'senior');
+      } else if (rxStopOf(st.cfg)) {
         html += rxStoppedScreen(st);
       } else if (rxEndOf(st.cfg) && dayKey() > rxEndOf(st.cfg)) {
         html += '<div class="sr-main"><div class="sr-badge done">✓ 처방 기간이 끝났어요</div>' +
@@ -5366,7 +5599,7 @@
   /* ---- 자녀 화면 (v3.2: 탭 4개 / v3.3: 날짜 이동) ---- */
   function renderFamily(st) {
     var day = App.tab === 'today' ? curDay() : dayKey();
-    var html = topbar() + demoBar() + demoBanner() + elderHead(st, '자녀 보기', day) + tabsBar() + bioTipBanner(st) + newRoomCard(st) + onboardCard(st) + deviceGuideBanner(st) + viewOnlyBanner(st);
+    var html = topbar() + demoBar() + demoBanner() + elderHead(st, '자녀 보기', day) + pauseBand(st) + targetBar(st) + tabsBar() + bioTipBanner(st) + newRoomCard(st) + onboardCard(st) + deviceGuideBanner(st) + viewOnlyBanner(st);
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
@@ -5455,8 +5688,10 @@
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="share-sib">👨‍👩‍👧 형제·자매에게 링크</button>' +
       '<button type="button" class="btn-ghost" data-a="save-week-img">🖼 이번 주 요약 이미지</button></div>' +
       '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="share-view">👀 보기 전용 링크 보내기</button></div>' +
-      '<div class="footnote" style="text-align:left">보기 전용 링크로 연 화면에서는 <b>체크·설정 버튼이 막혀</b> 실수로 기록을 건드릴 염려가 없어요. ' +
-        '다만 같은 가족 열쇠가 들어 있어 <b>보안 장치는 아니에요</b> — 믿을 수 있는 가족에게만 보내 주세요.</div></div>';
+      (tokenFor(st, 'view')
+        ? '<div class="footnote" style="text-align:left">보기 전용 링크는 <b>보기 열쇠</b>로 열려서, 화면은 물론 <b>서버에서도 기록 변경이 막혀요</b>. 형제·자매에게 편하게 보내세요.</div>'
+        : '<div class="footnote" style="text-align:left">이 방에는 아직 <b>보기 열쇠</b>가 없어 화면에서만 막혀요. 아래 [보기 열쇠 만들기]를 누르면 서버에서도 바꿀 수 없는 링크가 됩니다. <button type="button" class="btn-ghost" style="min-height:44px;margin-top:6px" data-a="view-key-make">🔑 보기 열쇠 만들기</button></div>') +
+      '</div>';
   }
   /* 자녀: 오늘 체크 탭 (v3.3: 지난 날짜는 보완 체크) */
   /* v4.9 자녀 화면 — 아직 안 드신 약을 가장 먼저, 예정 시각과 함께. 앱이 스스로 푸시를 보내지 않는다는 점도 분명히 */
@@ -5528,7 +5763,8 @@
     });
     if (slots.length) html += '<div class="footnote" style="text-align:left">' + (isToday
       ? '체크는 요양보호사·어르신 화면에서 합니다.'
-      : '지난 날짜는 여기서 눌러 보완 체크할 수 있어요.') + '</div>';
+      : '지난 날짜는 여기서 눌러 보완 체크할 수 있어요.') +
+      (function () { var pc2 = pouchCfg(st), tr2 = pouchTrack(st); return (pc2.on && !tr2.empty) ? '<br>지금 드실 약포지 번호는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>예요 (약포지에 인쇄된 번호와 같아요).' : ''; })() + '</div>';
     html += '</div>';
 
     html += quickVitals(st, day);
@@ -6313,6 +6549,72 @@
       '<div class="footnote" style="text-align:left">처방 종료일을 비우면 계속 표시됩니다. 가족 한마디는 성함처럼 가족·요양보호사도 함께 볼 수 있어요.</div></div>';
   }
 
+  /* v6.3 입원·외박(쉬는 기간) — 중단 기간 제외 로직을 그대로 씁니다 */
+  function pauseDraft(p) {
+    return {
+      from: App.pauseFrom != null ? App.pauseFrom : (p.from || dayKey()),
+      to: App.pauseTo != null ? App.pauseTo : (p.to || ''),
+      why: App.pauseWhy || p.why || 'hosp'
+    };
+  }
+  function collectPauseForm() {
+    var f = document.getElementById('psFrom'), t = document.getElementById('psTo');
+    if (f) App.pauseFrom = f.value;
+    if (t) App.pauseTo = t.value;
+  }
+  function settingsPause(st) {
+    var cfg = App.cfgDraft || st.cfg;
+    var p = pauseOf(cfg);
+    var d = pauseDraft(p);
+    var now = dayKey();
+    var active = pausedOn(cfg, now);
+    var over = p.on && now > p.to;
+    var side = active ? '쉬는 중' : over ? '기간 지남' : p.on ? '예정' : '꺼짐';
+    var chips = [['hosp', '🏥 입원'], ['out', '✈️ 외박·여행'], ['check', '🩺 건강검진']].map(function (o) {
+      var on = d.why === o[0];
+      return '<button type="button" class="chipbtn' + (on ? ' on' : '') + '" data-a="pause-why" data-v="' + o[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + o[1] + '</button>';
+    }).join('');
+    return '<div class="card pause-set"><h3>🏥 입원·외박 (쉬는 기간)<span class="side">' + side + '</span></h3>' +
+      '<div class="footnote" style="text-align:left;margin:0 0 10px">입원·외박·여행으로 며칠 약을 챙기기 어려울 때 정해 두세요. 그 기간은 <b>놓친 약·연속 일수·알림</b>에서 빠지고, 끝나면 그대로 이어서 씁니다. (기록을 지우지는 않아요)</div>' +
+      '<div class="chips" style="margin:0 0 10px">' + chips + '</div>' +
+      '<label class="field"><span class="lab">시작일</span><input id="psFrom" type="date" value="' + esc(d.from) + '"></label>' +
+      '<label class="field"><span class="lab">끝나는 날 (이 날까지 쉼)</span><input id="psTo" type="date" min="' + esc(d.from) + '" value="' + esc(d.to) + '"></label>' +
+      '<div class="btn-row" style="margin-top:4px"><button type="button" class="btn-primary" data-a="pause-save">이 기간 저장</button>' +
+      (p.on ? '<button type="button" class="btn-ghost" data-a="pause-off">쉬는 기간 끝내기</button>' : '') + '</div>' +
+      '<div class="footnote" style="text-align:left">알림은 서버 정기 확인이 돌 때 함께 멈춥니다. 긴 기간이면 [설정 → 복약 중단]을 쓰는 편이 더 확실해요.</div></div>';
+  }
+
+  /* 어르신·요양보호사·자녀 화면에 보이는 쉬는 기간 안내 */
+  function pauseScreen(st, day, where) {
+    var p = pauseOf(st.cfg);
+    var fam = roleNow(st) === 'family';
+    var over = dayKey() > p.to;
+    var lab = pauseWhyLabel(p.why);
+    var nm = st.cfg.elder ? st.cfg.elder + ' 어르신' : '어르신';
+    var head = over ? '쉬는 기간이 끝났어요' : (p.why === 'hosp' ? '입원 중이에요' : lab + ' 중이에요');
+    var span = fmtShort(p.from) + '~' + fmtShort(p.to);
+    var html = '<div class="pause-card">' +
+      '<div class="pc-ico" aria-hidden="true">' + (p.why === 'hosp' ? '🏥' : p.why === 'out' ? '✈️' : '🩺') + '</div>' +
+      '<div class="pc-t">' + esc(nm) + ' · ' + esc(over ? '쉬는 기간이 끝났어요' : head) + '</div>' +
+      '<div class="pc-s">' + esc(span) + ' 동안은 약 기록·알림을 세지 않아요. ' + (over ? '오늘부터 다시 챙기면 돼요.' : '끝나면 그대로 이어서 쓰시면 돼요.') + '</div>';
+    if (fam) {
+      html += '<div class="btn-row" style="margin-top:12px">' +
+        '<button type="button" class="btn-ghost" data-a="tab" data-v="settings">기간 바꾸기</button>' +
+        '<button type="button" class="btn-primary" data-a="pause-off">' + (over ? '오늘부터 다시' : '지금 끝내기') + '</button></div>';
+    } else if (where === 'senior') {
+      html += '<button type="button" class="sr-next" style="margin-top:10px" data-a="sr-settings">가족이 정한 쉬는 기간이에요</button>';
+    } else {
+      html += '<div class="pc-foot">가족이 정한 기간이에요. 바꿀 일이 있으면 [가족에게 확인 부탁하기]로 알려 주세요.</div>';
+    }
+    return html + '</div>';
+  }
+  /* 상단 얇은 안내 띠 — 설정·통계 탭에서도 쉬는 중임을 알 수 있게 */
+  function pauseBand(st) {
+    var p = pauseOf(st.cfg);
+    if (!p.on || !pausedOn(st.cfg, dayKey())) return '';
+    return '<div class="netbar wait" role="status"><span>🏥 ' + esc(pauseWhyLabel(p.why)) + ' 기간이에요 (' + fmtShort(p.from) + '~' + fmtShort(p.to) + ') — 약 기록·알림을 세지 않아요</span></div>';
+  }
+
   /* v5.9 초대 링크 유효기간 — 방 주인이 고르면 바로 저장 */
   function settingsInvite(st) {
     var exp = inviteExpOf(st);
@@ -6356,6 +6658,7 @@
         '<button type="button" class="btn-ghost bl-btn" data-a="fx-style-cycle" aria-label="버튼 소리 바꾸기">바꾸기</button></div>' +
       '<div class="row-line"><span class="r-lab">🗣️ 「약 먹었어요」 음성 안내<small class="r-sub">체크하면 다음 약 시간까지 알려 줘요</small></span>' +
         '<button type="button" class="switch' + (ttsOn() ? ' on' : '') + '" data-a="tts-toggle" aria-pressed="' + (ttsOn() ? 'true' : 'false') + '" aria-label="음성 안내 ' + (ttsOn() ? '끄기' : '켜기') + '"></button></div>' +
+      voiceNote() +
       '<div class="row-line"><span class="r-lab">🦻 소리가 잘 안 들려요<small class="r-sub">진동을 길게, 알림을 놓치지 않게</small></span>' +
         '<button type="button" class="switch' + (lsGet(devKey('hard')) === '1' ? ' on' : '') + '" data-a="hard-toggle" aria-pressed="' + (lsGet(devKey('hard')) === '1' ? 'true' : 'false') + '" aria-label="큰 소리 알림 ' + (lsGet(devKey('hard')) === '1' ? '끄기' : '켜기') + '"></button></div>' +
       '<div class="row-line"><span class="r-lab">💡 약 시간에 화면 꺼지지 않기<small class="r-sub">큰 버튼이 보이는 동안만</small></span>' +
@@ -6539,6 +6842,21 @@
       });
       if (qn > 4) html += '<div class="q-more">외 ' + (qn - 4) + '건</div>';
       html += '</div><button type="button" class="btn-ghost" style="width:100%;min-height:48px;margin-top:8px" data-a="retry-now">지금 보내기</button></div>';
+    }
+
+    /* v6.3 서버가 거절한 기록 — 대기열과 따로 보여 주고, 다시 보내기/정리를 직접 고릅니다 */
+    var fn = Sync.failedCount();
+    if (fn) {
+      html += '<div class="card fail-card"><h3>⚠️ 보내지 못한 기록<span class="side">' + fn + '건</span></h3>' +
+        '<div class="footnote" style="text-align:left;margin:0 0 8px">서버가 받아들이지 않은 기록이에요. <b>이 폰에는 그대로 남아 있고</b>, 화면·요약서에도 보입니다. 링크·설정을 고친 뒤 [다시 보내기]를 눌러 주세요.</div>' +
+        '<div class="q-list">';
+      Array.from(Sync.failed.values()).slice(0, 4).forEach(function (o) {
+        html += '<div class="q-row"><span>' + esc(eventLabel(o, st)) + '</span><span>' + (o.t ? fmtHM(o.t) : '') + ' · ' + esc(failReason(o._code)) + '</span></div>';
+      });
+      if (fn > 4) html += '<div class="q-more">외 ' + (fn - 4) + '건</div>';
+      html += '</div><div class="btn-row"><button type="button" class="btn-ghost" data-a="failed-retry">다시 보내기</button>' +
+        '<button type="button" class="btn-ghost" data-a="failed-clear">목록에서 지우기</button></div>' +
+        '<div class="footnote" style="text-align:left">목록에서 지워도 이 폰의 기록은 남아 있어요.</div></div>';
     }
 
     html += '<div class="card"><h3>📦 내 기록 백업<span class="side">' + kb + 'KB</span></h3>' +
@@ -6795,6 +7113,7 @@
     html += setGroup('care', '🛡️ 복약 안전', '식후 확인 · 놓친 약 번호 · 리필 · 조용한 시간 · 처방 종료');
     html += settingsCare(st);
     html += settingsRxFam(st);
+    html += settingsPause(st);
     html += settingsCareNotes(st);
 
     html += setGroup('rec', '🩺 기록 기능', '혈압·혈당 · 어르신 스스로 관리 · 먹은 약 사진');
@@ -7191,7 +7510,7 @@
       SLOT_DEF.forEach(function (s) {
         var c = ac[s.id];
         html += '<div class="kv"><span class="k">' + s.ico + ' ' + s.label + '</span><span class="v">' +
-          (c.on ? c.time : '<span style="color:#8b98a4">꺼짐</span>') + '</span></div>';
+          (c.on ? c.time : '<span class="v-off">꺼짐</span>') + '</span></div>';
       });
     }
     html += '<div class="btn-row">' +
@@ -7556,6 +7875,44 @@
       return;
     }
 
+    if (a === 'failed-retry') {
+      var rn = Sync.retryFailed();
+      toast(rn ? '보내지 못한 기록 ' + rn + '건을 다시 보내 볼게요' : '다시 보낼 기록이 없어요');
+      render();
+      return;
+    }
+    if (a === 'failed-clear') {
+      if (!window.confirm('보내지 못한 기록 ' + Sync.failedCount() + '건을 목록에서 지울까요? (이 폰의 기록은 그대로 남아요)')) return;
+      Sync.dropFailed();
+      toast('목록에서 지웠어요 — 기록은 이 폰에 남아 있어요');
+      render();
+      return;
+    }
+    if (a === 'pause-why') {
+      collectPauseForm();
+      App.pauseWhy = String(v || 'hosp');
+      render();
+      return;
+    }
+    if (a === 'pause-save') {
+      collectPauseForm();
+      var pf = String(App.pauseFrom || '').trim(), pt = String(App.pauseTo || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(pf) || !/^\d{4}-\d{2}-\d{2}$/.test(pt)) { toast('시작일과 끝나는 날을 골라 주세요'); return; }
+      if (pt < pf) { toast('끝나는 날이 시작일보다 먼저예요 — 날짜를 다시 골라 주세요'); return; }
+      var pwhy = App.pauseWhy || 'hosp';
+      Sync.send({ k: 'config', v: { pause: { on: true, from: pf, to: pt, why: pwhy } } });
+      App.pauseFrom = null; App.pauseTo = null; App.pauseWhy = '';
+      toast(pauseWhyLabel(pwhy) + ' 기간으로 저장했어요 — 그동안은 놓친 약·알림에서 빼 드려요', 4500);
+      render();
+      return;
+    }
+    if (a === 'pause-off') {
+      Sync.send({ k: 'config', v: { pause: { on: false, from: '', to: '', why: '' } } });
+      App.pauseFrom = null; App.pauseTo = null; App.pauseWhy = '';
+      toast('쉬는 기간을 끝냈어요 — 오늘부터 다시 기록해 주세요');
+      render();
+      return;
+    }
     if (a === 'newroom') {
       if (!consentOk('')) {
         App.consentFrom = 'new';
@@ -7573,17 +7930,32 @@
       return;
     }
     if (a === 'open-room') {
-      /* v4.9 약국이 만든 방 — 가족 동의 전이라면 발급 카드(QR·링크)를 다시 보여 줍니다 */
+      /* v6.3 방이 2개 이상인 폰에서 방을 바꿀 때는 한 번 확인합니다 */
+      if (v !== Sync.room && myRooms().length >= 2) {
+        var tgt = myRooms().filter(function (r) { return r.id === v; })[0];
+        App.roomAsk = { id: v, elder: (tgt && tgt.elder) || '' };
+        renderRoomsSheet();
+        return;
+      }
+      /* v6.3 약국이 만든 방 — 이 기기에 열쇠가 남아 있으면 먼저 지우고, 열쇠 없는 발급 기록으로 안내합니다.
+         (v6.2까지 저장해 둔 phissued 에는 열쇠가 들어 있었습니다) */
       var phRec = lsGet('ansim:phissued:' + v);
-      if (phRec && !Sync.room && !consentOk(v)) {
-        try {
-          App.phDone = JSON.parse(phRec);
-          App.phDone.ok = true; App.phDone.busy = false;
-          App.pharm = true; App.room = '';
-          render();
-          window.scrollTo({ top: 0 });
-          return;
-        } catch (e) {}
+      var famOpened = !!lsGet('ansim:consent:room:' + v);
+      if (phRec && !famOpened) {
+        var phOld = null;
+        try { phOld = JSON.parse(phRec); } catch (e) {}
+        phEraseKeys(v);
+        if (phOld) phRemember({ room: v, name: phOld.name, tel: phOld.tel, elder: phOld.elder, at: phOld.at });
+      }
+      var phIdx = phIndex().filter(function (r) { return r.room === v; })[0];
+      if (!famOpened && (phIdx || (App.phDone && App.phDone.room === v))) {
+        if (!(App.phDone && App.phDone.room === v)) {
+          App.phDone = { room: v, elder: (phIdx && phIdx.elder) || '', name: (phIdx && phIdx.name) || '', tel: (phIdx && phIdx.tel) || '', at: (phIdx && phIdx.at) || 0, keysGone: true };
+        }
+        App.pharm = true; App.room = '';
+        render();
+        window.scrollTo({ top: 0 });
+        return;
       }
       var rk = lsGet('ansim:ktoken:' + v) || '';
       location.href = location.pathname + '?room=' + encodeURIComponent(v) + (rk ? '#k=' + encodeURIComponent(rk) : '');
@@ -7592,7 +7964,7 @@
     if (a === 'room-forget') {
       var fwd = myRooms().filter(function (r) { return r.id === v; })[0];
       if (!window.confirm('이 기기 목록에서 "' + (fwd && fwd.elder ? fwd.elder + ' 어르신' : v) + '" 방을 지울까요? (서버 기록은 남고, 다시 링크로 열 수 있어요)')) return;
-      ['ansimping:' + v, 'ansim:queue:' + v, 'ansim:cursor:' + v, 'ansim:ktoken:' + v, 'ansim:bio:' + v, 'ansim:unlocked:' + v, 'ansim:consent:room:' + v, 'ansim:big:' + v, 'ansim:ob:' + v, 'ansim:phissued:' + v, 'ansim:phnote:' + v, 'ansim:viewonly:' + v].forEach(lsDel);   /* v6.1 보기 전용 표시도 함께 지워 다시 열면 새로 시작 */
+      ['ansimping:' + v, 'ansim:queue:' + v, 'ansim:failed:' + v, 'ansim:cursor:' + v, 'ansim:ktoken:' + v, 'ansim:bio:' + v, 'ansim:unlocked:' + v, 'ansim:consent:room:' + v, 'ansim:big:' + v, 'ansim:ob:' + v, 'ansim:phissued:' + v, 'ansim:phnote:' + v, 'ansim:viewonly:' + v].forEach(lsDel);   /* v6.1 보기 전용 표시도 함께 지워 다시 열면 새로 시작 */
       var lr = lsGet(LAST_ROOM) || '';
       if (lr.indexOf(v) >= 0) lsDel(LAST_ROOM);
       if (!document.getElementById('sheet').hidden) { renderRoomsSheet(); return; }
@@ -7601,6 +7973,17 @@
     }
     if (a === 'phnote-off') { lsSet(devKey('phnote'), '1'); render(); return; }
     if (a === 'rooms') { renderRoomsSheet(); return; }
+    if (a === 'switch-cancel') { App.roomAsk = null; renderRoomsSheet(); return; }
+    if (a === 'target-ok') { clearSwitchInfo(); render(); return; }
+    if (a === 'switch-go') {
+      App.roomAsk = null;
+      if (!v || v === Sync.room) { renderRoomsSheet(); return; }
+      var swTo = myRooms().filter(function (r) { return r.id === v; })[0] || {};
+      try { sessionStorage.setItem('ansim:switched:' + v, JSON.stringify({ elder: swTo.elder || '', at: Date.now() })); } catch (e) {}
+      var swKey2 = lsGet('ansim:ktoken:' + v) || '';
+      location.href = location.pathname + '?room=' + encodeURIComponent(v) + (swKey2 ? '#k=' + encodeURIComponent(swKey2) : '');
+      return;
+    }
     if (a === 'open-browser') {
       /* v4.9 인앱 브라우저 → 크롬/사파리. 열쇠는 이 기기의 localStorage에 있으므로,
          주소에 열쇠를 붙여 새 브라우저에서도 같은 화면이 열리게 합니다. */
@@ -7682,10 +8065,17 @@
       publishRoom(App.phDone.room, App.phDone.ops, App.phDone.tokens).then(function (res) {
         if (!App.phDone) return;
         App.phDone.ok = res.ok; App.phDone.via = res.via; App.phDone.busy = false;
-        try { lsSet('ansim:phissued:' + App.phDone.room, JSON.stringify(App.phDone)); } catch (e) {}
+        phEraseKeys(App.phDone.room);
         render();
         toast(res.ok ? '서버에 올렸어요 — 가족 링크가 이제 열립니다' : '아직 올리지 못했어요 — 인터넷 연결을 확인해 주세요', 4000);
       });
+      return;
+    }
+    if (a === 'ph-issued-del') {
+      phIndexDel(String(v || ''));
+      App.phDone = null;
+      toast('발급 기록을 지웠어요');
+      render();
       return;
     }
     if (a === 'ph-copy' || a === 'ph-share') {
@@ -7709,6 +8099,9 @@
           '&name=' + encodeURIComponent(App.phDone.name || '') + '&tel=' + encodeURIComponent(App.phDone.tel || '') + '#k=' + encodeURIComponent(App.phDone.c)
         : L3.print;
       window.open(pr, '_blank', 'noopener');
+      /* v6.3 인쇄를 열었으면 이 기기 저장소의 열쇠는 바로 지웁니다 (창 안 메모리로는 계속 다시 열 수 있음) */
+      phEraseKeys(App.phDone.room);
+      render();
       return;
     }
     if (a === 'ph-new') {
@@ -8286,7 +8679,7 @@
     if (a === 'room-leave') {
       if (!window.confirm('이 기기에서 방을 나갈까요? (서버 기록은 남습니다)')) return;
       var rmR = Sync.room;
-      ['ansimping:' + rmR, 'ansim:queue:' + rmR, 'ansim:cursor:' + rmR, 'ansim:ktoken:' + rmR,
+      ['ansimping:' + rmR, 'ansim:queue:' + rmR, 'ansim:failed:' + rmR, 'ansim:cursor:' + rmR, 'ansim:ktoken:' + rmR,
         'ansim:bio:' + rmR, PIN_SESSION + rmR, CONSENT_ROOM + rmR].forEach(lsDel);
       if (lsGet(LAST_ROOM) && lsGet(LAST_ROOM).indexOf(rmR) >= 0) lsDel(LAST_ROOM);
       location.href = location.pathname;
@@ -8705,7 +9098,10 @@
     if (a === 'tts-toggle') {
       lsSet(devKey('tts'), ttsOn() ? '0' : '1');
       render();
-      if (ttsOn()) say('이제 약을 드시면 소리로도 알려 드릴게요.');
+      if (ttsOn()) {
+        if (koVoiceOk() === false) toast('이 폰에는 한국어 음성이 없어 소리 안내가 나오지 않아요 — 폰 설정에서 한국어 음성을 받아 주세요', 5200);
+        else say('이제 약을 드시면 소리로도 알려 드릴게요.');
+      }
       toast(ttsOn() ? '🗣️ 「약 먹었어요」를 소리로도 알려 드려요' : '음성 안내를 껐어요');
       return;
     }
@@ -8907,6 +9303,12 @@
       } catch (e) {}
       render();
       toast('내 화면으로 돌아왔어요');
+      return;
+    }
+    if (a === 'view-key-make') {
+      var ntDto = ensureTokens(st);
+      toast(ntDto ? '보기 열쇠를 만들었어요 — 이제 보기 전용 링크가 서버에서도 막혀요' : '열쇠를 만들지 못했어요', 4200);
+      render();
       return;
     }
     if (a === 'share-view') {
@@ -9887,6 +10289,9 @@
 
   /* ---- 11) 형제·자매 보기 전용 링크 ---- */
   function viewLinkFor(st) {
+    /* v6.3 보기 열쇠가 있으면 그것을 씁니다 — 서버가 쓰기를 거절하는 진짜 읽기 전용 */
+    var vk = tokenFor(st, 'view');
+    if (vk) return linkFor('view', st);
     var l = linkFor('family', st);
     if (!l) return '';
     /* v6.1 view=1 은 # 앞(주소 질의)에 넣어야 합니다 — v6.0 은 '#k=열쇠&view=1' 로 붙어
@@ -9897,7 +10302,7 @@
   function viewOnlyBanner(st) {
     if (!viewOnly(st)) return '';
     /* v6.1 [내 화면으로 돌아가기]는 이 링크를 '미리 본' 가족 본인 기기에만 — 받은 사람이 눌러 풀 수 없게 */
-    return '<div class="view-only"><b>👀 보기 전용 링크</b><span>형제·자매에게 보낸 보기 전용 화면이에요. 이 화면에서는 체크·설정을 바꿀 수 없고, 기록은 그대로 보여요.</span>' +
+    return '<div class="view-only"><b>👀 보기 전용 링크</b><span>형제·자매에게 보낸 보기 전용 화면이에요. 이 화면에서는 체크·설정을 바꿀 수 없고, 기록은 그대로 보여요.' + (Sync.serverMode === 'view' || App.mode === 'view' ? ' (서버에서도 바꿀 수 없게 막혀 있어요)' : '') + '</span>' +
       (App.viewSelf ? '<button type="button" class="vo-full" data-a="view-off">내 화면으로 돌아가기</button>' : '') + '</div>';
   }
 
@@ -10012,7 +10417,8 @@
   /* v6.0 보기 전용 링크 — 같은 가족 링크에 ?view=1 을 붙여 형제·자매가 '보기만' 하게 */
   function viewOnly(st) {
     if (Sync.room === DEMO_ROOM) return false;
-    if (App.mode !== 'family') return false;
+    if (App.mode !== 'family' && App.mode !== 'view') return false;
+    if (App.mode === 'view' || Sync.serverMode === 'view') return true;
     var v = lsGet(devKey('viewonly'));
     if (v === '1') return true;
     return !!App.viewParam;

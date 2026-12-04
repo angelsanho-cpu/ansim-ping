@@ -20,14 +20,13 @@
 <meta property="og:image:alt" content="약포지 번호 07/60과 '약 먹었어요' 버튼이 보이는 안심핑 어르신 복약 확인 화면">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="referrer" content="no-referrer">
-<!-- v5.9 CSP — 앱이 접속하는 곳을 우리 서버(Supabase)와 글꼴(jsdelivr)로만 제한합니다.
+<!-- v6.3 CSP — 앱이 접속하는 곳을 우리 서버(Supabase)로만 제한합니다.
+     v6.3: 외부 글꼴(jsdelivr)을 없애고 기기 기본 글꼴로 바꿔, 접속 IP가 외부로 새지 않게 했습니다.
      악성 코드가 끼어들어도 건강정보를 다른 서버로 보내지 못하게 하는 안전장치입니다. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' https://dvguhjohruxjlynysams.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://dvguhjohruxjlynysams.supabase.co; worker-src 'self'; manifest-src 'self'; frame-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="format-detection" content="telephone=no">
 
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<!-- v5.9 글꼴은 swap + 시스템 글꼴 폴백으로 먼저 그립니다 (style.css @font-face) -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!-- v6.3 외부 글꼴 파일 없이 기기 기본 글꼴로 그립니다 (style.css --font: Pretendard → Apple SD Gothic Neo → Malgun Gothic → system-ui) -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -35,8 +34,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=84">
-<script src="boot.js?v=84"></script>
+<link rel="stylesheet" href="style.css?v=85">
+<script src="boot.js?v=85"></script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"안심핑","alternateName":"안심핑 부모님 약 확인","url":"https://angelsanho-cpu.github.io/ansim-ping/","applicationCategory":"HealthApplication","operatingSystem":"Android, iOS, 웹 브라우저","inLanguage":"ko","description":"어르신·요양보호사·가족이 부모님 약 복용 기록을 함께 보는 무료 웹앱. 약 시간 알림, 놓친 약 알림, 약국 인쇄 키트.","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}</script>
 </head>
 <body>
@@ -50,6 +49,6 @@
 <div id="sheet" class="sheet" hidden></div>
 <div id="report" class="rep" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=84"></script>
+<script src="app.js?v=85"></script>
 </body>
 </html>

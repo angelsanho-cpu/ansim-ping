@@ -6,11 +6,9 @@
 <meta name="theme-color" content="#047857">
 <title>안심핑 약국 인쇄 키트</title>
 <meta name="robots" content="noindex, nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 
 <meta name="referrer" content="no-referrer">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
   :root { --ink:#0F172A; --muted:#55657A; --line:#E5E9F0; --green:#047857; --soft:#ECFDF5; --sc:1; }
   * { box-sizing: border-box; }
@@ -89,7 +87,7 @@
 </head>
 <body>
 <div class="tools">
-  <h1>💊 안심핑 약국 인쇄 키트 <span style="font-size:13px;color:#047857">v6.2</span></h1>
+  <h1>💊 안심핑 약국 인쇄 키트 <span style="font-size:13px;color:#047857">v6.3</span></h1>
   <p>약국 이름·전화번호를 넣고 [인쇄]를 누르세요. <b>1쪽</b> 보호자 안내문(A4), <b>2쪽</b> 복지관 스마트폰 교실 안내, <b>3쪽</b> 약봉투·약통에 붙이는 미니 QR 스티커 8컷, <b>4쪽</b> 카운터 카드 4컷(A6)입니다. 방 열쇠가 든 QR은 1쪽에만 들어갑니다.</p>
   <div class="two">
     <div><label for="nm">약국 이름</label><input id="nm" maxlength="30" placeholder="예: 감성약국"><!-- v6.2 앱 약국 이름 길이(30자)와 맞춤 --></div>
@@ -99,6 +97,7 @@
   <button type="button" id="printBtn">🖨️ 인쇄하기 (A4)</button>
   <div class="tip">카운터에서는 <b>① 보호자 동의 → ② 방 만들기 → ③ QR 전달 → ④ 약포지 번호 확인 → ⑤ 요양보호사 링크는 보호자가 직접</b> 순서로 30초면 됩니다.</div>
   <div class="tip">화면에서는 종이 크기 그대로 보여 줍니다. 인쇄 창에서 <b>여백 없음</b>·<b>배경 그래픽</b>을 켜면 가장 깔끔합니다.</div>
+  <div class="tip">📴 <b>인터넷이 끊겨도 인쇄할 수 있어요</b> — 이 키트는 앱에 한 번 열어 두면 기기에 저장되어, 약국 와이파이가 끊겨도 QR과 안내문이 그대로 나옵니다.</div>
 </div>
 
 <div id="pageswrap"><div id="pages">
@@ -194,6 +193,6 @@
   </section>
 </div></div>
 
-<script src="print-kit.js?v=84"></script>
+<script src="print-kit.js?v=85"></script>
 </body>
 </html>

@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""안심핑 v6.3 — 문서(V63_CHANGES.md) 항목 ↔ 실제 코드 1:1 대조.
+
+v6.3에서 바꾼 항목이 코드·SQL·HTML 에 실제로 있는지 확인합니다.
+(동작 검증은 functional_v63.py, 접근성은 audit_v63.py, 서버는 run.html?scenario=63)
+
+실행: python3 tests/v63/verify_v63.py
+"""
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+checks = []
+
+
+def read(p):
+    return (ROOT / p).read_text(encoding='utf-8', errors='replace')
+
+
+def has(name, path, *needles):
+    s = read(path)
+    missing = [n for n in needles if n not in s]
+    checks.append((name, not missing, f'{path}: 없음 {missing}' if missing else ''))
+
+
+def hasnot(name, path, *needles):
+    s = read(path)
+    found = [n for n in needles if n in s]
+    checks.append((name, not found, f'{path}: 남아 있음 {found}' if found else ''))
+
+
+app = 'app.js'
+sql = 'supabase/ansim_ping_v63_update.sql'
+css = 'style.css'
+
+# ---------- ① 버그 4종 ----------
+has('1. 거절 기록 분리(자료구조)', app, 'failed: new Map()', 'failOne: function', 'loadFailed:', 'saveFailed:')
+has('1. 거절/재시도 판정', app, "lastVerdict = 'reject'", "lastVerdict = 'retry'", "lastVerdict === 'reject'")
+has('1. 대기열이 거절에서 멈추지 않고 계속', app, 'rejected++;\n          continue;')
+has('1. 보내지 못한 기록 카드·재전송', app, 'fail-card', 'failed-retry', 'failed-clear', 'retryFailed: function')
+has('2. 약국 열쇠 저장소 소거', app, 'function phEraseKeys(room)', "'ansim:phissued:',", "'ansim:ktoken:',")
+has('2. 발급 기록(열쇠 없음) 인덱스', app, "var PH_INDEX = 'ansim:phissued:index'", 'phRemember', 'phIndexDel')
+has('2. 발급 뒤 저장소에 열쇠를 남기지 않음', app, 'phEraseKeys(room);\n    phRemember(App.phDone);')
+hasnot('2. 약국 발급이 기기에 방 상태를 저장하지 않음', app, "lsSet('ansimping:' + room, JSON.stringify([op]))")
+hasnot('2. 표 직접 쓰기 경로 제거', app, 'body: JSON.stringify({ id: room, ops: ops })')
+has('2. 열쇠 지운 발급 기록 화면', app, 'function renderPharmacyIssued', 'keysGone')
+has('3. 방 전환 확인 창', app, 'App.roomAsk', 'switch-go', 'switch-cancel', '맞나요?')
+has('3. 바뀐 방 대상 표시', app, 'function targetBar', '방으로 바뀌었어요', '이 화면의 기록은 이 방에만 저장돼요')
+has('3. 두 화면에 대상 띠', app, 'pauseBand(st) + targetBar(st)')
+has('4. 보기 열쇠(앱)', app, "mode === 'view' ? t.v", "if (t.v && k === t.v) return 'view';")
+has('4. 보기 열쇠 링크 발급', app, 'function linkFor(mode, st)', "'&view=1'")
+has('4. 서버 view 모드도 보기 전용', app, "Sync.serverMode === 'view'", "App.mode === 'view'")
+has('4. 기존 방 자동 발급(가족만)', app, '!tk0.v && roleNow(st) === \'family\' && !viewOnly(st)')
+has('4. SQL view 역할', sql, "then 'view'", "r.keys->>'v'")
+has('4. SQL view 쓰기 거절', sql, "raise exception 'read-only token'")
+has('4. SQL 열쇠 교체 시 v 유지', sql, "'v', case when coalesce(v_tk->>'v', '')")
+has('4. SQL create_room v 저장', sql, "'v', coalesce(p_keys->>'v', '')")
+has('4. SQL view 열쇠 가리기', sql, "when p_role = 'view' then jsonb_set(")
+
+# ---------- ② 보안 ----------
+for f in ['index.html', 'help.html', 'privacy.html', 'print-kit.html']:
+    hasnot(f'{f}: 외부 글꼴 제거', f, 'cdn.jsdelivr.net', 'pretendardvariable-dynamic-subset')
+    has(f'{f}: CSP 적용', f, 'Content-Security-Policy')
+has('index CSP: 강화 항목', 'index.html', "style-src 'self' 'unsafe-inline'", 'upgrade-insecure-requests', "frame-src 'self'")
+has('인쇄 키트 CSP: 외부 연결 없음', 'print-kit.html', "connect-src 'none'", "script-src 'self'")
+has('도움말·처리방침 CSP', 'help.html', "default-src 'none'")
+hasnot('처리방침에 jsDelivr 없음', 'privacy.html', 'jsDelivr')
+has('처리방침 저장 리전 확정', 'privacy.html', 'ap-northeast-2', '대한민국 서울')
+has('처리방침 사업자 정보 확인 중 표기', 'privacy.html', '확인 중')
+
+# ---------- ③ UX ----------
+has('7. 기록 시각(rt) 정렬', app, 'a.rt || a.t', 'if (!op.rt) op.rt = Date.now();')
+has('7. SQL 도 rt 기준 판정', sql, "o.op ->> 'rt'")
+has('8. 입원·외박 설정', app, "pause: { on: false, from: '', to: '', why: '' }", 'function pauseOf', 'function pausedOn')
+has('8. 쉬는 기간은 약 칸 비움', app, 'if (pausedOn(cfg, d0)) return [];')
+has('8. 입원 안내 화면·띠', app, 'function pauseScreen', 'function pauseBand', '입원 중이에요')
+has('8. 설정 카드·저장', app, 'function settingsPause', 'data-a="pause-save"', 'data-a="pause-off"')
+has('8. SQL 쉬는 기간 제외', sql, 'p_day between p.f::date and p.t::date')
+has('9. 한국어 음성 확인·안내', app, 'function koVoiceOk', '한국어 음성', 'function voiceNote')
+has('10. 스위치 44px 터치 영역', css, '.switch::before{content:"";position:absolute;inset:-6px -4px}')
+has('11. 다크 모드 보정 블록', css, 'v6.3 다크 모드', 'body.dark .tabs{background:#182335}', 'body.dark .chipbtn.on')
+has('12. 인쇄 키트 오프라인 안내', 'print-kit.html', '인터넷이 끊겨도 인쇄할 수 있어요')
+has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=85'")
+has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지 번호는')
+has('15. 보기 열쇠 만들기 버튼', app, 'view-key-make')
+has('15. 보기 화면 서버 차단 안내', app, '서버에서도 바꿀 수 없게 막혀 있어요')
+has('16. 실패 사유 표시', app, 'function failReason', '보기 전용 열쇠', '링크 권한 만료')
+has('17. 약국 발급 기록 목록', app, 'function phIssuedList', 'ph-issued-del')
+has('18. 꺼짐 표시 다크 대응(app)', app, 'class="v-off"')
+has('18. 꺼짐 표시 다크 대응(css)', css, '.v-off{color:var(--muted)')
+
+# ---------- 버전·캐시 ----------
+has('버전 v6.3', app, "var BUILD = 'v6.3';", "var BUILD_AT = '2026-12-05';")
+has('정책 판 갱신', app, "var POLICY_VER = '2026-12-05';")
+for f in ['index.html', 'sw.js', 'print-kit.html']:
+    has(f'{f}: 정적 자원 v=85', f, '?v=85')
+hasnot('남은 v=84 없음', 'index.html', '?v=84')
+has('서비스 워커 캐시 v63', 'sw.js', "var CACHE = 'ansim-v63-1';")
+has('인쇄 키트 v6.3 표기', 'print-kit.html', 'v6.3')
+
+# ---------- 조사·오타 전수 (리터럴 문장) ----------
+def has_final(ch):
+    o = ord(ch)
+    if 0xAC00 <= o <= 0xD7A3:
+        return (o - 0xAC00) % 28 != 0
+    return None
+
+
+bad_josa = []
+STOP = set('없있먹하되나오가보붙싣만알받주두지')
+for f in ['app.js', 'help.html', 'print-kit.html', 'index.html', 'privacy.html']:
+    s = read(f)
+    for m in re.finditer(r"'([^'\n]{2,90})'", s):
+        t = m.group(1)
+        for wrong, need_final in (('을', True), ('를', False)):
+            for mm in re.finditer(wrong + r'(?=$|[\s,.;:!?)\]}"<·…])', t):
+                i = mm.start()
+                if i == 0:
+                    continue
+                prev = t[i - 1]
+                hf = has_final(prev)
+                if hf is None or hf == need_final:
+                    continue
+                if prev in STOP:
+                    continue
+                bad_josa.append((f, wrong, t[max(0, i - 14):i + 2]))
+checks.append(('조사(을/를) 리터럴 오류 0', not bad_josa, str(bad_josa[:5])))
+
+typos = ['되요', '됬', '몇일', '할께', '갈께', '금새', '역활', '않되', '이예요', '오랫만', '설겆이']
+found = []
+for f in ['app.js', 'help.html', 'print-kit.html', 'index.html', 'privacy.html']:
+    s = read(f)
+    found += [(f, t) for t in typos if t in s]
+checks.append(('흔한 오타 0', not found, str(found[:5])))
+
+# ---------- 결과 ----------
+fails = [c for c in checks if not c[1]]
+print('v6.3 코드 1:1 대조: %d/%d 통과' % (len(checks) - len(fails), len(checks)))
+for name, ok, detail in checks:
+    if not ok:
+        print('  FAIL', name, '|', detail)
+sys.exit(0 if not fails else 1)
