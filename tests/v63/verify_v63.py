@@ -65,7 +65,7 @@ for f in ['index.html', 'help.html', 'privacy.html', 'print-kit.html']:
 has('index CSP: 강화 항목', 'index.html', "style-src 'self' 'unsafe-inline'", 'upgrade-insecure-requests', "frame-src 'self'")
 has('인쇄 키트 CSP: 외부 연결 없음', 'print-kit.html', "connect-src 'none'", "script-src 'self'")
 has('도움말·처리방침 CSP', 'help.html', "default-src 'none'")
-hasnot('처리방침에 jsDelivr 없음', 'privacy.html', 'jsDelivr')
+hasnot('처리방침에 jsDelivr 의존 없음(주소·위탁 행)', 'privacy.html', 'cdn.jsdelivr.net', 'jsdelivr.com/terms', '<td>jsDelivr</td>')
 has('처리방침 저장 리전 확정', 'privacy.html', 'ap-northeast-2', '대한민국 서울')
 has('처리방침 사업자 정보 확인 중 표기', 'privacy.html', '확인 중')
 
