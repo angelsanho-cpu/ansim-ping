@@ -1226,11 +1226,17 @@
   }
   /* v3.4 포장 타입 라벨 — 혼합 포장 / 아침·저녁 분리 포장 */
   var PACK_OPTS = [
-    { v: 'mixed', label: '혼합 포장 · 1일 3회' },
+    { v: 'mixed', label: '혼합 포장' },
     { v: 'split', label: '아침·저녁 분리 포장' },
     { v: 'none', label: '표시 안 함' }
   ];
   function pouchPackLabel(pack) {
+    /* v6.5 '1일 3회' 고정 대신 켜진 복약 칸 수로 (4칸이면 1일 4회) */
+    if (pack === 'mixed') {
+      var cf = App.st && App.st.cfg;
+      var n = cf ? SLOT_DEF.filter(function (s) { return cf.slots && cf.slots[s.id] && cf.slots[s.id].on; }).length : 0;
+      return '혼합 포장' + (n ? ' · 1일 ' + n + '회' : '');
+    }
     for (var i = 0; i < PACK_OPTS.length; i++) if (PACK_OPTS[i].v === pack) return PACK_OPTS[i].label;
     return '';
   }
@@ -1253,12 +1259,18 @@
     var next = max ? max + 1 : p.start;
     var empty = next > p.total;
     var remaining = empty ? 0 : Math.max(0, p.total - next + 1);
-    var perDay = SLOT_DEF.filter(function (s) {
-      return st.cfg.slots && st.cfg.slots[s.id] && st.cfg.slots[s.id].on && slotCycleCfg(st.cfg, s.id).cycle === 'daily';
-    }).length || 1;
+    /* v6.5 격일은 하루 0.5포, 주 1회는 (요일 수 / 7)포로 더해 남은 일수가 길게 나오지 않게 */
+    var perDayF = 0;
+    SLOT_DEF.forEach(function (s) {
+      if (!(st.cfg.slots && st.cfg.slots[s.id] && st.cfg.slots[s.id].on)) return;
+      var sc = slotCycleCfg(st.cfg, s.id);
+      perDayF += sc.cycle === 'every2' ? 0.5 : sc.cycle === 'weekly' ? ((sc.dow || []).length || 1) / 7 : 1;
+    });
+    if (!perDayF) perDayF = 1;
+    var perDay = Math.max(1, Math.round(perDayF));
     return {
       cfg: p, max: max, next: next, empty: empty, remaining: remaining,
-      perDay: perDay, daysLeft: Math.ceil(remaining / perDay),
+      perDay: perDay, daysLeft: Math.ceil(remaining / perDayF),
       done: max ? Math.max(0, max - p.start + 1) : 0,
       firstDay: firstDay, lastDay: lastDay
     };
@@ -3150,7 +3162,7 @@
     if (!others.length) return '';
     return '<div class="rq-bar"><span class="rq-lab">다른 방</span>' +
       others.map(function (r) {
-        return '<button type="button" class="rq-b" data-a="open-room" data-v="' + esc(r.id) + '">' + esc(r.elder ? r.elder + ' 어르신' : r.id) + '</button>';
+        return '<button type="button" class="rq-b" data-a="open-room" data-v="' + esc(r.id) + '">' + esc(r.elder ? r.elder + ' 어르신' : '이름 없는 방 · ' + String(r.id).slice(-4)) + '</button>';
       }).join('') +
       '<button type="button" class="rq-b more" data-a="rooms">전체</button></div>';
   }
@@ -3168,8 +3180,8 @@
         '<div class="sheet-inner rooms-sheet"><div class="sheet-head"><h2>🔀 방을 바꿀까요?</h2>' +
         '<button class="icon-btn" data-a="switch-cancel" aria-label="취소">✕</button></div>' +
         '<div class="rq-confirm"><div class="rq-q">' + esc(toNm) + ' 맞나요?</div>' +
-        '<div class="rq-a">지금은 <b>' + esc(curNm) + '</b>을 보고 있어요. 바꾸면 이 폰 화면이 <b>' + esc(toNm) + '</b>으로 바뀌고, 체크한 기록은 <b>' + esc(toNm) + '</b>에 저장됩니다.</div>' +
-        '<button type="button" class="btn-primary" style="width:100%;min-height:54px" data-a="switch-go" data-v="' + esc(App.roomAsk.id) + '">네, ' + esc(toNm) + ' 방으로</button>' +
+        '<div class="rq-a">지금은 <b>' + esc(curNm) + (cur && cur.elder ? ' 방' : '') + '</b>을 보고 있어요. 바꾸면 체크한 기록은 <b>' + esc(toNm) + (toNm === '이름 없는 방' ? '' : ' 방') + '</b>에 저장돼요.</div>' +
+        '<button type="button" class="btn-primary" style="width:100%;min-height:54px" data-a="switch-go" data-v="' + esc(App.roomAsk.id) + '">네, ' + esc(toNm) + (toNm === '이름 없는 방' ? '으로' : ' 방으로') + '</button>' +
         '<button type="button" class="btn-ghost" style="width:100%;min-height:50px;margin-top:8px" data-a="switch-cancel">아니요, 그대로 둘게요</button></div></div>';
       sheet.hidden = false;
       return;
@@ -3189,7 +3201,7 @@
             '<b>' + esc(r.elder ? r.elder + ' 어르신' : '이름 없는 방') + (r.id === Sync.room ? ' · 지금' : '') + '</b>' +
             '<span>방 ' + esc(r.id) + (r.last ? ' · ' + fmtShort(dayKey(new Date(r.last))) + ' 사용' : '') + '</span>' +
           '</button>' +
-          '<button type="button" class="mr-x" data-a="room-forget" data-v="' + esc(r.id) + '" aria-label="목록에서 지우기">✕</button>' +
+          '<button type="button" class="mr-x" data-a="room-forget" data-v="' + esc(r.id) + '" aria-label="' + esc((r.elder ? r.elder + ' 어르신 방' : '이름 없는 방 ' + String(r.id).slice(-4)) + ' 목록에서 지우기') + '">✕</button>' +
         '</div>';
       });
       html += '</div>';
@@ -3269,10 +3281,16 @@
           '<b>' + esc(r.elder ? r.elder + ' 어르신' : '이름 없는 방') + '</b>' +
           '<span>방 ' + esc(r.id) + (r.last ? ' · ' + fmtShort(dayKey(new Date(r.last))) + ' 사용' : '') + '</span>' +
         '</button>' +
-        '<button type="button" class="mr-x" data-a="room-forget" data-v="' + esc(r.id) + '" aria-label="목록에서 지우기">✕</button>' +
+        '<button type="button" class="mr-x" data-a="room-forget" data-v="' + esc(r.id) + '" aria-label="' + esc((r.elder ? r.elder + ' 어르신 방' : '이름 없는 방 ' + String(r.id).slice(-4)) + ' 목록에서 지우기') + '">✕</button>' +
       '</div>';
     });
     return html + '<div class="mr-tip">요양보호사가 여러 어르신을 돌본다면 방마다 한 번씩 열어 두세요.</div></div>';
+  }
+  /* v6.5 요양보호사·어르신 주소(?mode=)로 연 첫 화면에서 체험을 누르면 그 화면부터 (기본은 자녀) */
+  function landingDemoMode() {
+    var m = '';
+    try { m = new URLSearchParams(location.search).get('mode') || ''; } catch (e) {}
+    return (m === 'caregiver' || m === 'senior') ? m : 'family';
   }
   function renderLanding() {
     var last = lastRoomUrl();
@@ -4969,8 +4987,8 @@
     var tail = !open.length ? (skipN ? '기록을 마쳤어요 (못 드신 약 ' + skipN + '번)' : '다 드셨어요')
       : (late.length ? '<em class="ds-late">놓침 ' + late.length + '</em>' : '') +
         (next ? (late.length ? ' · ' : '') + '다음 ' + next.ico + ' ' + next.label + ' ' + slotClock(st.cfg, next.id) : '');
-    return '<div class="dose-sticky">' +
-      '<b>오늘 약 드셨어요?</b>' +
+    return '<div class="dose-sticky" role="status">' +
+      '<b>오늘 약</b>' +
       '<span>' + doneN + '/' + slots.length + ' · ' + tail + '</span>' +
     '</div>';
   }
@@ -4987,6 +5005,8 @@
     html += '<section class="sec sec-dose">';
     if (!isToday) {
       html += '<h2 class="sec-title">' + fmtShort(day) + ' 약 드셨어요?<span class="count">' + doneN + '/' + slots.length + '</span></h2>';
+    } else {
+      html += '<h2 class="sr-only">오늘 복약</h2>';   /* v6.5 화면 읽기용 제목 (보이지 않음) */
     }
     if (!slots.length) {
       if (pausedOn(cfg, day)) html += pauseScreen(st, day, 'care');
@@ -5016,8 +5036,8 @@
         var phOn = medPhotoOn(st);
         html += '<div class="dose-cell">';
         html += '<button class="dose' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (rec && rec.bf ? ' bf' : '') + (stq && stq.cls ? ' ' + stq.cls : '') +
-          '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '">' +
-          '<span class="dose-ico">' + s.ico + '</span>' +
+          '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '" aria-label="' + s.label + (s.meal && meal ? ' ' + esc(meal) : '') + '약, ' + doneTxt.replace(/<[^>]+>/g, '').replace(/"/g, '') + (rec && !rec.skip ? ', 두 번 누르면 취소' : '') + '">' +
+          '<span class="dose-ico" aria-hidden="true">' + s.ico + '</span>' +
           '<span class="dose-lab">' + s.label + '</span>' +
           (s.meal && meal ? '<span class="meal">' + esc(meal) + '</span>' : '') +
           (cycleLabel(cfg, s.id) ? '<span class="cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
@@ -5172,7 +5192,7 @@
       html += '<button class="chipbtn' + (on ? ' on' : '') + '" data-a="chip" data-v="' + esc(c) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(c) + '</button>';
     });
     html += '</div>';
-    html += '<input class="memo" id="memo" type="text" maxlength="80" placeholder="한 줄 메모 (선택)" value="' + esc(d.memo || '') + '">';
+    html += '<input class="memo" id="memo" type="text" maxlength="80" aria-label="오늘 컨디션 메모" placeholder="컨디션 메모 (선택 · 근무 일지에도 남아요)" value="' + esc(d.memo || '') + '">';
     html += '</section>';
 
     /* 일정 완료 체크 */
@@ -8408,7 +8428,14 @@
     }
     if (a === 'room-forget') {
       var fwd = myRooms().filter(function (r) { return r.id === v; })[0];
-      if (!window.confirm('이 기기 목록에서 "' + (fwd && fwd.elder ? fwd.elder + ' 어르신' : v) + '" 방을 지울까요? (서버 기록은 남고, 다시 링크로 열 수 있어요)')) return;
+      /* v6.5 아직 못 보낸 기록이 있으면 함께 사라진다고 먼저 알립니다 */
+      var unsent = 0;
+      ['ansim:queue:' + v, 'ansim:failed:' + v].forEach(function (kq) {
+        try { var aq = JSON.parse(lsGet(kq) || '[]'); if (Array.isArray(aq)) unsent += aq.length; } catch (eq) {}
+      });
+      if (v === Sync.room) unsent = Math.max(unsent, Sync.pendingCount() + Sync.failedCount());
+      if (!window.confirm('이 기기 목록에서 "' + (fwd && fwd.elder ? fwd.elder + ' 어르신' : v) + '" 방을 지울까요? (서버 기록은 남고, 다시 링크로 열 수 있어요)' +
+        (unsent ? '\n\n⚠️ 아직 가족에게 보내지 못한 기록 ' + unsent + '건도 함께 사라져요.' : ''))) return;
       ['ansimping:' + v, 'ansim:queue:' + v, 'ansim:failed:' + v, 'ansim:cursor:' + v, 'ansim:ktoken:' + v, 'ansim:bio:' + v, 'ansim:unlocked:' + v, 'ansim:consent:room:' + v, 'ansim:big:' + v, 'ansim:ob:' + v, 'ansim:phissued:' + v, 'ansim:phnote:' + v, 'ansim:viewonly:' + v].forEach(lsDel);   /* v6.1 보기 전용 표시도 함께 지워 다시 열면 새로 시작 */
       var lr = lsGet(LAST_ROOM) || '';
       if (lr.indexOf(v) >= 0) lsDel(LAST_ROOM);
@@ -11093,7 +11120,9 @@
     var a = parseDay(s.date), b = parseDay(day);
     var diff = Math.round((b.getTime() - a.getTime()) / 864e5);
     if (rep === 'weekly') return a.getDay() === b.getDay() && diff % 7 === 0;
-    return a.getDate() === b.getDate();
+    /* v6.5 31일처럼 그달에 없는 날이면 그달 말일에 (2월·4월에 사라지지 않게) */
+    var lastDom = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
+    return Math.min(a.getDate(), lastDom) === b.getDate();
   }
   function schedForDay(st, day) { return (st.sched || []).filter(function (s) { return schedOccursOn(s, day); }); }
   /* 오늘 이후 가장 가까운 일정(반복 포함) — 60일 안에서 찾습니다 */
@@ -11113,6 +11142,7 @@
 
   /* ---- v5.9 방 실사용 통계 ---- */
   function roomStatsCard(st) {
+    if (roleNow(st) === 'caregiver') return '';   /* v6.5 운영 통계는 요양보호사에게 쓸모가 없어 숨김 */
     var first = 0;
     Sync.ops.forEach(function (o) { if (o && o.t && (!first || o.t < first)) first = o.t; });
     var days = Object.keys(st.days).length;
