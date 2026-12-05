@@ -82,32 +82,45 @@ begin
     raise exception 'invalid status' using errcode = '22023';
   end if;
 
+  /* 사진은 목록에 함께 담되, 응답이 너무 커지지 않게 최신 것부터 합계 8MB까지만 담습니다.
+     (그 밖의 문의는 photos 를 비우고 photosHidden=true 로 표시 — 글·기기 정보는 그대로 보입니다) */
   select coalesce(jsonb_agg(t order by (t->>'at')::bigint desc), '[]'::jsonb)
     into v_out
     from (
       select jsonb_build_object(
-               'id',    id,
-               'no',    no,
-               'app',   app,
-               'room',  room,
-               'cat',   category,
-               'title', title,
-               'body',  body,
-               'photos', photos,
-               'meta',  meta,
-               'status', status,
-               'answer', answer,
-               'at',    floor(extract(epoch from created_at) * 1000)::bigint,
-               'ansAt', case when answered_at is null then null
-                             else floor(extract(epoch from answered_at) * 1000)::bigint end,
-               'expAt', floor(extract(epoch from expires_at) * 1000)::bigint
+               'id',    c.id,
+               'no',    c.no,
+               'app',   c.app,
+               'room',  c.room,
+               'cat',   c.category,
+               'title', c.title,
+               'body',  c.body,
+               'photos', case when c.acc <= 8000000 then c.photos else '[]'::jsonb end,
+               'photosHidden', (c.acc > 8000000),
+               'meta',  c.meta,
+               'status', c.status,
+               'answer', c.answer,
+               'at',    floor(extract(epoch from c.created_at) * 1000)::bigint,
+               'ansAt', case when c.answered_at is null then null
+                             else floor(extract(epoch from c.answered_at) * 1000)::bigint end,
+               'expAt', floor(extract(epoch from c.expires_at) * 1000)::bigint
              ) as t
-        from public.support_ticket
-       where (v_app = 'all' or app = v_app)
-         and (v_st = 'all' or status = v_st)
-         and expires_at > now()
-       order by created_at desc
-       limit 100
+        from (
+          select b.*,
+                 sum(b.plen) over (order by b.created_at desc
+                                   rows between unbounded preceding and current row) as acc
+            from (
+              select id, no, app, room, category, title, body, photos, meta,
+                     status, answer, answered_at, created_at, expires_at,
+                     length(photos::text) as plen
+                from public.support_ticket
+               where (v_app = 'all' or app = v_app)
+                 and (v_st = 'all' or status = v_st)
+                 and expires_at > now()
+               order by created_at desc
+               limit 100
+            ) b
+        ) c
     ) s;
 
   return v_out;

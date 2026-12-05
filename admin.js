@@ -283,6 +283,7 @@
       '<div class="t-body' + (openBody ? '' : ' clamp') + '">' + esc(t.body || '') + '</div>' +
       (String(t.body || '').length > 220
         ? '<button type="button" class="more" data-more="' + esc(no) + '">' + (openBody ? '접기' : '더 보기') + '</button>' : '') +
+      (t.photosHidden ? '<div class="muted" style="font-size:13px">📷 사진이 많아 이 목록에서는 사진을 숨겼어요 (글·기기 정보는 그대로)</div>' : '') +
       (photos.length ? '<div class="thumbs">' + photos.map(function (u, i) {
         return '<button type="button" data-photo="' + esc(no) + ':' + i + '" aria-label="첨부 사진 ' + (i + 1) + ' 크게 보기">' +
           '<img src="' + esc(u) + '" alt="첨부 사진 ' + (i + 1) + '"></button>';

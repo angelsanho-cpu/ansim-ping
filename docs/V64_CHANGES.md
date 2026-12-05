@@ -44,7 +44,7 @@
 
 - `public.support_admin_cfg(k, v)` — `k='admin_hash'`, SHA-256 hex. RLS + 권한 회수(직접 접근 차단)
 - `public.support__admin_ok(hash)` — 내부 확인용, 실행 권한 회수
-- `public.support_admin_list(p_admin_hash, p_app, p_status)` — 비밀번호 불일치 시 `42501`, 최신 100건
+- `public.support_admin_list(p_admin_hash, p_app, p_status)` — 비밀번호 불일치 시 `42501`, 최신 100건 · 사진은 최신 것부터 합계 8MB까지만 담고 나머지는 `photosHidden`(글·기기 정보는 그대로)로 응답 크기 보호
 - `public.support_admin_reply(p_admin_hash, p_no, p_reply, p_status)` — `no` 기준 답변·상태 저장(2000자), 없으면 `false`
 - 접수·내 문의·1건 조회·30일 정리는 작심삼공일의 기존 함수를 그대로 사용(덮어쓰지 않음)
 
