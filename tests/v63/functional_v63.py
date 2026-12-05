@@ -244,12 +244,15 @@ def main():
         pg.wait_for_timeout(400)
         before = pg.evaluate("() => localStorage.getItem('ansim:dark')")
         sw = pg.query_selector('[data-a="dark-toggle"]')
+        # v6.5: 설정이 접힌 구역(<details>) 안으로 들어갔습니다 — 먼저 펼친 뒤 누릅니다
+        pg.evaluate("() => { const e=document.querySelector('[data-a=\"dark-toggle\"]'); const d=e && e.closest('details'); if (d) d.open = true; }")
         if sw:
             sw.click(force=True)
             pg.wait_for_timeout(500)
         after = pg.evaluate("() => localStorage.getItem('ansim:dark')")
         toast = pg.inner_text('#toast')
-        check('T4 보기 전용은 설정을 바꿀 수 없다', before == after and '보기 전용' in toast, f'{before}/{after}/{toast}')
+        # v6.5: 보기 전용 화면은 쓰기 버튼을 아예 숨깁니다(1-6). 숨겼거나, 보여도 눌러서 바뀌지 않으면 통과
+        check('T4 보기 전용은 설정을 바꿀 수 없다', before == after and (sw is None or '보기 전용' in toast), f'{before}/{after}/{toast}/btn={sw is not None}')
         c.close()
 
         c, pg = new_page(b, mode='view')

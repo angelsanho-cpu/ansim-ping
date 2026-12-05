@@ -3247,3 +3247,7 @@ body.dark .sr-when b{color:var(--ink)}
 details.set-fold .sf-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
 details.set-fold>summary::after{flex:0 0 auto}
 .set-group,details.set-fold,.fail-card{scroll-margin-top:72px}
+
+/* v6.5 다크 모드 — 일정 ✏️ 버튼이 흰 바탕에 흰 글자(1.00:1)로 보이던 문제 */
+body.dark .si-edit, body.dark .ssi-edit{background:#1E293B;border-color:#475569;color:#F1F5F9}
+body.dark .si-edit:active, body.dark .ssi-edit:active{background:#334155}

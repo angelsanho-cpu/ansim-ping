@@ -17,22 +17,23 @@
    - v6.2: 작심 교차 검토·2차 점검 — 표 직접 쓰기 경로 제거, 클릭재킹 방지, 최소 13px, 보기 전용 새 기기 잠김, 접근성·문구 (정적 자원 v=82, 캐시 ansim-v62-1)
    - v6.3: 출시 직전 — 거절 기록 분리, 약국 열쇠 소거, 방 대상 확인, 보기 열쇠(서버 차단), 입원·외박, 다크 모드 대비, 외부 글꼴 제거 (정적 자원 v=85, 캐시 ansim-v63-1)
    - v6.4: 1:1 오류 문의(사진 2장, 30일 자동 삭제) · 처리방침 정리 (정적 자원 v=86, 캐시 ansim-v64-1)
+   - v6.5: 3허브×10회 점검·1:1 문의·관리자 보안·작심/트래블콘솔 교차 피드백 반영 (정적 자원 v=87, 캐시 ansim-v65-1)
    - v5.4: 카메라에서 돌아올 때 사진이 끊기지 않게 (화면 밖 고정 입력칸, 정적 자원 v=71)
    - v5.5: 푸시 구독 저장 매개변수(p_p256dh)·설정 저장 바·전수 점검 반영 (정적 자원 v=72)
    - 새 버전을 배포하면 CACHE 이름을 올려 예전 캐시를 지웁니다
    ========================================================= */
-var CACHE = 'ansim-v64-1';
+var CACHE = 'ansim-v65-1';
 var ASSETS = [
   './',
   './index.html',
-  './app.js?v=86',
-  './style.css?v=86',
+  './app.js?v=87',
+  './style.css?v=87',
   './manifest.webmanifest',
   './privacy.html',
   './help.html',
-  './boot.js?v=86',
+  './boot.js?v=87',
   './print-kit.html',
-  './print-kit.js?v=86',
+  './print-kit.js?v=87',
   './icon-192.png',
   './icon-512.png',
   './icon-512-maskable.png'
@@ -109,6 +110,8 @@ self.addEventListener('notificationclick', function (e) {
   var abs;
   /* 앱 껍데기 기준으로 주소를 만듭니다 (sw.js 기준이면 sw.js?room=… 이 됩니다) */
   try { abs = new URL(target, self.registration.scope).href; } catch (err) { abs = self.location.origin + '/'; }
+  /* v6.5 자녀 T104 알림 속 주소가 다른 사이트면 열지 않고 앱 첫 화면으로 */
+  try { if (new URL(abs).origin !== self.location.origin) abs = self.registration.scope; } catch (err) { abs = self.registration.scope; }
   /* v6.1 앱 안 알람(열어 둔 탭에서 울린 것)은 새로 불러오지 않고 그 탭만 앞으로 */
   var onlyFocus = !!(e.notification.data && e.notification.data.focus);
   e.waitUntil(

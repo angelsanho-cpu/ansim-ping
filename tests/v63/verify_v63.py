@@ -82,8 +82,8 @@ has('9. 한국어 음성 확인·안내', app, 'function koVoiceOk', '한국어 
 has('10. 스위치 44px 터치 영역', css, '.switch::before{content:"";position:absolute;inset:-6px -4px}')
 has('11. 다크 모드 보정 블록', css, 'v6.3 다크 모드', 'body.dark .tabs{background:#182335}', 'body.dark .chipbtn.on')
 has('12. 인쇄 키트 오프라인 안내', 'print-kit.html', '인터넷이 끊겨도 인쇄할 수 있어요')
-has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=86'")
-has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지 번호는')
+has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=87'")
+has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지는')
 has('15. 보기 열쇠 만들기 버튼', app, 'view-key-make')
 has('15. 보기 화면 서버 차단 안내', app, '서버에서도 바꿀 수 없게 막혀 있어요')
 has('16. 실패 사유 표시', app, 'function failReason', '보기 전용 열쇠', '링크 권한 만료')
@@ -92,12 +92,12 @@ has('18. 꺼짐 표시 다크 대응(app)', app, 'class="v-off"')
 has('18. 꺼짐 표시 다크 대응(css)', css, '.v-off{color:var(--muted)')
 
 # ---------- 버전·캐시 ----------
-has('버전 v6.4', app, "var BUILD = 'v6.4';", "var BUILD_AT = '2026-12-05';")
+has('버전 v6.5', app, "var BUILD = 'v6.5';", "var BUILD_AT = '2026-12-05';")
 has('정책 판 갱신', app, "var POLICY_VER = '2026-12-05';")
 for f in ['index.html', 'sw.js', 'print-kit.html']:
-    has(f'{f}: 정적 자원 v=86', f, '?v=86')
+    has(f'{f}: 정적 자원 v=87', f, '?v=87')
 hasnot('남은 v=84 없음', 'index.html', '?v=84')
-has('서비스 워커 캐시 v64', 'sw.js', "var CACHE = 'ansim-v64-1';")
+has('서비스 워커 캐시 v65', 'sw.js', "var CACHE = 'ansim-v65-1';")
 has('인쇄 키트 v6.3 표기', 'print-kit.html', 'v6.3')
 
 # ---------- 조사·오타 전수 (리터럴 문장) ----------

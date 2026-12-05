@@ -337,12 +337,14 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-app]'), function (b) {
       b.addEventListener('click', function () {
         if (S.app === b.getAttribute('data-app')) return;
+        if (S.loading) { toast('불러오는 중이에요 — 잠시 뒤 눌러 주세요'); return; }
         S.app = b.getAttribute('data-app'); loadList();
       });
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-st]'), function (b) {
       b.addEventListener('click', function () {
         if (S.st === b.getAttribute('data-st')) return;
+        if (S.loading) { toast('불러오는 중이에요 — 잠시 뒤 눌러 주세요'); return; }
         S.st = b.getAttribute('data-st'); loadList();
       });
     });

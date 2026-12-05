@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.4';
+  var BUILD = 'v6.5';
   var BUILD_AT = '2026-12-05';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -6164,7 +6164,7 @@
     if (slots.length) html += '<div class="footnote" style="text-align:left">' + (isToday
       ? '정규 약 체크는 요양보호사·어르신 화면에서 해요. 혈압·혈당·사진 약은 여기서도 적을 수 있어요.'   /* v6.5 자녀 1-8·T25 */
       : '지난 날짜는 여기서 눌러 보완 체크할 수 있어요.') +
-      (function () { var pc2 = pouchCfg(st), tr2 = pouchTrack(st); return (pc2.on && !tr2.empty) ? '<br>지금 드실 약포지 번호는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>예요 (약포지에 인쇄된 번호와 같아요).' : ''; })() + '</div>';
+      (function () { var pc2 = pouchCfg(st), tr2 = pouchTrack(st); return (pc2.on && !tr2.empty) ? '<br>지금 드실 약포지는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>번이에요 (약포지에 인쇄된 번호와 같아요).'   /* v6.5 자녀 T84 조사 */ : ''; })() + '</div>';
     html += '</div>';
 
     html += quickVitals(st, day);
