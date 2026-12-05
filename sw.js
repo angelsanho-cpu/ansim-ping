@@ -153,6 +153,7 @@ self.addEventListener('fetch', function (e) {
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== location.origin) return;   /* Supabase·ntfy는 캐시하지 않음 */
   if (url.pathname.indexOf('/rest/') >= 0 || url.pathname.indexOf('/rpc/') >= 0) return;
+  if (/\/admin(\.html|\.js)?$/.test(url.pathname)) return;   /* v6.5 관리자 화면은 캐시하지 않음 */
 
   /* 화면 이동: 네트워크 우선 → 실패하면 그 주소의 캐시 → 앱 껍데기.
      방 주소(?room=…#k=)는 캐시에 쌓지 않습니다(열쇠가 캐시 키에 남지 않게). */

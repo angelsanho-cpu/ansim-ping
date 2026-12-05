@@ -1133,10 +1133,12 @@
       else if (op.v) day.slots[op.slot] = { t: op.t, p: (op.p == null ? null : op.p), bf: !!op.bf, pt: (op.pt == null ? null : op.pt), by: String(op.by || ''), cf: cf, ed: edited ? (op.t || 0) : 0, eby: edited ? String(op.by || '') : '', sv: op.sv || 0 };
       else delete day.slots[op.slot];
     } else if (k === 'prn') {
-      var cur = day.prn[op.id] || { n: 0, t: null };
+      /* v6.5 대상 약은 m(옛 기록은 id) — id 는 기록마다 새로 만들어 두 번째 기록이 버려지지 않게 */
+      var pk = op.m || op.id;
+      var cur = day.prn[pk] || { n: 0, t: null };
       cur.n = Math.max(0, cur.n + (op.delta || 0));
       if (op.delta > 0) cur.t = op.t;
-      day.prn[op.id] = cur;
+      day.prn[pk] = cur;
     } else if (k === 'mood') {
       day.mood = op.v ? { v: op.v, t: op.t } : null;
     } else if (k === 'chips') {
@@ -1144,8 +1146,9 @@
     } else if (k === 'memo') {
       day.memo = op.v || '';
     } else if (k === 'task') {
-      if (op.v) day.tasks[op.id] = op.t;
-      else delete day.tasks[op.id];
+      var tk = op.m || op.id;
+      if (op.v) day.tasks[tk] = op.t;
+      else delete day.tasks[tk];
     } else if (k === 'handover') {
       /* v3.6 요양보호사의 오늘의 인수인계 한 줄 */
       day.handover = op.v ? { v: String(op.v).slice(0, 80), t: op.t || 0 } : null;
@@ -1411,7 +1414,7 @@
     }
     if (op.k === 'prn') {
       var nm = '필요시 약';
-      (st.cfg.prn || []).forEach(function (p) { if (p.id === op.id) nm = p.label; });
+      (st.cfg.prn || []).forEach(function (p) { if (p.id === (op.m || op.id)) nm = p.label; });
       return nm + ' ' + (op.delta > 0 ? '복용 기록' : '기록 취소');
     }
     if (op.k === 'mood') {
@@ -1431,7 +1434,7 @@
     }
     if (op.k === 'task') {
       var title = '일정';
-      (st.sched || []).forEach(function (s) { if (s.id === op.id) title = s.title; });
+      (st.sched || []).forEach(function (s) { if (s.id === (op.m || op.id)) title = s.title; });
       return title + ' ' + (op.v ? '완료 체크' : '체크 취소');
     }
     if (op.k === 'handover') return '인수인계: ' + (op.v || '지움');
@@ -4668,7 +4671,7 @@
     html += '</div>';
     html += '<div class="segs">';
     if (slots.length) {
-      slots.forEach(function (s) { html += '<div class="seg' + (d.slots[s.id] ? ' on' : '') + '" title="' + s.label + '"></div>'; });
+      slots.forEach(function (s) { var sr = d.slots[s.id]; html += '<div class="seg' + (sr ? (sr.skip ? ' skip' : ' on') : '') + '" title="' + s.label + '"></div>'; });
     } else {
       html += '<div class="seg" style="flex:1"></div>';
     }
@@ -4680,7 +4683,7 @@
     if (skipS.length) {
       html += '<div class="tsum-skip">✕ 못 먹음 · ' + skipS.map(function (s) { return s.label + (d.slots[s.id].reason ? '(' + esc(d.slots[s.id].reason) + ')' : ''); }).join(' · ') + '</div>';
     }
-    if (tr.cfg.on && !tr.empty && isToday) {
+    if (tr.cfg.on && !tr.empty && isToday && slots.length) {
       html += '<div class="kv"><span class="k">약포지</span><span class="v"><b class="tsum-pouch">' + padTo(tr.next, tr.cfg.total) + '</b> / ' + tr.cfg.total + ' 번</span></div>';
     }
     if (lastV) {
@@ -4809,9 +4812,9 @@
     }
     return '<div class="card handover"><h3>📝 ' + title +
       '<button type="button" class="ho-close" data-a="ho-toggle" aria-expanded="true">접기</button></h3>' +
-      '<input class="memo ho-inp" id="handover" type="text" maxlength="80" placeholder="예: 점심 식사 절반 드심, 컨디션 좋음" value="' + esc(ho && ho.v ? ho.v : '') + '">' +
+      '<input class="memo ho-inp" id="handover" type="text" maxlength="80" aria-label="오늘 인수인계" placeholder="예: 점심 식사 절반 드심, 컨디션 좋음" value="' + esc(App.hoDraft != null ? App.hoDraft : (ho && ho.v ? ho.v : '')) + '">' +
       '<div class="ho-chips">' +
-        ['식사 잘하심', '식사 절반 드심', '컨디션 좋음', '잠 못 주무심', '배변 정상', '수면 부족'].map(function (c) {
+        ['식사 잘하심', '식사 절반 드심', '컨디션 좋음', '잠 못 주무심', '배변 정상', '식사 거부'].map(function (c) {
           return '<button type="button" class="chipbtn" data-a="ho-chip" data-v="' + esc(c) + '">+ ' + esc(c) + '</button>';
         }).join('') +
       '</div>' +
@@ -4971,7 +4974,15 @@
     }
     if (!slots.length) {
       if (pausedOn(cfg, day)) html += pauseScreen(st, day, 'care');
-      else html += '<div class="card"><div class="empty">[⚙️ 설정]에서 복약 시간을 켜 주세요.</div></div>';
+      else if (rxStopOf(cfg) && String(day) >= rxStopOf(cfg)) {
+        /* v6.5 가족이 복약을 중단한 방 — '설정에서 켜라'가 아니라 약을 드리지 말라고 분명히 */
+        html += '<div class="card rx-stop-card"><h3>⏸ 복약을 중단했어요</h3>' +
+          '<div class="rac-s">가족이 <b>' + fmtShort(rxStopOf(cfg)) + '</b>부터 복약을 중단했어요. <b>정해진 약은 드리지 마세요.</b></div>' +
+          '<div class="footnote" style="text-align:left">새 처방을 받았다면 가족이 [다시 시작]을 눌러야 칸이 다시 생겨요.</div>' +
+          (roleNow(st) === 'caregiver' ? '<div class="btn-row"><button type="button" class="btn-ghost" data-a="ask-family-note" data-v="stop">가족에게 확인 부탁하기</button></div>' : '') +
+        '</div>';
+      }
+      else html += '<div class="card"><div class="empty">' + (roleNow(st) === 'family' ? '[⚙️ 설정]에서 복약 시간을 켜 주세요.' : '아직 복약 시간이 없어요 — 가족이 설정에서 켜면 여기에 보여요.') + '</div></div>';
     } else {
       if (pc.on && isToday) html += pouchHero(st);
       html += '<div class="grid2">';
@@ -4979,9 +4990,10 @@
         var rec = d.slots[s.id];
         var meal = cfg.slots[s.id].meal;
         var stq = (!rec && isToday) ? slotState(cfg, s.id) : null;
+        /* v6.5 사유는 사람이 적은 글 — 반드시 esc (가짜 링크·버튼이 그려지지 않게) · 누가 남겼는지도 함께 */
         var doneTxt = rec
           ? (rec.skip
-            ? '못 먹음' + (rec.reason ? ' · ' + rec.reason : '')
+            ? '못 드심' + (rec.reason ? ' · ' + esc(rec.reason) : '') + (rec.by ? ' · ' + roleName(rec.by) : '')
             : (rec.bf ? '보완 기록' : (rec.p ? '<span class="dp">' + pouchShort(rec.p, rec.pt || pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료')))
           : (stq ? stq.text : (isToday ? '체크 전' : '눌러서 보완'));
         var phRec = dayPhoto(d, s.id);
@@ -4996,6 +5008,7 @@
           '<span class="dose-st">' + doneTxt + '</span>' +
           (rec && rec.cf ? '<span class="dose-cf">동시 기록</span>' : '') +
           (rec && rec.ed ? '<span class="dose-cf edit">수정됨</span>' : '') +
+          (rec && slotFailed(day, s.id) ? '<span class="dose-fail">⚠️ 가족에게 안 감</span>' : '') +
         '</button>';
         /* v5.1 켰을 때만 사진 버튼 — 찍은 사진이 있으면 언제나 썸네일(크게 보기) */
         if (phOn || phRec) {
@@ -5005,6 +5018,7 @@
         html += '</div>';
       });
       html += '</div>';
+      html += cgSkipPanel(st, day, slots, d);
       if (isToday && slots.length && doneN === slots.length) html += allDoneBanner(st, d);
       if (isToday) html += pouchGuide(st, d, slots);
       if (isToday) html += '<div class="footnote sec-dose-tip">완료된 약은 <b>한 번 더</b> 눌러야 취소돼요 (장갑 낀 손·오터치 방지).</div>';
@@ -6607,7 +6621,8 @@
     } else if (where === 'senior') {
       html += '<button type="button" class="sr-next" style="margin-top:10px" data-a="sr-settings">가족이 정한 쉬는 기간이에요</button>';
     } else {
-      html += '<div class="pc-foot">가족이 정한 기간이에요. 바꿀 일이 있으면 [가족에게 확인 부탁하기]로 알려 주세요.</div>';
+      html += '<div class="pc-foot">가족이 정한 기간이에요. 바꿀 일이 있으면 가족에게 알려 주세요.</div>' +
+        (viewOnly(st) ? '' : '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn-ghost" data-a="ask-family-note" data-v="pause">가족에게 확인 부탁하기</button></div>');
     }
     return html + '</div>';
   }
@@ -6615,7 +6630,7 @@
   function pauseBand(st) {
     var p = pauseOf(st.cfg);
     if (!p.on || !pausedOn(st.cfg, dayKey())) return '';
-    return '<div class="netbar wait" role="status"><span>🏥 ' + esc(pauseWhyLabel(p.why)) + ' 기간이에요 (' + fmtShort(p.from) + '~' + fmtShort(p.to) + ') — 약 기록·알림을 세지 않아요</span></div>';
+    return '<div class="netbar wait" role="status"><span>' + (p.why === 'hosp' ? '🏥' : p.why === 'out' ? '✈️' : '🩺') + ' ' + esc(pauseWhyLabel(p.why)) + ' 기간이에요 (' + fmtShort(p.from) + '~' + fmtShort(p.to) + ') — 약 기록·알림을 세지 않아요</span></div>';
   }
 
   /* v5.9 초대 링크 유효기간 — 방 주인이 고르면 바로 저장 */
@@ -9061,7 +9076,7 @@
     }
 
     /* v3.6 오늘의 인수인계 한 줄 */
-    if (a === 'ho-toggle') { App.hoOpen = !App.hoOpen; render(); return; }
+    if (a === 'ho-toggle') { App.hoOpen = !App.hoOpen; if (!App.hoOpen) App.hoDraft = null; render(); return; }
     if (a === 'ho-open') {
       App.hoOpen = true;
       render();
@@ -9076,17 +9091,21 @@
       var hoV = (hoEl ? hoEl.value : '').replace(/\s+/g, ' ').trim().slice(0, 80);
       Sync.send({ k: 'handover', date: curDay(), t: opStamp(curDay()), v: hoV });
       App.hoOpen = false;
+      App.hoDraft = null;
       toast(hoV ? '인수인계를 저장했어요 — 자녀 화면에 바로 보여요' : '인수인계 메모를 지웠어요');
       render();
       return;
     }
     if (a === 'ho-chip') {
-      var hoCur = (st.days[curDay()] && st.days[curDay()].handover && st.days[curDay()].handover.v) || '';
+      /* v6.5 칩은 입력칸에 적던 글 뒤에만 붙입니다 — 저장은 [저장]을 누를 때만 (적던 글이 사라지지 않게) */
+      var hoInp = document.getElementById('handover');
+      var hoCur = hoInp ? hoInp.value : (App.hoDraft || '');
       if (hoCur.indexOf(v) >= 0) { toast('이미 적혀 있어요'); return; }
-      var hoNext = (hoCur ? hoCur.replace(/[\s,]+$/, '') + ', ' : '') + v;
-      Sync.send({ k: 'handover', date: curDay(), t: opStamp(curDay()), v: hoNext.slice(0, 80) });
-      toast('한 줄 더했어요');
-      render();
+      var hoNext = (hoCur.trim() ? hoCur.replace(/[\s,]+$/, '') + ', ' : '') + v;
+      if (hoNext.length > 80) { toast('80자까지 적을 수 있어요 — 조금 줄여 주세요', 2600); return; }
+      App.hoDraft = hoNext;
+      if (hoInp) hoInp.value = hoNext;
+      toast('더했어요 — [저장]을 눌러 주세요');
       return;
     }
 
@@ -9311,8 +9330,8 @@
         var prev = { t: rec.t, p: rec.p, pt: rec.pt, bf: rec.bf };
         Sync.send({ k: 'slot', date: vday, slot: v, v: false, by: byRole });
         snack((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + '약 체크를 취소했어요', '되돌리기', function () {
-          /* 되돌리기 op는 지금 시각으로 보내야 취소 op보다 뒤에 정렬됩니다 */
-          Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: prev.p == null ? null : prev.p, pt: prev.pt == null ? null : prev.pt, t: Date.now(), bf: !!prev.bf, by: byRole });
+          /* v6.5 되돌리기는 원래 복용 시각(prev.t)을 그대로 — 순서는 기록한 시각(rt)으로 정렬되므로 취소 op보다 뒤에 적용됩니다 */
+          Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: prev.p == null ? null : prev.p, pt: prev.pt == null ? null : prev.pt, t: prev.t || Date.now(), bf: !!prev.bf, by: byRole });
           toast('체크를 되돌렸어요');
         });
         return;
@@ -9482,6 +9501,51 @@
       return;
     }
     /* ================= v6.0 ================= */
+    /* v6.5 요양보호사 → 가족 확인 부탁 (복약 중단·쉬는 기간) — 문구를 단톡방에 붙여 보냅니다 */
+    if (a === 'ask-family-note') {
+      var afWho = st.cfg.elder ? whoOf(st) + ' ' : '';
+      var afTxt = v === 'pause'
+        ? '[안심핑] ' + afWho + '쉬는 기간(' + fmtShort(pauseOf(st.cfg).from) + '~' + fmtShort(pauseOf(st.cfg).to) + ')이 맞는지 확인 부탁드려요. 바뀌었으면 안심핑 설정에서 고쳐 주세요.'
+        : '[안심핑] ' + afWho + '복약이 ' + fmtShort(rxStopOf(st.cfg)) + '부터 중단돼 있어요. 계속 쉬는 게 맞는지 확인 부탁드려요. 다시 드려야 하면 안심핑에서 [다시 시작]을 눌러 주세요.';
+      shareText(afTxt, '확인 부탁 문구를 복사했어요 — 가족 단톡방에 붙여 보내세요');
+      return;
+    }
+    /* v6.5 요양보호사 '못 드심' 기록 — 거부·구토·주무심 등 사유와 함께 (복약 완료로 세지 않음) */
+    if (a === 'cg-skip-open') { App.cgSkip = { day: curDay(), slot: '' }; render(); return; }
+    if (a === 'cg-skip-close') { App.cgSkip = null; render(); return; }
+    if (a === 'cg-skip-slot') { if (App.cgSkip) App.cgSkip.slot = v; render(); return; }
+    if (a === 'cg-skip-reason') {
+      var cgs = App.cgSkip;
+      if (!cgs) return;
+      var cgDay = cgs.day || curDay();
+      var cgD = st.days[cgDay] || emptyDay();
+      var cgCand = activeSlots(st.cfg, cgDay).filter(function (s) { return !cgD.slots[s.id]; });
+      var cgSlot = cgs.slot || (cgCand.length === 1 ? cgCand[0].id : '');
+      if (!cgSlot) { toast('어느 약인지 먼저 골라 주세요'); return; }
+      if (cgD.slots[cgSlot]) { toast('이미 기록된 약이에요 — 칸을 두 번 눌러 취소한 뒤 다시 해 주세요', 3600); App.cgSkip = null; render(); return; }
+      var cgBy = roleNow(st);
+      var cgToday = cgDay === dayKey();
+      Sync.send({ k: 'slot', date: cgDay, slot: cgSlot, v: 'skip', reason: String(v || '').slice(0, 30), t: opStamp(cgDay, cgSlot), by: cgBy });
+      App.cgSkip = null;
+      if (cgToday) pushWebNotify(st, 'skip', { slot: cgSlot, label: slotLabel(cgSlot), who: pushWho(st) });
+      snack((cgToday ? '' : fmtShort(cgDay) + ' ') + slotLabel(cgSlot) + '약 못 드심으로 기록했어요', '되돌리기', function () {
+        Sync.send({ k: 'slot', date: cgDay, slot: cgSlot, v: false, by: cgBy });
+        toast('기록을 되돌렸어요');
+      });
+      render();
+      return;
+    }
+    /* v6.5 오늘 화면의 '전달 안 된 기록' 띠 → 설정의 자세한 목록으로 */
+    if (a === 'failed-more') {
+      App.tab = 'settings';
+      App.cfgDraft = clone(st.cfg);
+      App.cfgSig = JSON.stringify(st.cfg || {});
+      App.cfgInputs = {};
+      render();
+      var fcEl = document.querySelector('.fail-card');
+      if (fcEl) { try { fcEl.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch (e) { fcEl.scrollIntoView(); } }
+      return;
+    }
     if (a === 'rx-ask-family') {
       shareText('[안심핑] ' + (st.cfg.elder ? whoOf(st) + ' ' : '') + '처방 기간(' + fmtShort(rxEndOf(st.cfg)) + '까지)이 지났어요. 계속 드실지 약국에 확인하고 안심핑에서 [계속 먹어요/중단]을 눌러 주세요.',
         '확인 부탁 문구를 복사했어요 — 가족 단톡방에 붙여 보내세요');
@@ -9753,11 +9817,11 @@
 
     if (a === 'prn') {
       var pday = curDay();
-      Sync.send({ k: 'prn', date: pday, t: opStamp(pday), id: v, delta: 1 });
+      Sync.send({ k: 'prn', date: pday, t: opStamp(pday), m: v, delta: 1 });
       return;
     }
     if (a === 'prnundo') {
-      Sync.send({ k: 'prn', date: curDay(), id: v, delta: -1 });
+      Sync.send({ k: 'prn', date: curDay(), m: v, delta: -1 });
       return;
     }
     if (a === 'mood') {
@@ -9772,7 +9836,7 @@
       return;
     }
     if (a === 'task') {
-      Sync.send({ k: 'task', date: curDay(), t: opStamp(curDay()), id: v, v: !d.tasks[v] });
+      Sync.send({ k: 'task', date: curDay(), t: opStamp(curDay()), m: v, v: !d.tasks[v] });
       return;
     }
 
@@ -10194,6 +10258,8 @@
   document.addEventListener('input', function (e) {
     var el = e.target;
     if (!el || !el.id) return;
+    /* v6.5 인수인계 — 다른 기록으로 화면이 다시 그려져도 적던 글이 남게 */
+    if (el.id === 'handover') { App.hoDraft = el.value; return; }
     /* v6.4 1:1 오류 문의 — 사진을 넣어 화면이 다시 그려져도 적은 글이 남게 */
     if (el.id === 'supTitle' || el.id === 'supBody') {
       var ss0 = supportState();

@@ -26,7 +26,7 @@
   h1 small{display:block;font-size:13px;color:var(--muted);font-weight:700;letter-spacing:0;margin-top:2px}
   .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
   .top .sp{flex:1}
-  .badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:900;border:1px solid transparent}
+  .badge{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:900;border:1px solid transparent}
   .badge.ansim{background:var(--green-soft);color:var(--green-deep);border-color:#A7F3D0}
   .badge.jaksim{background:#FFF7ED;color:#9A3412;border-color:#FED7AA}
   .badge.open{background:var(--amber-soft);color:var(--amber);border-color:#FCD34D}
@@ -45,14 +45,14 @@
   .btn:active{transform:scale(.98)}
   .btn.primary{background:var(--green);border-color:var(--green);color:#fff}
   .btn.ghost{background:var(--surface)}
-  .btn.sm{min-height:40px;padding:0 12px;font-size:14px}
+  .btn.sm{min-height:44px;padding:0 12px;font-size:14px}
   .btn:disabled{opacity:.55;cursor:default}
   .row{display:flex;gap:8px;flex-wrap:wrap}
   .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0}
   .seg{display:inline-flex;background:#EDF1F6;border-radius:12px;padding:3px;gap:2px}
-  .seg button{border:0;background:none;border-radius:9px;min-height:40px;padding:0 13px;font-weight:800;font-size:14.5px;color:#516176;cursor:pointer}
+  .seg button{border:0;background:none;border-radius:9px;min-height:44px;padding:0 13px;font-weight:800;font-size:14.5px;color:#516176;cursor:pointer}
   .seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.14)}
-  .seg-lab{font-size:12.5px;font-weight:900;color:var(--muted);margin-right:2px}
+  .seg-lab{font-size:13px;font-weight:900;color:var(--muted);margin-right:2px}
   .count{color:var(--muted);font-size:14px;font-weight:800;margin-left:auto}
   .err{background:var(--red-soft);border:1px solid #FCA5A5;color:var(--red);border-radius:12px;padding:10px 12px;font-size:14.5px;font-weight:700;margin:10px 0}
   .ok{background:var(--green-soft);border:1px solid #A7F3D0;color:var(--green-deep);border-radius:12px;padding:10px 12px;font-size:14.5px;font-weight:700;margin:10px 0}
@@ -65,7 +65,7 @@
   .t-title{font-size:17px;font-weight:900;letter-spacing:-.01em}
   .t-body{white-space:pre-wrap;font-size:15px}
   .t-body.clamp{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
-  .more{border:0;background:none;color:var(--blue);font-weight:800;font-size:13.5px;padding:0;cursor:pointer;text-align:left;min-height:32px}
+  .more{border:0;background:none;color:var(--blue);font-weight:800;font-size:13.5px;padding:0;cursor:pointer;text-align:left;min-height:44px}
   .thumbs{display:flex;gap:8px;flex-wrap:wrap}
   .thumbs button{padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:none;cursor:zoom-in;width:86px;height:86px}
   .thumbs img{width:100%;height:100%;object-fit:cover;display:block}
@@ -76,7 +76,7 @@
   .meta-grid .ua{word-break:break-all}
   .replybox{border-top:1px solid var(--line);padding-top:10px}
   .reply-view{background:var(--green-soft);border:1px solid #A7F3D0;border-radius:10px;padding:10px 12px;font-size:14.5px;white-space:pre-wrap;margin-bottom:8px}
-  .reply-view b{display:block;font-size:12.5px;color:var(--green-deep);margin-bottom:2px}
+  .reply-view b{display:block;font-size:13px;color:var(--green-deep);margin-bottom:2px}
   .muted{color:var(--muted)}
   .empty{padding:40px 16px;text-align:center;color:var(--muted)}
   .empty b{display:block;font-size:17px;color:var(--ink);margin-bottom:4px}
@@ -88,7 +88,7 @@
   .pwgen{padding:18px;margin-top:18px}
   .pwgen h3{margin:0 0 6px;font-size:16px}
   .pwgen p{margin:0 0 12px;color:var(--muted);font-size:13.5px}
-  pre.sql{background:#0F172A;color:#E2E8F0;border-radius:10px;padding:12px;font-size:12.5px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:10px 0}
+  pre.sql{background:#0F172A;color:#E2E8F0;border-radius:10px;padding:12px;font-size:13px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:10px 0}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0F172A;color:#fff;padding:11px 16px;border-radius:999px;font-size:14px;font-weight:800;opacity:0;pointer-events:none;transition:opacity .18s;z-index:60;max-width:90vw;text-align:center}
   .toast.on{opacity:1}
 </style>
@@ -96,6 +96,6 @@
 <body>
 <div class="wrap" id="app"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="admin.js?v=1"></script>
+<script src="admin.js?v=2"></script>
 </body>
 </html>
