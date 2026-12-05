@@ -44,7 +44,13 @@
   function bigLevel() { var v = lsGet(devKey('big')); return v === '2' ? 2 : v === '1' ? 1 : 0; }
   function bigText() { return bigLevel() > 0; }
   /* v5.9 다크 모드 · 음성 안내 · 화면 꺼짐 방지 — 모두 이 기기에만 */
-  function darkOn() { return lsGet('ansim:dark') === '1'; }
+  /* v6.5 직접 고른 적이 없으면 폰의 다크 모드 설정을 따릅니다 (앱에서 켜고 끄면 '1'/'0'으로 고정) */
+  function darkOn() {
+    var v = lsGet('ansim:dark');
+    if (v === '1') return true;
+    if (v === '0') return false;
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
+  }
   function ttsOn() { return lsGet(devKey('tts')) === '1'; }
   function wakeOn() { return lsGet(devKey('wake')) === '1'; }
   function say(text) {
@@ -125,7 +131,8 @@
   }
   function recoveryCode(st) {
     var tk = tokensOf(st || App.st), room = Sync.room;
-    if (!room || !tk.f) return '';
+    /* v6.5 보기 전용 화면·가려진 열쇠(~)에서는 복구 코드를 만들지 않습니다 */
+    if (!room || !tk.f || tk.f === '~' || viewOnly(st || App.st)) return '';
     var body = (room + tk.f).toUpperCase();
     var full = body + rcCheck(room, tk.f).toUpperCase();
     return full.replace(/(.{4})(?=.)/g, '$1-');
@@ -1640,8 +1647,12 @@
     'cs-ok': 1, 'pin-key': 1, 'pin-del': 1, 'bio-unlock': 1, 'pin-forgot': 1,
     'sw-refresh': 1, 'sw-off': 1, 'inapp-off': 1, 'skew-off': 1, 'stale-off': 1, 'open-browser': 1,
     /* v6.4 1:1 오류 문의 — 보기 전용으로 링크를 받은 사람도 오류를 알릴 수 있게 */
-    'support-open': 1, 'sup-cat': 1, 'sup-photo-del': 1, 'sup-send': 1, 'sup-refresh': 1
+    'support-open': 1, 'sup-cat': 1, 'sup-photo-del': 1, 'sup-send': 1, 'sup-refresh': 1,
+    /* v6.5 전달 안 된 기록 띠 [자세히] · 가족에게 확인 부탁(문구 복사만) */
+    'failed-more': 1, 'ask-family-note': 1
   };
+  /* v6.5 요양보호사 링크로는 막는 동작 — 성함·약 설정 저장, 쉬는 기간, 초대 기한, 방 초기화 */
+  var CG_FAMILY_ONLY = { savecfg: 1, 'pause-save': 1, 'pause-off': 1, 'invite-exp': 1, 'room-purge': 1 };
 
   /* ---------------- v3.2 캘린더(.ics) 내보내기 ---------------- */
   function icsEsc(t) {
@@ -2447,7 +2458,7 @@
         if (App.k) return;
         var t = Date.now();
         var cfg = clone(DEFAULT_CONFIG);
-        cfg.tokens = { s: randToken(10), c: randToken(10), f: randToken(10) };
+        cfg.tokens = { s: randToken(10), c: randToken(10), f: randToken(10), v: randToken(10) };
         /* v5.9 추천 링크(?ref=)로 들어왔으면 방에 소개 경로를 남깁니다 */
         var ref0 = lsGet('ansim:ref');
         if (ref0) cfg.ref = ref0;
@@ -2724,7 +2735,7 @@
   /* 새 방 만들기 — 동의 후, 전용 토큰 링크로 바로 들어갑니다 (tokenOnly 기본 켜짐) */
   function createRoom() {
     var id = randToken(8);
-    var tk = { s: randToken(10), c: randToken(10), f: randToken(10) };
+    var tk = { s: randToken(10), c: randToken(10), f: randToken(10), v: randToken(10) };
     var cfg = clone(DEFAULT_CONFIG);
     cfg.tokens = tk;
     cfg.tokenOnly = true;
@@ -2764,7 +2775,8 @@
   /* v4.9 대기 큐에 쌓인 가장 오래된 기록 시각 — '왜 안 보이지'를 풀어 줍니다 */
   function queueOldest() {
     var t = 0;
-    Sync.queue.forEach(function (o) { if (o && o.t && (!t || o.t < t)) t = o.t; });
+    /* v6.5 실제로 누른 시각(rt) — 지난 날짜 보완은 t 가 그날 약 시각이라 헷갈렸습니다 */
+    Sync.queue.forEach(function (o) { var at = o && (o.rt || o.t); if (at && (!t || at < t)) t = at; });
     return t;
   }
   /* v4.9 새 버전이 준비되면 화면에서 바로 새로고침 */
@@ -3009,9 +3021,12 @@
     /* v4.9 큰 글씨 모드 — 이 기기에서 켜면 화면 전체가 커지고 버튼·약포지 번호가 잘리지 않게 조정합니다.
        v5.9 2단계(크게·아주 크게) + 다크 모드 */
     try {
-      document.body.classList.toggle('bigtext', bigLevel() === 1);
+      /* v6.5 '아주 크게'는 '크게' 규칙 위에 더 키우는 단계 — 두 클래스를 함께 붙여 복약 칸이 작아지지 않게 */
+      document.body.classList.toggle('bigtext', bigLevel() >= 1);
       document.body.classList.toggle('bigtext2', bigLevel() === 2);
       document.body.classList.toggle('dark', darkOn());
+      var tcm = document.querySelector('meta[name="theme-color"]');
+      if (tcm) tcm.setAttribute('content', darkOn() ? '#0B1220' : '#047857');
     } catch (e) {}
     /* v5.9 처음 여는 동안 빈 화면 대신 뼈대 화면 (서버 확인 전이고 기록이 아직 없을 때만) */
     if (App.room && !Sync.settled && !Sync.ops.size && !App.inviteBlocked) {
@@ -3088,7 +3103,7 @@
           roomSwitchBtn() +
           pushFailChip() +
           '<button type="button" class="chip" id="syncChip" data-a="sync-help" aria-label="저장 상태 설명 보기">● 연결 중</button>' +
-          (Sync.pendingCount() ? '<button type="button" class="chip q-chip" data-a="sync-help" aria-label="보내지 못한 기록 ' + Sync.pendingCount() + '건">⏳ ' + Sync.pendingCount() + '</button>' : '') +
+          /* v6.5 저장 대기 수는 위 띠와 상태 칩에 이미 있어 ⏳ 칩은 뺐습니다 (360px 가로 넘침 원인) */
           '<button class="icon-btn" data-a="share" aria-label="공유 링크">🔗</button>' +
         '</div>' +
       '</div>';
@@ -3268,7 +3283,7 @@
         '<p class="sub">오늘 부모님 약, 드셨는지<br><b>멀리서도 한눈에</b> 확인하세요.<br><small class="land-sub2">약이 떨어지기 전에 · 밤에는 조용히 알려 드려요</small></p>' +
         (last ? '<button class="btn-primary land-main" data-a="open-last">마지막으로 열었던 방 열기</button>' : '') +
         '<button class="' + (last ? 'btn-ghost land-new' : 'btn-primary land-main') + '" data-a="newroom">새로 시작하기</button>' +
-        '<a class="btn-ghost land-demo" href="?room=' + DEMO_ROOM + '&mode=family&src=landing">👀 가입 없이 체험해 보기</a>' +
+        '<a class="btn-ghost land-demo" href="?room=' + DEMO_ROOM + '&mode=' + landingDemoMode() + '&src=landing">👀 가입 없이 체험해 보기</a>' +
         landingRooms() +
         '<details class="land-rc"><summary>🔑 복구 코드로 방 열기</summary>' +
           '<div class="rc-sub">링크를 잃었지만 종이에 적어 둔 <b>가족 복구 코드</b>가 있다면 여기서 열 수 있어요.</div>' +
@@ -4464,8 +4479,9 @@
     cv.pouch.at = Date.now();     /* 지금부터 이 번호로 다시 셈 */
     cv.pouch.pack = /^(mixed|split|none)$/.test(pack || '') ? pack : cv.pouch.pack;
     if (memo != null) cv.pouch.memo = String(memo).slice(0, 40);
-    if (App.mode === 'senior') {
-      /* 어르신 화면에서는 약포지 설정만 보냅니다 — 방 설정 전체(열쇠 포함)를 덮어쓰지 않게 */
+    if (App.mode === 'senior' || roleNow(st) === 'caregiver') {
+      /* 어르신·요양보호사 화면에서는 약포지 설정만 보냅니다 — 방 설정 전체(열쇠 포함)를 덮어쓰지 않게
+         (v6.5 요양보호사도 — 다른 폰에서 막 바뀐 성함·약 시간을 예전 값으로 덮지 않게) */
       Sync.send({ k: 'config', v: { pouch: cv.pouch } });
       return cv.pouch;
     }
@@ -5027,6 +5043,48 @@
     return html + '</section>';
   }
 
+  /* v6.5 서버가 거절한 복약 기록 — 칸에 '가족에게 안 감'을 붙이기 위해 */
+  function slotFailed(day, slotId) {
+    var hit = false;
+    Sync.failed.forEach(function (o) { if (o && o.k === 'slot' && o.date === day && o.slot === slotId && o.v) hit = true; });
+    return hit;
+  }
+  /* v6.5 거절된 기록이 있으면 오늘 화면 맨 위에 — 설정 맨 아래까지 내려가야 보이던 문제 */
+  function failBand(st) {
+    var fn = Sync.failedCount();
+    if (!fn) return '';
+    var why = {}, expired = false;
+    Sync.failed.forEach(function (o) { why[failReason(o._code)] = 1; if (String(o._code) === '42501') expired = true; });
+    return '<div class="fail-band" role="alert">' +
+      '<div class="fb-t"><b>⚠️ 가족에게 전달 안 된 기록 ' + fn + '건</b>' +
+        '<small>이 폰에만 남아 있어요 · ' + esc(Object.keys(why).join(', ')) + (expired ? ' — 가족에게 새 링크를 받아 주세요' : '') + '</small></div>' +
+      '<div class="fb-btns">' + (viewOnly(st) ? '' : '<button type="button" class="fb-b" data-a="failed-retry">다시 보내기</button>') +
+        '<button type="button" class="fb-b" data-a="failed-more">자세히</button></div>' +
+    '</div>';
+  }
+  /* v6.5 요양보호사 '못 드심' — 어느 약인지 고르고 이유 하나를 누르면 기록됩니다 */
+  var CG_SKIP_WHY = ['거부하심', '구토·속 불편', '주무심', '식사 못 하심', '약이 없음', '병원·외출'];
+  function cgSkipPanel(st, day, slots, d) {
+    if (App.mode !== 'caregiver' || viewOnly(st)) return '';
+    var cand = slots.filter(function (s) { return !d.slots[s.id]; });
+    var open = App.cgSkip && App.cgSkip.day === day;
+    if (!open) {
+      if (!cand.length) return '';
+      return '<button type="button" class="cg-skip-open" data-a="cg-skip-open">✕ 못 드신 약 기록 (거부·구토 등)</button>';
+    }
+    var sel = App.cgSkip.slot;
+    if (!sel && cand.length === 1) sel = cand[0].id;
+    var html = '<div class="card cg-skip"><h3>✕ 못 드신 약 기록<button type="button" class="ho-close" data-a="cg-skip-close">닫기</button></h3>';
+    if (!cand.length) return html + '<div class="empty">기록 전인 약이 없어요.</div></div>';
+    html += '<div class="cgs-q">어느 약인가요?</div><div class="chips cgs-slots">' + cand.map(function (s) {
+      return '<button type="button" class="chipbtn' + (sel === s.id ? ' on' : '') + '" data-a="cg-skip-slot" data-v="' + s.id + '" aria-pressed="' + (sel === s.id ? 'true' : 'false') + '">' + s.ico + ' ' + s.label + '</button>';
+    }).join('') + '</div>';
+    html += '<div class="cgs-q">이유를 눌러 주세요</div><div class="cgs-why">' + CG_SKIP_WHY.map(function (r) {
+      return '<button type="button" class="cgs-b" data-a="cg-skip-reason" data-v="' + esc(r) + '"' + (sel ? '' : ' disabled') + '>' + esc(r) + '</button>';
+    }).join('') + '</div>';
+    return html + '<div class="footnote" style="text-align:left">가족 화면에 바로 보여요. 드시지 않았으니 복약 완료로 세지 않아요.</div></div>';
+  }
+
   /* v4.9 오늘 약을 다 챙겼을 때 — 따뜻한 완료 배너 + 인수인계 한 줄로 이어지기 */
   function allDoneBanner(st, d) {
     var ho = d && d.handover && d.handover.v;
@@ -5062,7 +5120,7 @@
     var prns = (cfg.prn || []).filter(function (p) { return p.on; });
     var dayTasks = schedForDay(st, day);
 
-    var html = namePrompt(st);
+    var html = failBand(st) + namePrompt(st);
     html += caregiverDose(st, day);
     /* v5.9 약이 7일분 이하로 남으면 현장에서 바로 약국에 전화할 수 있게 */
     html += refillCallout(st);
@@ -5620,7 +5678,7 @@
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
-    else html += dayNav() + familyToday(st);
+    else html += failBand(st) + dayNav() + familyToday(st);
     html += '<div class="disclaimer">' + DISCLAIMER + '</div>';
     html += pharmFoot(st);
     html += '<div class="footnote">' + (st.cfg.elder ? esc(whoOf(st)) + ' · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
@@ -6874,7 +6932,8 @@
       if (fn > 4) html += '<div class="q-more">외 ' + (fn - 4) + '건</div>';
       html += '</div><div class="btn-row"><button type="button" class="btn-ghost" data-a="failed-retry">다시 보내기</button>' +
         '<button type="button" class="btn-ghost" data-a="failed-clear">목록에서 지우기</button></div>' +
-        '<div class="footnote" style="text-align:left">목록에서 지워도 이 폰의 기록은 남아 있어요.</div></div>';
+        '<div class="footnote" style="text-align:left">지우면 다시 보낼 수 없어 <b>가족 화면에는 끝내 보이지 않아요</b>' +
+        (Array.from(Sync.failed.values()).some(function (o) { return String(o._code) === '42501'; }) ? ' · 링크 권한이 끝났다면 가족에게 새 링크를 받은 뒤 [다시 보내기]를 눌러 주세요' : '') + '.</div></div>';
     }
 
     html += '<div class="card"><h3>📦 내 기록 백업<span class="side">' + kb + 'KB</span></h3>' +
@@ -7290,6 +7349,9 @@
     var cfg = App.cfgDraft;
     var ac = alarmCfg({ cfg: cfg });
     var html = '';
+    /* v6.5 요양보호사 — 가족이 정할 설정(성함·약·알림 빈도·처방·쉬는 기간)은 읽기만, 이 기기 설정만 바꿉니다.
+       (화면에서만 막습니다 — 서버 쪽 제한은 별도) */
+    if (roleNow(st) === 'caregiver') return settingsCaregiver(st);
 
     /* v5.5 설정이 8천 px 가 넘어 원하는 칸을 찾기 어려웠습니다 — 묶음별 바로가기 */
     html += '<nav class="set-nav" aria-label="설정 바로가기">' +
@@ -7485,6 +7547,42 @@
     html += settingsDeviceHelp();
 
     html += setGroup('data', '📁 백업·정리', '백업 파일 · 방 초기화 · 앱 정보');
+    html += settingsData(st);
+    return html;
+  }
+
+  /* v6.5 요양보호사 설정 — 내 이름 · 가족이 정한 내용(읽기 전용) · 알림 · 이 기기 · 백업 */
+  function settingsCaregiver(st) {
+    var cfg = st.cfg;
+    var html = '<nav class="set-nav" aria-label="설정 바로가기">' +
+      [['med', '📋 가족이 정한 것'], ['noti', '🔔 알림'], ['dev', '📱 이 기기'], ['data', '📁 백업·정리']].map(function (x) {
+        return '<button type="button" class="sn-chip" data-a="set-jump" data-v="' + x[0] + '">' + x[1] + '</button>';
+      }).join('') + '</nav>';
+    html += '<div class="card"><h3>👩‍⚕️ 요양보호사 이름</h3>' +
+      '<label class="field" style="margin-bottom:8px"><span class="lab">이름 (선택 — 감사 문구·근무 일지에 쓰여요)</span>' +
+      '<input id="cgName" type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="예: 이정희" value="' + esc(cfg.caregiverName || '') + '"></label>' +
+      (viewOnly(st) ? '' : '<button type="button" class="btn-primary" style="width:100%;min-height:52px" data-a="cg-name-save">이름 저장</button>') +
+    '</div>';
+    html += setGroup('med', '📋 가족이 정한 것', '보기만 할 수 있어요 — 바꿀 일은 가족에게 알려 주세요');
+    var slotsOn = SLOT_DEF.filter(function (s) { return cfg.slots && cfg.slots[s.id] && cfg.slots[s.id].on; });
+    var prnOn = (cfg.prn || []).filter(function (p) { return p.on; });
+    var pz = pauseOf(cfg);
+    var kv = function (k, v) { return '<div class="kv"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>'; };
+    html += '<div class="card cg-ro"><h3>📋 방 설정<span class="side">보기 전용</span></h3>' +
+      kv('어르신', cfg.elder ? esc(whoOf(st)) : '아직 없음') +
+      kv('정규 복약', slotsOn.length ? slotsOn.map(function (s) { return s.ico + ' ' + s.label + ' ' + esc(slotClock(cfg, s.id)) + (cycleLabel(cfg, s.id) ? ' (' + cycleLabel(cfg, s.id) + ')' : ''); }).join('<br>') : '없음') +
+      kv('필요시 약', prnOn.length ? prnOn.map(function (p) { return esc(p.label); }).join(', ') : '없음') +
+      (cfg.caution ? kv('주의사항', esc(cfg.caution)) : '') +
+      (rxStopOf(cfg) ? kv('복약', fmtShort(rxStopOf(cfg)) + '부터 중단') : (rxEndOf(cfg) ? kv('처방 기간', fmtShort(rxEndOf(cfg)) + '까지') : '')) +
+      (pz.on ? kv('쉬는 기간', esc(pauseWhyLabel(pz.why)) + ' ' + fmtShort(pz.from) + '~' + fmtShort(pz.to)) : '') +
+      '<div class="footnote" style="text-align:left">성함·약 시간·필요시 약·처방 기간·쉬는 기간은 <b>가족이 정해요</b>. 바뀐 게 있으면 가족에게 알려 주세요.</div>' +
+    '</div>';
+    html += setGroup('noti', '🔔 알림', '이 폰에서 받을 알림');
+    html += settingsPushWeb(st);
+    html += setGroup('dev', '📱 이 기기 화면', '큰 글씨 · 다크 · 진동 — 이 폰에만 적용돼요');
+    html += settingsDisplay();
+    html += settingsDeviceHelp();
+    html += setGroup('data', '📁 백업·정리', '저장 대기 · 백업 파일 · 앱 정보');
     html += settingsData(st);
     return html;
   }
@@ -8098,7 +8196,7 @@
   }
   /* v4.8 재발급이 서버에 반영되지 않았을 때 — 예전 열쇠를 다시 '최신 설정'으로 올려 모든 기기 화면을 되돌립니다 */
   async function restoreTokens(old) {
-    var tk = { s: old.s, c: old.c, f: old.f };
+    var tk = { s: old.s, c: old.c, f: old.f, v: old.v || '' };
     if (App.st && App.st.cfg) App.st.cfg.tokens = tk;
     try { await Sync.send({ id: 'cfg-restore-' + uid(), t: Date.now() + 5, k: 'config', v: { tokens: tk } }); } catch (e) {}
   }
@@ -8216,6 +8314,11 @@
       toast('보기 전용 링크예요 — 체크·설정은 가족 링크에서 해 주세요', 3800);
       return;
     }
+    /* v6.5 가족이 정할 설정은 요양보호사 화면에서 바꾸지 않게 (화면 쪽 막음) */
+    if (CG_FAMILY_ONLY[a] && roleNow(st) === 'caregiver') {
+      toast('이 설정은 가족이 정해요 — 바꿀 일이 있으면 가족에게 알려 주세요', 3800);
+      return;
+    }
 
     if (a === 'failed-retry') {
       var rn = Sync.retryFailed();
@@ -8224,7 +8327,7 @@
       return;
     }
     if (a === 'failed-clear') {
-      if (!window.confirm('보내지 못한 기록 ' + Sync.failedCount() + '건을 목록에서 지울까요? (이 폰의 기록은 그대로 남아요)')) return;
+      if (!window.confirm('보내지 못한 기록 ' + Sync.failedCount() + '건을 목록에서 지울까요? 지우면 가족 화면에는 끝내 보이지 않아요.')) return;
       Sync.dropFailed();
       toast('목록에서 지웠어요 — 기록은 이 폰에 남아 있어요');
       render();
@@ -8461,9 +8564,16 @@
     if (a === 'retry-now') {
       Sync.probeState = '';
       Sync.tokenMismatch = false;
+      /* v6.5 결과를 알려 줍니다 — 끊겨 있으면 바로, 아니면 보내 본 뒤 */
+      if (!navigator.onLine) { toast('인터넷이 아직 끊겨 있어요 — 연결되면 자동으로 보내 드려요', 3600); return; }
       Sync.settled = false;
+      var qBefore = Sync.pendingCount();
       toast('다시 연결해 볼게요');
-      Sync.startCloud().then(function () { Sync.settled = true; Sync.changed(); Sync.flush(); });
+      Sync.startCloud().then(function () { Sync.settled = true; Sync.changed(); return Sync.flush(); }).then(function () {
+        if (!qBefore) return;
+        var qAfter = Sync.pendingCount();
+        if (qAfter) toast('아직 서버에 닿지 않아요 — ' + qAfter + '건은 이 폰에 있고, 자동으로 다시 보내 드려요', 4200);
+      }).catch(function () {});
       render();
       return;
     }
@@ -8588,7 +8698,8 @@
       /* v3.6 요양보호사 교체 — 새 열쇠를 만들면 예전 요양보호사 링크는 바로 끊깁니다 */
       var tkOld = tokensOf(st);
       var tkOldC = tkOld.c;
-      var tkNew = { s: tkOld.s || randToken(10), c: randToken(10), f: tkOld.f || randToken(10) };
+      /* v6.5 보기 열쇠(v)를 빼먹으면 보기 링크가 가족 열쇠로 대체되던 문제 — v 를 그대로 둡니다 */
+      var tkNew = { s: tkOld.s || randToken(10), c: randToken(10), f: tkOld.f || randToken(10), v: tkOld.v || randToken(10) };
       var sentC = Sync.send({ k: 'config', v: { tokens: tkNew } });
       if (App.st && App.st.cfg) App.st.cfg.tokens = tkNew;
       if (App.k && App.k === tkOldC) {
@@ -8623,7 +8734,7 @@
       var tkF = tokensOf(st);
       if (!(tkF.s && tkF.c && tkF.f) || roleNow(st) !== 'family') { toast('가족(방 주인) 화면에서만 바꿀 수 있어요'); return; }
       if (Sync.adapter !== 'supabase') { toast('인터넷에 연결된 뒤 다시 눌러 주세요 — 가족 링크는 그대로예요'); renderShareSheet(); return; }
-      var tkFNew = { s: tkF.s, c: tkF.c, f: randToken(10) };
+      var tkFNew = { s: tkF.s, c: tkF.c, f: randToken(10), v: tkF.v || randToken(10) };
       var opF = { id: 'cfg-f-' + uid(), t: Date.now(), k: 'config', v: { tokens: tkFNew } };
       App.fReissueBusy = true;
       (async function () {
@@ -9323,11 +9434,23 @@
         var arm = App.slotCancelArm;
         if (!(arm && arm.slot === v && arm.day === vday && Date.now() - arm.t < 3000)) {
           App.slotCancelArm = { slot: v, day: vday, t: Date.now() };
-          toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + '약 체크를 취소하려면 한 번 더 눌러 주세요');
+          toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + (rec.skip ? '약은 못 드심으로 적혀 있어요 — 드신 것으로 바꾸려면 한 번 더 눌러 주세요' : '약 체크를 취소하려면 한 번 더 눌러 주세요'), 3000);
           return;
         }
         App.slotCancelArm = null;
-        var prev = { t: rec.t, p: rec.p, pt: rec.pt, bf: rec.bf };
+        var prev = { t: rec.t, p: rec.p, pt: rec.pt, bf: rec.bf, skip: !!rec.skip, reason: rec.reason || '', by: rec.by || byRole };
+        if (rec.skip) {
+          /* v6.5 못 드심 → 드심: 두 번째 누름에서 바로 '드심'으로 (예전엔 취소 후 세 번째에 체크) */
+          var pcK = pouchCfg(st), trK = pouchTrack(st);
+          var pnK = prev.p != null ? prev.p : ((vis && pcK.on && !trK.empty) ? trK.next : null);
+          Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: pnK, pt: pnK ? (prev.pt || pcK.total) : null, t: opStamp(vday, v), bf: !vis, by: byRole });
+          fx(true);
+          snack((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + '약을 드신 것으로 바꿨어요', '되돌리기', function () {
+            Sync.send({ k: 'slot', date: vday, slot: v, v: 'skip', reason: prev.reason, p: prev.p == null ? null : prev.p, pt: prev.pt == null ? null : prev.pt, t: prev.t || Date.now(), by: prev.by });
+            toast('못 드심으로 되돌렸어요');
+          });
+          return;
+        }
         Sync.send({ k: 'slot', date: vday, slot: v, v: false, by: byRole });
         snack((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + '약 체크를 취소했어요', '되돌리기', function () {
           /* v6.5 되돌리기는 원래 복용 시각(prev.t)을 그대로 — 순서는 기록한 시각(rt)으로 정렬되므로 취소 op보다 뒤에 적용됩니다 */
@@ -9501,6 +9624,15 @@
       return;
     }
     /* ================= v6.0 ================= */
+    /* v6.5 요양보호사 이름만 저장 — 방 설정 전체가 아니라 이 칸 하나만 보냅니다 */
+    if (a === 'cg-name-save') {
+      var cgnEl = document.getElementById('cgName');
+      var cgn = String((cgnEl && cgnEl.value) || '').replace(/\s+/g, ' ').trim().slice(0, 12);
+      Sync.send({ k: 'config', v: { caregiverName: cgn }, by: roleNow(st) });
+      toast(cgn ? '이름을 저장했어요 — ' + cgn + ' 선생님' : '이름을 지웠어요');
+      render();
+      return;
+    }
     /* v6.5 요양보호사 → 가족 확인 부탁 (복약 중단·쉬는 기간) — 문구를 단톡방에 붙여 보냅니다 */
     if (a === 'ask-family-note') {
       var afWho = st.cfg.elder ? whoOf(st) + ' ' : '';
@@ -9723,7 +9855,9 @@
     }
     if (a === 'share-view') {
       var vl = viewLinkFor(st);
-      if (!vl) { toast('먼저 역할별 전용 링크를 만들어 주세요'); return; }
+      /* v6.5 보기 열쇠가 없던 방(예전 방·재발급 뒤)이면 가족 화면에서 바로 하나 만듭니다 */
+      if (!vl && roleNow(st) === 'family' && !viewOnly(st)) { ensureTokens(st); vl = viewLinkFor(App.st || st); }
+      if (!vl) { toast('가족 화면에서만 보기 전용 링크를 만들 수 있어요'); return; }
       shareText('[안심핑] ' + (st.cfg.elder ? whoOf(st) + ' ' : '') + '약 기록 보기 전용 링크예요(체크는 못 해요).\n' + vl,
         '보기 전용 링크를 복사했어요 — 형제·자매에게 보내세요');
       return;
@@ -10733,13 +10867,10 @@
   function viewLinkFor(st) {
     /* v6.3 보기 열쇠가 있으면 그것을 씁니다 — 서버가 쓰기를 거절하는 진짜 읽기 전용 */
     var vk = tokenFor(st, 'view');
-    if (vk) return linkFor('view', st);
-    var l = linkFor('family', st);
-    if (!l) return '';
-    /* v6.1 view=1 은 # 앞(주소 질의)에 넣어야 합니다 — v6.0 은 '#k=열쇠&view=1' 로 붙어
-       보기 전용이 아예 켜지지 않은 채 가족 전체 권한 링크가 나갔습니다 */
-    var hi = l.indexOf('#'), base = hi >= 0 ? l.slice(0, hi) : l, hash = hi >= 0 ? l.slice(hi) : '';
-    return base + (base.indexOf('?') >= 0 ? '&' : '?') + 'view=1' + hash;
+    if (vk && vk !== '~') return linkFor('view', st);
+    /* v6.5 보기 열쇠가 없으면 링크를 만들지 않습니다 — 예전처럼 가족 열쇠에 view=1 만 붙이면
+       받은 사람이 view=1 을 지우는 것만으로 가족 권한을 얻습니다 */
+    return '';
   }
   function viewOnlyBanner(st) {
     if (!viewOnly(st)) return '';
@@ -11299,7 +11430,7 @@
       g.fillStyle = '#FFFFFF'; g.font = '800 54px ' + F;
       g.fillText(kind === 'report' ? '안심핑 · 병원 진료용 요약' : '안심핑 · 주간 복약 요약', 64, 100);
       g.font = '600 30px ' + F; g.fillStyle = '#D1FAE5';
-      var who = whoOf(st) + ' 어르신';
+      var who = whoOf(st);   /* v6.5 whoOf 가 이미 '어르신'을 붙입니다 */
       g.fillText(who + ' · ' + fmtShort(kind === 'report' ? buildReport(st).start : addDays(dayKey(), -6)) + '~' + fmtShort(dayKey()), 64, 152);
       g.font = '600 24px ' + F; g.fillText(BUILD + ' · ' + fmtShort(dayKey()) + ' ' + nowHM() + ' 저장', 64, 190);
 
@@ -11356,21 +11487,45 @@
   function worklogRows(st, r) {
     var out = [];
     var k = r.from;
+    /* v6.5 방(복약 설정)이 생기기 전 날은 '—'로 두고 분모에서 뺍니다 */
+    var startDay = firstDoseDay(st);
+    /* v6.5 요양보호사가 실제로 기록한 첫~마지막 시각 (약 시각 설정값이 아니라) */
+    var span = {};
+    (st.events || []).forEach(function (o) {
+      if (!o || o.by !== 'caregiver' || !o.date || o.bf) return;
+      var at = o.rt || o.t;
+      if (!at || dayKey(new Date(at)) !== o.date) return;
+      var sp = span[o.date] || (span[o.date] = { a: at, b: at });
+      if (at < sp.a) sp.a = at;
+      if (at > sp.b) sp.b = at;
+    });
     while (k <= r.to) {
       var d = st.days[k] || emptyDay();
-      var slots = activeSlots(st.cfg, k);
+      var before = k < startDay;
+      var slots = before ? [] : activeSlots(st.cfg, k);
       var done = slots.filter(function (s) { return d.slots[s.id] && !d.slots[s.id].skip; }).length;
       var skips = slots.filter(function (s) { return d.slots[s.id] && d.slots[s.id].skip; });
       var mood = null; MOODS.forEach(function (m) { if (d.mood && m.v === d.mood.v) mood = m; });
+      var dayEnd = dayStamp(k, 23, 59), dayStart = dayStamp(k, 0, 0);
+      var vit = (st.vitals || []).filter(function (x) { return (x.t || 0) >= dayStart && (x.t || 0) <= dayEnd; })
+        .map(function (x) { return (x.kind === 'bp' ? '혈압 ' : '혈당 ') + vitalText(x); });
+      var sp = span[k];
       out.push({
-        day: k, done: done, total: slots.length, skip: skips.length,
+        day: k, before: before, done: done, total: slots.length, skip: skips.length,
         skipTxt: skips.map(function (s) { return s.label + (d.slots[s.id].reason ? '(' + d.slots[s.id].reason + ')' : ''); }).join(' · '),
         ho: (d.handover && d.handover.v) || '', memo: d.memo || '',
+        note: [(d.handover && d.handover.v) || '', d.memo || ''].filter(Boolean).join(' / '),
+        chips: (d.chips || []).join(', '), vit: vit.join(', '),
+        visit: sp ? fmtHM(sp.a) + (sp.b - sp.a > 60000 ? '~' + fmtHM(sp.b) : '') : '',
         mood: mood ? mood.label : '', prn: Object.keys(d.prn || {}).filter(function (id) { return (d.prn[id] || {}).n; }).length
       });
       k = addDays(k, 1);
     }
     return out;
+  }
+  /* v6.5 특이사항 — 못 드심·컨디션·칩·혈압·혈당·인수인계·메모를 한 칸에 (평문, 그릴 때 esc) */
+  function worklogNote(x) {
+    return [x.skipTxt ? '못 드심: ' + x.skipTxt : '', x.mood ? '컨디션 ' + x.mood : '', x.chips || '', x.vit || '', x.note || ''].filter(Boolean).join(' / ');
   }
   function openWorklogSheet() {
     var st = App.st || derive(Array.from(Sync.ops.values()));
@@ -11384,7 +11539,7 @@
     sheet.innerHTML = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
       '<div class="sheet-inner worklog-sheet">' +
         '<div class="sheet-head"><h2>🗂 근무 일지</h2><button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
-        '<div class="sheet-sub">센터 제출용으로 <b>' + esc(roleNow(st) === 'caregiver' ? whoOf(st) + ' 어르신' : whoOf(st)) + '</b> 돌봄 기록을 정리합니다.</div>' +
+        '<div class="sheet-sub">센터 제출용으로 <b>' + esc(whoOf(st)) + '</b> 돌봄 기록을 정리합니다.</div>' +
         '<div class="seg2">' +
           '<button type="button" class="' + (mode === 'week' ? 'on' : '') + '" data-a="worklog-mode" data-v="week">최근 7일</button>' +
           '<button type="button" class="' + (mode === 'month' ? 'on' : '') + '" data-a="worklog-mode" data-v="month">이번 달</button>' +
@@ -11399,9 +11554,9 @@
         '<div class="wl-list">' +
           rows.map(function (x) {
             return '<div class="wl-row"><b>' + fmtShort(x.day) + ' (' + DOW[parseDay(x.day).getDay()] + ')</b>' +
-              '<span>' + x.done + '/' + x.total + (x.skip ? ' · 못 먹음 ' + x.skip : '') + (x.prn ? ' · 필요시 ' + x.prn : '') + '</span>' +
-              (x.mood ? '<small>컨디션 ' + esc(x.mood) + '</small>' : '') +
-              ((x.ho || x.memo) ? '<em>' + esc(x.ho || x.memo) + '</em>' : '') + '</div>';
+              '<span>' + (x.before ? '— 시작 전' : x.done + '/' + x.total + (x.skip ? ' · 못 드심 ' + x.skip : '') + (x.prn ? ' · 필요시 약 ' + x.prn : '')) + '</span>' +
+              ((x.mood || x.chips) ? '<small>' + esc([x.mood ? '컨디션 ' + x.mood : '', x.chips].filter(Boolean).join(' · ')) + '</small>' : '') +
+              ((x.note || x.vit) ? '<em>' + esc([x.vit, x.note].filter(Boolean).join(' / ')) + '</em>' : '') + '</div>';
           }).join('') +
         '</div>' +
         '<div class="btn-row">' +
@@ -11426,24 +11581,24 @@
       '<button type="button" class="rep-b primary" data-a="report-print">' + svgIco('print') + ' 인쇄·PDF</button></div>' +
       '<div class="rep-wrap"><div class="rep-doc">' +
         '<div class="rep-head"><div class="rep-kicker">안심핑 · 돌봄 기록</div><h1 class="rep-title">근무 일지</h1>' +
-          '<div class="rep-who">' + esc(whoOf(st)) + ' 어르신</div>' +
+          '<div class="rep-who">' + esc(whoOf(st)) + '</div>' +
           '<div class="rep-period">' + fmtLong(r.from) + ' ~ ' + fmtLong(r.to) + '</div>' +
           '<div class="rep-asof">복약 체크 ' + tot + ' / ' + exp + (exp ? ' (' + Math.round((tot / exp) * 100) + '%)' : '') + ' · ' + fmtLong(dayKey()) + ' ' + nowHM() + ' 작성</div></div>' +
         (App.wlFmt === 'center'
           /* v6.0 센터 양식 — 장기요양 급여제공기록지 칸 순서(일자·시간·제공내용·특이사항·서명) */
           ? '<section class="rep-sec"><h2>급여제공기록(복약 확인)</h2><table class="rep-table"><thead><tr><th>제공일자</th><th>제공시간</th><th>제공내용</th><th>특이사항</th><th>서명</th></tr></thead><tbody>' +
               rows.map(function (x) {
-                return '<tr><td>' + fmtShort(x.day) + ' (' + DOW[parseDay(x.day).getDay()] + ')</td><td>' + esc(slotClock(st.cfg, 'am')) + '~' + esc(slotClock(st.cfg, 'bed')) + '</td>' +
-                  '<td>복약 확인 ' + x.done + '/' + x.total + (x.prn ? ' · 필요시 약 ' + x.prn : '') + '</td>' +
-                  '<td class="left">' + esc([x.skipTxt ? '못 먹음: ' + x.skipTxt : '', x.mood ? '컨디션 ' + x.mood : '', x.ho || x.memo || ''].filter(Boolean).join(' / ') || '-') + '</td>' +
+                return '<tr><td>' + fmtShort(x.day) + ' (' + DOW[parseDay(x.day).getDay()] + ')</td><td>' + esc(x.visit || '') + '</td>' +
+                  '<td>' + (x.before ? '—' : '복약 확인 ' + x.done + '/' + x.total + (x.prn ? ' · 필요시 약 ' + x.prn : '')) + '</td>' +
+                  '<td class="left">' + esc(worklogNote(x) || '-') + '</td>' +
                   '<td></td></tr>';
               }).join('') + '</tbody></table>' +
-              '<div class="footnote" style="font-size:12px;color:#556">센터에서 쓰는 양식과 칸 순서가 다르면, 이 표를 복사해 붙여 넣어 주세요. 기록 내용은 가족·요양보호사가 남긴 그대로입니다.</div></section>'
+              '<div class="footnote" style="font-size:13px;color:#556">제공시간은 요양보호사가 앱에 기록한 첫~마지막 시각이에요(기록이 없으면 빈칸). 센터에서 쓰는 양식과 칸 순서가 다르면, 이 표를 복사해 붙여 넣어 주세요. 기록 내용은 가족·요양보호사가 남긴 그대로입니다.</div></section>'
           : '<section class="rep-sec"><h2>날짜별 기록</h2><table class="rep-table"><thead><tr><th>날짜</th><th>복약</th><th>못 먹음</th><th>컨디션</th><th>인수인계</th></tr></thead><tbody>' +
               rows.map(function (x) {
-                return '<tr><td>' + fmtShort(x.day) + ' (' + DOW[parseDay(x.day).getDay()] + ')</td><td>' + x.done + '/' + x.total + '</td><td>' + (x.skipTxt || x.skip || '-') + '</td><td>' + (x.mood || '-') + '</td><td class="left">' + esc(x.ho || x.memo || '-') + '</td></tr>';
+                return '<tr><td>' + fmtShort(x.day) + ' (' + DOW[parseDay(x.day).getDay()] + ')</td><td>' + (x.before ? '—' : x.done + '/' + x.total) + '</td><td>' + esc(x.skipTxt || x.skip || '-') + '</td><td>' + esc([x.mood, x.chips].filter(Boolean).join(' · ') || '-') + '</td><td class="left">' + esc([x.vit, x.note].filter(Boolean).join(' / ') || '-') + '</td></tr>';
               }).join('') + '</tbody></table></section>') +
-        '<div class="rep-sign"><span>담당 요양보호사</span><i></i><span>확인(센터)</span><i></i></div>' +
+        '<div class="rep-sign"><span>담당 요양보호사' + (careNameOf(st) ? ' ' + esc(careNameOf(st)) : '') + '</span><i></i><span>확인(센터)</span><i></i></div>' +
         '<div class="rep-foot">이 일지는 가족·돌봄 인력이 남긴 복약 기록을 정리한 것으로, 의학적 진단·처방을 대신하지 않습니다.<br>안심핑 — 어르신 복약·돌봄 공유</div>' +
       '</div></div>';
     el.hidden = false;
@@ -11458,11 +11613,11 @@
       : ['날짜', '복약 체크', '복약 전체', '못 먹음', '필요시 약', '컨디션', '인수인계·메모']];
     worklogRows(st, r).forEach(function (x) {
       if (App.wlFmt === 'center') {
-        rows.push([x.day, slotClock(st.cfg, 'am') + '~' + slotClock(st.cfg, 'bed'),
-          '복약 확인 ' + x.done + '/' + x.total + (x.prn ? ' · 필요시 약 ' + x.prn : ''),
-          [x.skipTxt ? '못 먹음: ' + x.skipTxt : '', x.mood ? '컨디션 ' + x.mood : '', x.ho || x.memo || ''].filter(Boolean).join(' / ')]);
+        rows.push([x.day, x.visit || '',
+          x.before ? '—' : '복약 확인 ' + x.done + '/' + x.total + (x.prn ? ' · 필요시 약 ' + x.prn : ''),
+          worklogNote(x)]);
       } else {
-        rows.push([x.day, x.done, x.total, x.skipTxt || x.skip, x.prn, x.mood, x.ho || x.memo]);
+        rows.push([x.day, x.before ? '—' : x.done, x.before ? '—' : x.total, x.skipTxt || x.skip, x.prn, [x.mood, x.chips].filter(Boolean).join(' · '), [x.vit, x.note].filter(Boolean).join(' / ')]);
       }
     });
     var txt = '\ufeff' + rows.map(function (r2) { return r2.map(csvEsc).join(','); }).join('\r\n');
@@ -11737,6 +11892,13 @@
       Sync.setStatus('offline');
       Sync.changed();
     });
+    /* v6.5 폰 다크 모드를 바꾸면 (앱에서 직접 고르지 않았을 때만) 바로 따라갑니다 */
+    try {
+      var mqDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      var onMq = function () { var dv = lsGet('ansim:dark'); if (dv !== '1' && dv !== '0') render(); };
+      if (mqDark && mqDark.addEventListener) mqDark.addEventListener('change', onMq);
+      else if (mqDark && mqDark.addListener) mqDark.addListener(onMq);
+    } catch (e) {}
 
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') {
