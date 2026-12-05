@@ -1142,9 +1142,12 @@
     } else if (k === 'prn') {
       /* v6.5 대상 약은 m(옛 기록은 id) — id 는 기록마다 새로 만들어 두 번째 기록이 버려지지 않게 */
       var pk = op.m || op.id;
-      var cur = day.prn[pk] || { n: 0, t: null };
+      var cur = day.prn[pk] || { n: 0, t: null, ts: [] };
+      if (!cur.ts) cur.ts = [];
       cur.n = Math.max(0, cur.n + (op.delta || 0));
-      if (op.delta > 0) cur.t = op.t;
+      /* v6.5 되돌리면 마지막 시각도 앞 기록으로 (취소한 시각이 남지 않게) */
+      if (op.delta > 0) { cur.t = op.t; cur.ts.push(op.t); }
+      else if (op.delta < 0) { cur.ts.pop(); cur.t = cur.ts.length ? cur.ts[cur.ts.length - 1] : (cur.n ? cur.t : null); }
       day.prn[pk] = cur;
     } else if (k === 'mood') {
       day.mood = op.v ? { v: op.v, t: op.t } : null;
@@ -2084,22 +2087,29 @@
     },
 
     /* Supabase RPC 호출 — SQL(v4) 실행 여부를 스스로 판단합니다 */
-    callRpc: async function (fn, body) {
+    callRpc: async function (fn, body, ms) {
       var base = SUPA.url.replace(/\/$/, '') + '/rest/v1/rpc/' + fn;
-      var res = { ok: false, status: 0, data: null, date: '' };
+      var res = { ok: false, status: 0, data: null, date: '', timeout: false };
+      /* v6.5 응답이 끝내 오지 않으면 끊습니다 — '보내는 중…'에서 멈춰 있지 않게 (기본 25초) */
+      var ac = (typeof AbortController === 'function') ? new AbortController() : null;
+      var tm = ac ? setTimeout(function () { res.timeout = true; try { ac.abort(); } catch (e0) {} }, ms || 25000) : 0;
       try {
-        var r = await fetch(base, {
+        var opt = {
           method: 'POST',
           cache: 'no-store',
           headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' },
           body: JSON.stringify(body || {})
-        });
+        };
+        if (ac) opt.signal = ac.signal;
+        var r = await fetch(base, opt);
         res.status = r.status;
         res.ok = r.ok;
         res.date = r.headers.get('date') || '';
         noteServerTime(res.date);
         try { res.data = await r.json(); } catch (e) { res.data = null; }
+        if (res.timeout) { res.ok = false; res.status = 0; }
       } catch (e) { res.status = 0; res.ok = false; }
+      finally { if (tm) clearTimeout(tm); }
       return res;
     },
 
@@ -7097,14 +7107,16 @@
   /* 내 문의를 다시 볼 열쇠 — 방이 있으면 방+내 열쇠, 없으면 이 기기 문의 코드 */
   function supportLookupHash() {
     var room = String(Sync.room || '');
-    if (room && room !== DEMO_ROOM) {
-      var k = App.k || lsGet('ansim:ktoken:' + room) || '';
+    /* v6.5 열쇠가 없으면(입장 모드 등) 방 번호만으로 계산되지 않게 — 이 기기 문의 코드로 */
+    var k = room ? (App.k || lsGet('ansim:ktoken:' + room) || '') : '';
+    if (room && room !== DEMO_ROOM && k) {
       return sha256Hex('ansim-support-v1|' + room + '|' + k);
     }
     return sha256Hex('ansim-support-dev-v1|' + supCode());
   }
   function supportState() {
-    if (!App.sup) App.sup = { cat: 'screen', title: '', body: '', photos: [], busy: false, list: null, err: '', note: '' };
+    /* v6.5 보내기 오류(sendErr)와 목록 오류(listErr)를 나눠, 목록 오류가 보내기 실패처럼 보이지 않게 */
+    if (!App.sup) App.sup = { cat: 'screen', title: '', body: '', photos: [], busy: false, list: null, sendErr: '', listErr: '', note: '', compressing: 0 };
     return App.sup;
   }
   function supCollect() {
@@ -7132,9 +7144,12 @@
           if (!w0 || !h0) { done(null); return; }
           var steps = [[1000, 0.72], [900, 0.68], [800, 0.62], [700, 0.56], [600, 0.5], [500, 0.45]];
           var url = '';
+          /* v6.5 결과가 진짜 JPEG 인지 확인 — 화면 한계를 넘으면 브라우저가 빈 그림("data:,")을 돌려줍니다 */
+          var okUrl = function (u) { return !!u && u.indexOf('data:image/jpeg;base64,') === 0 && u.length > 200 && u.length <= SUP_PHOTO_CHARS; };
           for (var i = 0; i < steps.length; i++) {
             var max = steps[i][0], q = steps[i][1];
-            var sc = Math.min(1, max / w0);
+            /* v6.5 가로만이 아니라 긴 변(2000px)·면적(400만 화소)에도 상한 — 세로로 긴 캡처도 읽히게 */
+            var sc = Math.min(1, max / w0, 2000 / h0, Math.sqrt(4e6 / (w0 * h0)));
             var cw = Math.max(1, Math.round(w0 * sc)), ch = Math.max(1, Math.round(h0 * sc));
             var cv = document.createElement('canvas');
             cv.width = cw; cv.height = ch;
@@ -7143,9 +7158,9 @@
             ctx.fillRect(0, 0, cw, ch);
             ctx.drawImage(img, 0, 0, cw, ch);
             url = cv.toDataURL('image/jpeg', q);
-            if (url.length <= SUP_PHOTO_CHARS) break;
+            if (okUrl(url)) break;
           }
-          done(url && url.length <= SUP_PHOTO_CHARS ? url : null);
+          done(okUrl(url) ? url : null);
         } catch (e) { done(null); }
       };
       img.src = src;
@@ -8234,7 +8249,7 @@
     el.innerHTML = '<span>' + esc(msg) + '</span><button type="button">' + esc(btn) + '</button>';
     el.classList.add('show');
     clearTimeout(el._t);
-    el._t = setTimeout(function () { el.classList.remove('show'); el.innerHTML = ''; }, 5000);
+    el._t = setTimeout(function () { el.classList.remove('show'); el.innerHTML = ''; }, 8000);   /* v6.5 장갑 낀 손도 누를 수 있게 8초 */
     var b = el.querySelector('button');
     if (b) b.onclick = function () {
       clearTimeout(el._t);
@@ -9276,8 +9291,14 @@
     if (a === 'med-take') {
       var mt = findMed(st, v);
       var mday = curDay();
+      /* v6.5 2초 안에 또 닿으면 무시(두 번 기록 방지) + 되돌리기 */
+      if (App._mtLast && App._mtLast.mid === v && Date.now() - App._mtLast.t < 2000) return;
+      App._mtLast = { mid: v, t: Date.now() };
       Sync.send({ k: 'medtake', date: mday, t: opStamp(mday), bf: mday !== dayKey(), mid: v, delta: 1 });
-      toast((mt ? mt.label : '약') + (mday !== dayKey() ? ' ' + fmtShort(mday) : '') + ' 복용을 기록했어요');
+      snack((mt ? mt.label : '약') + (mday !== dayKey() ? ' ' + fmtShort(mday) : '') + ' 복용을 기록했어요', '되돌리기', function () {
+        Sync.send({ k: 'medtake', date: mday, t: opStamp(mday), bf: mday !== dayKey(), mid: v, delta: -1 });
+        toast('기록을 되돌렸어요');
+      });
       return;
     }
 
@@ -9978,11 +9999,22 @@
 
     if (a === 'prn') {
       var pday = curDay();
-      Sync.send({ k: 'prn', date: pday, t: opStamp(pday), m: v, delta: 1 });
+      /* v6.5 두 번 닿음 방지(2초) + 기록했다는 확인과 되돌리기 */
+      if (App._prnLast && App._prnLast.m === v && Date.now() - App._prnLast.t < 2000) return;
+      App._prnLast = { m: v, t: Date.now() };
+      var pnm = '필요시 약';
+      (st.cfg.prn || []).forEach(function (p) { if (p.id === v) pnm = p.label; });
+      var pt0 = opStamp(pday);
+      Sync.send({ k: 'prn', date: pday, t: pt0, m: v, delta: 1 });
+      snack(pnm + ' 1회 기록 · ' + fmtHM(pt0), '되돌리기', function () {
+        Sync.send({ k: 'prn', date: pday, m: v, delta: -1 });
+        toast('기록을 되돌렸어요');
+      });
       return;
     }
     if (a === 'prnundo') {
       Sync.send({ k: 'prn', date: curDay(), m: v, delta: -1 });
+      toast('1회 기록을 취소했어요');
       return;
     }
     if (a === 'mood') {
