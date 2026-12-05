@@ -1664,7 +1664,7 @@
     /* v6.4 1:1 오류 문의 — 보기 전용으로 링크를 받은 사람도 오류를 알릴 수 있게 */
     'support-open': 1, 'sup-cat': 1, 'sup-photo-del': 1, 'sup-send': 1, 'sup-refresh': 1,
     /* v6.5 전달 안 된 기록 띠 [자세히] · 가족에게 확인 부탁(문구 복사만) */
-    'failed-more': 1, 'ask-family-note': 1
+    'failed-more': 1, 'ask-family-note': 1, 'thanks-hide': 1
   };
   /* v6.5 요양보호사 링크로는 막는 동작 — 성함·약 설정 저장, 쉬는 기간, 초대 기한, 방 초기화 */
   var CG_FAMILY_ONLY = { savecfg: 1, 'pause-save': 1, 'pause-off': 1, 'invite-exp': 1, 'room-purge': 1 };
@@ -3228,7 +3228,7 @@
     var isToday = day === dayKey();
     var html = '' +
       '<header class="elder-head">' +
-        '<div class="elder-name">' + esc(st.cfg.elder) + '<small>어르신</small></div>' +
+        '<h1 class="elder-name">' + esc(st.cfg.elder) + '<small>어르신</small></h1>' +   /* v6.5 C5-05 */
         '<div class="elder-date">' + (isToday ? fmtLong(day) + ' · ' + suffix : fmtDay(day) + ' · ' + suffix + ' · 지난 날짜') + '</div>';
     var badges = [];
     /* v5.5 오늘 일정은 시각 순으로, 이미 지난 일정은 흐리게 '지남' 표시 — 누르면 일정 탭으로 */
@@ -3667,9 +3667,14 @@
     var parts = String(t.v).split(/\s+/);
     var ico = parts.length > 1 ? parts.shift() : '💌';
     var msg = parts.join(' ') || String(t.v);
+    /* v6.5 C8-12 이 기기에서 닫은 마음은 다시 띄우지 않음 · 어제 것이면 '어제' */
+    if (lsGet('ansim:thxhide:' + Sync.room) === String(t.t)) return '';
+    var dk = dayKey(new Date(t.t));
+    var when = dk === dayKey() ? fmtHM(t.t) : (dk === addDays(dayKey(), -1) ? '어제 ' : fmtShort(dk) + ' ') + fmtHM(t.t);
     return '<div class="thanks-banner">' +
-      '<span class="tb-ico">' + esc(ico) + '</span>' +
-      '<span class="tb-txt"><b>자녀가 마음을 보냈어요</b><span>' + esc(msg) + ' · ' + fmtHM(t.t) + '</span></span>' +
+      '<span class="tb-ico" aria-hidden="true">' + esc(ico) + '</span>' +
+      '<span class="tb-txt"><b>자녀가 마음을 보냈어요</b><span>' + esc(msg) + ' · ' + esc(when) + '</span></span>' +
+      '<button type="button" class="tb-x" data-a="thanks-hide" data-v="' + esc(String(t.t)) + '" aria-label="감사 알림 닫기">✕</button>' +
     '</div>';
   }
   /* v6.0 요양보호사를 주인공으로 — 이름을 넣으면 화면·주간 요약에 감사 문구가 붙습니다 */
@@ -4899,6 +4904,10 @@
 
   function namePrompt(st) {
     if (st.cfg.elder) return '';
+    /* v6.5 요양보호사는 성함을 바꾸지 않습니다 — 가족에게 알리는 한 줄만 */
+    if (roleNow(st) === 'caregiver') {
+      return '<div class="card name-card"><div class="nc-sub">가족이 어르신 성함을 아직 적지 않았어요. 기록은 그대로 남길 수 있어요.</div></div>';
+    }
     return '<div class="card name-card">' +
       '<h3>👋 어르신 성함을 적어 주세요</h3>' +
       '<div class="nc-sub">아직 이름이 없어서 화면·진료 요약서에 <b>성함이 빈칸</b>으로 나와요. 먼저 적어 주세요.</div>' +
@@ -5134,7 +5143,8 @@
       '<summary>🔢 약포지 번호가 안 맞나요?</summary>' +
       '<div class="pg-body">' +
         '<div class="pg-q">약봉투와 화면의 번호가 다를 때, 맞는 경우를 골라 주세요.</div>' +
-        '<button type="button" class="pg-b" data-a="pouch-prev"><b>어제 남은 약포지예요</b><span>화면 번호를 한 칸 앞으로 (어제 약포지로)</span></button>' +
+        /* v6.5 C1-13 아직 체크가 없으면 '한 칸 앞으로'는 할 수 없어 숨김 */
+        (pouchTrack(st).max > 0 ? '<button type="button" class="pg-b" data-a="pouch-prev"><b>어제 남은 약포지예요</b><span>화면 번호를 한 칸 앞으로 (어제 약포지로)</span></button>' : '') +
         '<button type="button" class="pg-b" data-a="pouch-new-sheet"><b>처방이 바뀌었어요</b><span>01번부터 새 약봉투로 시작</span></button>' +
         '<button type="button" class="pg-b" data-a="pouch-fix"><b>직접 번호를 맞출게요</b><span>약봉투에 인쇄된 번호로 바로 맞추기</span></button>' +
       '</div>' +
@@ -5393,6 +5403,7 @@
       if (sc.schedule) html += seniorScheduleSection(st);
       html += pharmCallBig(st);
       html += '<div class="sr-foot">안심핑 · ' + esc(whoOf(st)) + '</div>';
+      html += '<div class="land-links sr-help"><button type="button" class="land-link" data-a="support-open">문제가 있어요 (1:1 문의)</button></div>';
       return html + '</div>';
     }
 
@@ -5528,6 +5539,8 @@
 
     html += pharmFoot(st);
     html += '<div class="sr-foot">안심핑 · ' + esc(whoOf(st)) + '</div>';
+    /* v6.5 어르신 폰에서도 그 자리에서 오류를 알릴 수 있게 */
+    html += '<div class="land-links sr-help"><button type="button" class="land-link" data-a="support-open">문제가 있어요 (1:1 문의)</button></div>';
     html += '</div>';
     /* v5.9 화면 켜짐 방지 — 약 시간대(버튼이 보일 때)에만, 사용자가 켰을 때만 */
     wakeKeep(!!(v.take || v.already));
@@ -6113,11 +6126,12 @@
       }
       /* v4.9 흔한 입력 실수 — 두 칸을 바꿔 적거나, 평소와 너무 다른 수치일 때 한 번만 확인 */
       var bw = [];
+      /* v6.5 C2-13 두 칸이 바뀐 것 같으면 그 문장 하나만 — 어긋나는 경고를 잇지 않음 */
       if (sn < dn) { bw.push('수축기(' + sn + ')가 이완기(' + dn + ')보다 작아요. 두 칸이 바뀐 것 같아요.'); swapOk = true; }
-      if (sn >= 180) bw.push('수축기가 ' + sn + '으로 매우 높게 적혔어요.');
-      if (dn >= 110) bw.push('이완기가 ' + dn + '으로 매우 높게 적혔어요.');
-      if (sn < 90 || dn < 50) bw.push('혈압이 낮게 적혔어요.');
-      if (rec.pulse && (rec.pulse < 40 || rec.pulse > 120)) bw.push('맥박 ' + rec.pulse + '회/분은 평소와 다를 수 있어요.');
+      if (!swapOk && sn >= 180) bw.push('수축기가 ' + sn + '으로 매우 높게 적혔어요.');
+      if (!swapOk && dn >= 110) bw.push('이완기가 ' + dn + '으로 매우 높게 적혔어요.');
+      if (!swapOk && (sn < 90 || dn < 50)) bw.push('혈압이 낮게 적혔어요.');
+      if (!swapOk && rec.pulse && (rec.pulse < 40 || rec.pulse > 120)) bw.push('맥박 ' + rec.pulse + '회/분은 평소와 다를 수 있어요.');
       warnMsg = bw.join(' ');
     } else {
       var gn = parseInt(f.val, 10);
@@ -6943,8 +6957,10 @@
       html += '<div class="card"><h3>⏳ 저장 대기<span class="side">' + qn + '건</span></h3>' +
         '<div class="footnote" style="text-align:left;margin:0 0 8px">연결되면 자동으로 보내요. 계속 안 되면 [지금 보내기]를 눌러 주세요. 기록은 이 기기에 그대로 남아 있습니다.</div>';
       html += '<div class="q-list">';
-      Array.from(Sync.queue.values()).slice(0, 4).forEach(function (o) {
-        html += '<div class="q-row"><span>' + esc(eventLabel(o, st)) + '</span><span>' + (o.t ? fmtHM(o.t) : '') + '</span></div>';
+      /* v6.5 C7-09 오래된(누른) 순서로 · 날짜도 함께 */
+      Array.from(Sync.queue.values()).sort(function (a, b) { return ((a.rt || a.t || 0) - (b.rt || b.t || 0)); }).slice(0, 4).forEach(function (o) {
+        var ts = o.rt || o.t;
+        html += '<div class="q-row"><span>' + esc(eventLabel(o, st)) + '</span><span>' + (o.date ? esc(fmtShort(o.date)) + ' ' : '') + (ts ? fmtHM(ts) : '') + '</span></div>';
       });
       if (qn > 4) html += '<div class="q-more">외 ' + (qn - 4) + '건</div>';
       html += '</div><button type="button" class="btn-ghost" style="width:100%;min-height:48px;margin-top:8px" data-a="retry-now">지금 보내기</button></div>';
@@ -7000,7 +7016,7 @@
       '<button type="button" class="btn-primary" style="width:100%;min-height:52px;margin-bottom:8px" data-a="support-open">🛠️ 1:1 오류 문의 (사진 첨부)</button>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="err-copy">오류 신고 내용 복사</button>' +
       '<a class="btn-ghost" href="mailto:angelsanho@gmail.com" style="text-decoration:none;display:flex;align-items:center;justify-content:center">✉️ 메일</a></div>' +
-      '<div class="footnote" style="text-align:left">문의·사진은 <b>30일 뒤 자동 삭제</b> · <a href="help.html#price">요금·유료 기능 안내</a> · 문의 angelsanho@gmail.com · <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></div></div>';
+      '<div class="footnote" style="text-align:left">문의·사진은 <b>30일 뒤 자동 삭제</b> · <a href="help.html#price">요금·유료 기능 안내</a> · <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></div></div>';
     return html;
   }
 
@@ -7201,68 +7217,98 @@
     var s = supportState();
     var sheet = document.getElementById('sheet');
     if (!sheet) return;
+    /* v6.5 다시 그려도 보던 자리·포커스가 맨 위로 튀지 않게 */
+    var prevInner = sheet.querySelector('.sup-sheet');
+    var keepY = prevInner ? prevInner.scrollTop : 0;
+    var ae = document.activeElement;
+    var keepFocus = (prevInner && ae && prevInner.contains(ae)) ? { id: ae.id || '', a: ae.getAttribute('data-a') || '', v: ae.getAttribute('data-v') || '' } : null;
+    var tlen = String(s.title || '').length;
     var html = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
-      '<div class="sheet-inner sup-sheet">' +
-        '<div class="sheet-head"><h2>🛠️ 1:1 오류 문의</h2>' +
+      '<div class="sheet-inner sup-sheet" role="dialog" aria-modal="true" aria-labelledby="supH" tabindex="-1">' +
+        '<div class="sheet-head"><h2 id="supH">🛠️ 1:1 오류 문의</h2>' +
           '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
-        '<div class="sheet-sub">불편한 점을 알려 주세요. 화면 사진을 붙이면 훨씬 빨리 확인할 수 있어요. 답변은 아래 <b>내 문의</b>에 달립니다.</div>';
-    if (s.note) html += '<div class="sup-note">' + esc(s.note) + '</div>';
-    html += '<div class="field"><span class="lab">분류</span><div class="sup-cats">' +
+        '<div class="sheet-sub">불편한 점을 알려 주세요. 화면 사진을 붙이면 더 빨리 고칠 수 있어요.</div>';
+    if (s.note) html += '<div class="sup-note" role="status">' + esc(s.note) + '</div>';
+    html += '<div class="field"><span class="lab" id="supCatLab">분류</span><div class="sup-cats" role="group" aria-labelledby="supCatLab">' +
       SUP_CATS.map(function (c) {
         return '<button type="button" class="chipbtn' + (s.cat === c.v ? ' on' : '') + '" data-a="sup-cat" data-v="' + c.v + '" aria-pressed="' + (s.cat === c.v ? 'true' : 'false') + '">' + c.t + '</button>';
       }).join('') + '</div></div>' +
-      '<label class="field"><span class="lab">제목</span>' +
-        '<input id="supTitle" type="text" maxlength="80" autocomplete="off" placeholder="예: 오늘 체크를 눌러도 표시가 안 돼요" value="' + esc(s.title) + '"></label>' +
-      '<label class="field"><span class="lab">내용 <small id="supBodyCnt">' + String(s.body || '').length + '/2000</small></span>' +
-        '<textarea id="supBody" maxlength="2000" placeholder="어떤 화면에서, 무엇을 눌렀을 때, 어떻게 됐는지 적어 주세요.">' + esc(s.body) + '</textarea></label>' +
+      '<label class="field"><span class="lab">제목 (선택) <small class="sup-cnt" id="supTitleCnt">' + tlen + '/80</small></span>' +
+        '<input id="supTitle" type="text" maxlength="80" autocomplete="off" placeholder="비우면 분류 이름으로 보내요" value="' + esc(s.title) + '"></label>' +
+      '<label class="field"><span class="lab">내용 <small class="sup-cnt" id="supBodyCnt">' + String(s.body || '').length + '/2000</small></span>' +
+        '<textarea id="supBody" maxlength="2000" placeholder="어떤 화면에서, 무엇을 눌렀을 때, 어떻게 됐는지 적어 주세요."' + (s.bodyErr ? ' aria-invalid="true" aria-describedby="supBodyErr"' : '') + '>' + esc(s.body) + '</textarea></label>' +
+      (s.bodyErr ? '<div class="sup-err sup-err-in" id="supBodyErr">' + esc(s.bodyErr) + '</div>' : '') +
       '<div class="field"><span class="lab">사진 (선택 · 최대 2장)</span><div class="sup-photos">' +
         s.photos.map(function (u, i) {
           return '<div class="sup-ph"><img src="' + esc(u) + '" alt="첨부 사진 ' + (i + 1) + '">' +
-            '<button type="button" class="sup-ph-x" data-a="sup-photo-del" data-v="' + i + '" aria-label="사진 빼기">✕</button></div>';
+            '<button type="button" class="sup-ph-x" data-a="sup-photo-del" data-v="' + i + '" aria-label="사진 ' + (i + 1) + ' 빼기">✕</button></div>';
         }).join('') +
-        (s.photos.length < 2 ? '<label class="sup-add">📷 사진 추가<input id="supPhoto" type="file" accept="image/*" hidden></label>' : '') +
+        (s.compressing ? '<div class="sup-add sup-busy" role="status">사진 준비 중…</div>' : '') +
+        (s.photos.length + (s.compressing || 0) < 2 ? '<label class="sup-add">📷 사진 추가<input id="supPhoto" class="vh" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"></label>' : '') +
       '</div></div>' +
-      '<button type="button" class="btn-primary" style="width:100%;min-height:52px" data-a="sup-send"' + (s.busy ? ' disabled' : '') + '>' + (s.busy ? '보내는 중…' : '문의 보내기') + '</button>' +
-      (s.err ? '<div class="sup-err">' + esc(s.err) + '</div>' : '') +
-      '<div class="footnote" style="text-align:left">앱 버전·화면 크기·브라우저 종류가 함께 저장돼요(문제를 다시 확인할 때만 씁니다). <b>문의와 사진은 30일 뒤 자동으로 삭제</b>됩니다. 어르신 성함·주민번호·처방전처럼 민감한 내용은 가리고 찍어 주세요.</div>';
+      '<button type="button" class="btn-primary" style="width:100%;min-height:52px" data-a="sup-send"' + (s.busy || s.compressing ? ' disabled' : '') + '>' +
+        (s.busy ? '보내는 중…' : s.compressing ? '사진 준비 중…' : '문의 보내기') + '</button>' +
+      (s.sendErr ? '<div class="sup-err" role="alert">' + esc(s.sendErr) + '</div>' : '') +
+      '<ul class="sup-tips"><li>처방전·주민번호는 가리고 찍어 주세요</li><li>30일 뒤 자동 삭제 (앱 버전·기기 정보 함께 저장)</li></ul>';
     html += '<div class="sup-mine"><div class="sup-mine-head"><b>내 문의 · 답변</b>' +
-      '<button type="button" class="sup-refresh" data-a="sup-refresh">새로고침</button></div>';
-    if (s.list === null) html += '<div class="sup-empty">불러오는 중…</div>';
-    else if (!s.list.length) html += '<div class="sup-empty">' + (s.err && s.err.indexOf('server') === 0 ? '문의함을 불러오지 못했어요 — 잠시 뒤 다시 시도해 주세요.' : '아직 보낸 문의가 없어요.') + '</div>';
+      (Sync.room === DEMO_ROOM && s.list === null ? '' : '<button type="button" class="sup-refresh" data-a="sup-refresh">새로고침</button>') + '</div>';
+    if (s.listErr) html += '<div class="sup-err" role="status">' + esc(s.listErr) + '</div>';
+    if (s.list === null) html += '<div class="sup-empty">' + (Sync.room === DEMO_ROOM ? '체험 화면에서는 내 문의를 불러오지 않아요. 문의는 실제로 보내져요.' : '불러오는 중…') + '</div>';
+    else if (!s.list.length) html += s.listErr ? '' : '<div class="sup-empty">아직 보낸 문의가 없어요.</div>';
     else html += s.list.map(supItemHtml).join('');
-    html += '<div class="footnote" style="text-align:left">' + (Sync.room && Sync.room !== DEMO_ROOM
-      ? '이 방의 열쇠가 있는 기기에서만 내 문의가 보입니다.'
-      : '이 기기에서 보낸 문의만 보입니다(기기 문의 코드로 확인).') + '</div></div>';
+    var hasKey = !!(Sync.room && Sync.room !== DEMO_ROOM && (App.k || lsGet('ansim:ktoken:' + Sync.room)));
+    html += '<div class="footnote" style="text-align:left">' + (hasKey
+      ? '이 링크(역할)로 보낸 문의만 보여요. 링크를 새로 받으면 예전 문의는 안 보일 수 있어요.'
+      : '이 기기에서 보낸 문의만 보여요.') + '</div></div>';
     html += '</div>';
     sheet.innerHTML = html;
     sheet.hidden = false;
+    var inner = sheet.querySelector('.sup-sheet');
+    if (inner && keepY) inner.scrollTop = keepY;
+    if (keepFocus) {
+      var fe = keepFocus.id ? document.getElementById(keepFocus.id)
+        : (keepFocus.a ? sheet.querySelector('[data-a="' + keepFocus.a + '"]' + (keepFocus.v ? '[data-v="' + keepFocus.v + '"]' : '')) : null);
+      if (fe && fe.focus) { try { fe.focus({ preventScroll: true }); } catch (eF) {} }
+    }
   }
 
   function openSupportSheet() {
     var s = supportState();
-    s.err = '';
+    s.sendErr = ''; s.bodyErr = '';
+    /* v6.5 닫으면 연 버튼으로 포커스를 돌려주고, 열면 첫 입력칸으로 */
+    if (!supSheetVisible()) App.sheetOpener = document.activeElement;
     renderSupportSheet();
-    if (s.list === null) supportLoadMine();
+    var sh0 = document.querySelector('#sheet .sup-sheet');
+    if (sh0) {
+      sh0.scrollTop = 0;
+      /* 입력칸에 바로 포커스하면 폰 키보드가 화면을 가려서, 대화상자 자체로 옮깁니다 */
+      try { sh0.focus({ preventScroll: true }); } catch (e) {}
+    }
+    /* v6.5 체험 방은 서버와 주고받지 않는 원칙 — 목록은 [새로고침]을 눌렀을 때만 */
+    if (s.list === null && Sync.room !== DEMO_ROOM) supportLoadMine();
   }
 
   async function supportLoadMine() {
     var s = supportState();
     try {
       var hash = await supportLookupHash();
-      var rr = await Sync.callRpc('support_my_list', { p_app: SUP_APP, p_lookup_hash: hash, p_limit: 20 });
+      var rr = await Sync.callRpc('support_my_list', { p_app: SUP_APP, p_lookup_hash: hash, p_limit: 20 }, 15000);
       if (rr.ok && rr.data && rr.data.ok === true && Array.isArray(rr.data.list)) {
         s.list = rr.data.list;
-        s.err = '';
+        s.listErr = '';
       } else if (rr.ok && rr.data && rr.data.ok === false && rr.data.err === 'slow_down') {
-        s.list = [];
-        s.err = '잠시 뒤 다시 불러와 주세요 (요청이 많았어요)';
+        s.list = s.list || [];
+        s.listErr = '잠시 뒤 다시 불러와 주세요 (요청이 많았어요).';
       } else {
-        s.list = [];
-        s.err = rr.status === 404 ? 'server' : ('불러오지 못했어요 (' + (rr.status || '연결') + ')');
+        s.list = s.list || [];
+        s.listErr = rr.timeout ? '응답이 늦어요 — 잠시 뒤 [새로고침]을 눌러 주세요.'
+          : rr.status === 404 ? '문의함을 아직 열 수 없어요 — 잠시 뒤 다시 해 주세요.'
+          : !rr.status ? '문의함을 불러오지 못했어요 — 인터넷을 확인하고 [새로고침]을 눌러 주세요.'
+          : '문의함을 불러오지 못했어요 (' + rr.status + ') — [새로고침]을 눌러 주세요.';
       }
     } catch (e) {
-      s.list = [];
-      s.err = '불러오지 못했어요 (연결) — 인터넷을 확인해 주세요';
+      s.list = s.list || [];
+      s.listErr = '문의함을 불러오지 못했어요 — 인터넷을 확인하고 [새로고침]을 눌러 주세요.';
     }
     if (supSheetVisible()) renderSupportSheet();
   }
@@ -7270,17 +7316,26 @@
   async function supportSend() {
     var s = supportState();
     supCollect();
-    if (s.busy) return;
+    if (s.busy || s.compressing) return;
     var title = String(s.title || '').trim();
     var body = String(s.body || '').trim();
-    if (title.length < 2) { toast('제목을 2자 이상 적어 주세요'); return; }
-    if (body.length < 5) { toast('내용을 5자 이상 적어 주세요'); return; }
-    if (!navigator.onLine) { s.err = '인터넷이 연결된 뒤에 보낼 수 있어요.'; renderSupportSheet(); return; }
-    s.busy = true; s.err = ''; s.note = '';
+    /* v6.5 제목은 선택 — 비우면 분류 이름으로 채웁니다 */
+    if (title.length < 2) title = supCat(s.cat).t + ' 문의';
+    if (body.length < 5) {
+      s.bodyErr = '내용을 5자 이상 적어 주세요.';
+      renderSupportSheet();
+      var be = document.getElementById('supBody');
+      if (be) { try { be.focus(); } catch (e) {} }
+      return;
+    }
+    s.bodyErr = '';
+    if (!navigator.onLine) { s.sendErr = '인터넷이 끊겼어요. 적은 내용과 사진은 그대로 있으니, 연결되면 [문의 보내기]를 다시 눌러 주세요.'; renderSupportSheet(); return; }
+    s.busy = true; s.sendErr = ''; s.note = '';
     renderSupportSheet();
     var meta = {
       ver: BUILD,
       role: String(App.mode || ''),
+      cat2: String(s.cat || ''),   /* v6.5 '기록·동기화'는 서버 분류가 '기타'라 화면 분류를 따로 남깁니다 */
       theme: darkOn() ? 'dark' : 'light',
       fs: String(bigLevel()),
       px: (window.innerWidth || 0) + 'x' + (window.innerHeight || 0),
@@ -7299,37 +7354,47 @@
         p_body: body,
         p_photos: s.photos,
         p_meta: meta
-      });
+      }, 15000);
     } catch (e) { rr = { ok: false, status: 0, data: null }; }
     s.busy = false;
+    var vis = supSheetVisible();
     var d = (rr.data && typeof rr.data === 'object') ? rr.data : null;
     if (rr.ok && d && d.ok === true) {
       s.title = ''; s.body = ''; s.photos = []; s.cat = 'screen';
       s.note = '문의를 보냈어요' + (d.no ? ' (접수번호 ' + d.no + ')' : '') + '. 답변이 달리면 [내 문의]에서 볼 수 있어요.';
+      toast('문의를 보냈어요' + (d.no ? ' · 접수번호 ' + d.no : ''), 4000);
       s.list = null;
-      renderSupportSheet();
-      supportLoadMine();
+      /* v6.5 시트를 닫았으면 다시 열지 않습니다 (다른 시트를 덮지 않게) */
+      if (vis) {
+        renderSupportSheet();
+        var shN = document.querySelector('#sheet .sup-sheet');
+        if (shN) shN.scrollTop = 0;
+      }
+      if (Sync.room !== DEMO_ROOM) supportLoadMine();
       return;
     }
     var err = String((d && d.err) || '');
-    if (rr.status === 404 || /function .* does not exist/i.test(String((d && d.message) || ''))) {
-      s.err = '아직 서버 준비 중이에요 — 잠시 뒤 다시 보내 주세요.';
+    if (rr.timeout) {
+      s.sendErr = '응답이 늦어요 — 잠시 뒤 다시 눌러 주세요. 적은 내용은 그대로 있어요.';
+    } else if (rr.status === 404 || /function .* does not exist/i.test(String((d && d.message) || ''))) {
+      s.sendErr = '아직 서버 준비 중이에요 — 잠시 뒤 다시 보내 주세요.';
     } else if (err === 'slow_down' || /rate limit/i.test(err)) {
-      s.err = '짧은 시간에 너무 많이 보냈어요 — 1시간에 5건까지, 하루 20건까지 보낼 수 있어요.';
+      s.sendErr = '조금 많이 보내셨어요. 1시간 뒤에 다시 보내 주세요.';
     } else if (err === 'photos') {
-      s.err = '사진이 너무 커요. 한 장씩 다시 넣어 주세요.';
+      s.sendErr = '사진이 너무 커요. 사진 하나를 빼고(✕) 다시 보내 주세요.';
     } else if (err === 'title') {
-      s.err = '제목은 2~80자로 적어 주세요.';
+      s.sendErr = '제목은 80자까지 적어 주세요.';
     } else if (err === 'body') {
-      s.err = '내용은 5~2000자로 적어 주세요.';
+      s.sendErr = '내용은 5~2000자로 적어 주세요.';
     } else if (err === 'denied' || err === 'bad_app') {
-      s.err = '문의를 보낼 수 없어요 — 앱을 새로고침한 뒤 다시 시도해 주세요.';
+      s.sendErr = '문의를 보낼 수 없어요 — 앱을 새로고침한 뒤 다시 해 주세요.';
     } else if (!rr.status) {
-      s.err = '보내지 못했어요 — 인터넷 연결을 확인해 주세요.';
+      s.sendErr = '보내지 못했어요 — 인터넷 연결을 확인해 주세요.';
     } else {
-      s.err = '보내지 못했어요 (' + rr.status + '). 잠시 뒤 다시 시도해 주세요.';
+      s.sendErr = '보내지 못했어요 (' + rr.status + '). 잠시 뒤 다시 해 주세요.';
     }
-    renderSupportSheet();
+    if (vis) renderSupportSheet();
+    else toast(s.sendErr, 4200);
   }
 
   /* v5.1 먹은 약 사진 — 가족·요양보호사 설정 (방 전체 설정, 누르면 바로 저장) */
@@ -9171,7 +9236,7 @@
     if (a === 'sup-send') { supportSend(); return; }
     if (a === 'sup-refresh') {
       var spr = supportState();
-      spr.list = null; spr.err = '';
+      spr.list = null; spr.listErr = '';
       renderSupportSheet();
       supportLoadMine();
       return;
@@ -9716,6 +9781,11 @@
       return;
     }
     /* v6.5 오늘 화면의 '전달 안 된 기록' 띠 → 설정의 자세한 목록으로 */
+    if (a === 'thanks-hide') {   /* v6.5 C8-12 이 기기에서만 닫기 */
+      lsSet('ansim:thxhide:' + Sync.room, String(v || ''));
+      render();
+      return;
+    }
     if (a === 'failed-more') {
       App.tab = 'settings';
       App.cfgDraft = clone(st.cfg);
@@ -10376,17 +10446,20 @@
       var sfile = el.files && el.files[0];
       el.value = '';
       if (!sfile) return;
-      if (!/^image\//.test(sfile.type || '')) { toast('사진 파일을 골라 주세요'); return; }
+      /* v6.5 사진 형식만(JPG·PNG·WEBP·HEIC) · 원본 25MB 이하 · 줄이는 동안은 [보내기]를 잠급니다 */
+      if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(sfile.type || '')) { toast('사진 파일(JPG·PNG)을 골라 주세요'); return; }
+      if (sfile.size > 25 * 1024 * 1024) { toast('사진이 너무 커요 (25MB 이하로 골라 주세요)', 3200); return; }
       supCollect();
-      if (supportState().photos.length >= 2) { toast('사진은 2장까지 붙일 수 있어요'); return; }
-      toast('사진을 줄이는 중…', 2500);
+      var ssc = supportState();
+      if (ssc.photos.length + (ssc.compressing || 0) >= 2) { toast('사진은 2장까지 붙일 수 있어요'); return; }
+      ssc.compressing = (ssc.compressing || 0) + 1;
+      if (supSheetVisible()) renderSupportSheet();
       compressSupportPhoto(sfile, function (url) {
         var ss = supportState();
-        if (!url) { toast('사진을 줄이지 못했어요 — 다른 사진으로 해 보세요', 3200); return; }
-        if (ss.photos.length >= 2) return;
-        ss.photos.push(url);
-        if (supSheetVisible()) renderSupportSheet();
-        toast('사진을 넣었어요');
+        ss.compressing = Math.max(0, (ss.compressing || 0) - 1);
+        if (!url) { toast('사진을 줄이지 못했어요 — 다른 사진으로 해 보세요', 3200); if (supSheetVisible()) renderSupportSheet(); return; }
+        if (ss.photos.length < 2) ss.photos.push(url);
+        if (supSheetVisible()) { renderSupportSheet(); toast('사진을 넣었어요'); }
       });
       return;
     }
@@ -10456,8 +10529,11 @@
     /* v6.4 1:1 오류 문의 — 사진을 넣어 화면이 다시 그려져도 적은 글이 남게 */
     if (el.id === 'supTitle' || el.id === 'supBody') {
       var ss0 = supportState();
-      if (el.id === 'supTitle') ss0.title = el.value;
-      else {
+      if (el.id === 'supTitle') {
+        ss0.title = el.value;
+        var tc0 = document.getElementById('supTitleCnt');
+        if (tc0) tc0.textContent = String(el.value || '').length + '/80';
+      } else {
         ss0.body = el.value;
         var c0 = document.getElementById('supBodyCnt');
         if (c0) c0.textContent = String(el.value || '').length + '/2000';
@@ -11863,6 +11939,8 @@
       var last = lastRoomUrl();
       /* v4.0 홈 화면 아이콘(설치 모드)으로 열었으면 마지막에 연 방을 바로 엽니다 */
       if (last && (App.standalone || q.get('src') === 'pwa')) {
+        /* v6.5 [1:1 문의] 링크(?support=1)로 열었으면 방으로 옮겨도 문의 창이 열리게 */
+        if (q.get('support') === '1') { var hi = last.indexOf('#'); last = hi >= 0 ? last.slice(0, hi) + '&support=1' + last.slice(hi) : last + '&support=1'; }
         location.replace(location.pathname + last);
         return;
       }
@@ -11885,6 +11963,16 @@
     } catch (e) {}
 
     Sync.start(App.room);
+    /* v6.5 방 주소에 ?support=1 이 있으면 — 방 화면이 다 그려진 뒤(동의·잠금 화면이 아닐 때) 문의 창을 엽니다 */
+    if (q.get('support') === '1') {
+      var supTries = 0;
+      var supTry = function () {
+        supTries++;
+        if (document.querySelector('#app .topbar') && document.getElementById('sheet') && document.getElementById('sheet').hidden) { openSupportSheet(); return; }
+        if (supTries < 20) setTimeout(supTry, 600);
+      };
+      setTimeout(supTry, 600);
+    }
     /* v5.9 누가 언제 열었는지 한 시간에 한 번 남깁니다 (서버 확인 뒤) */
     setTimeout(function () { if (App.st) accessLogSend(App.st); }, 5000);
     /* v5.9 서버에 쌓인 리마인드 발송 기록이 있으면 한 번 불러 옵니다 */

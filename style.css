@@ -2846,8 +2846,6 @@ body.dark .land-links .land-link{color:#9FB0C4}
 .sup-answered .sup-status{color:var(--green)}
 .sup-item-title{font-size:16px;font-weight:900;margin-bottom:4px}
 .sup-item-body{font-size:15px;white-space:pre-wrap;color:var(--ink);opacity:.92}
-.sup-thumbs{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.sup-thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .sup-reply{margin-top:10px;background:var(--green-soft);border:1px solid var(--green);border-radius:10px;padding:9px 11px;font-size:15px}
 .sup-reply b{display:block;color:var(--green-deep);font-size:13.5px;margin-bottom:2px}
 .sup-reply span{display:block;white-space:pre-wrap;color:var(--ink)}
@@ -2872,3 +2870,113 @@ body.dark .sup-status{color:#B45309}
 body.dark .sup-answered .sup-status{color:#047857}
 body.dark .sup-sheet input,body.dark .sup-sheet textarea{background:#fff;color:#0F172A;border-color:#B9C4D3}
 body.dark .sup-sheet .footnote{color:#55657A}
+
+/* =========================================================
+   v6.5 — 요양보호사 화면 · 1:1 문의 검토 반영
+   ========================================================= */
+/* 화면 읽기 전용 제목 · 보이지 않지만 키보드로 닿는 입력칸 */
+.sr-only,.vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* 인수인계 [저장] — 흰 바탕에 흰 글씨로 사라지던 문제 (btn-ghost 규칙보다 우선) */
+.btn-ghost.ho-save,body.dark .btn-ghost.ho-save{background:#047857;border-color:#047857;color:#fff;font-weight:900}
+.ho-chips .chipbtn{min-height:44px}
+body.dark .ho-close{background:#182335;color:#E8EEF7;border-color:#3A4C66}
+/* 상단 바 — 360px 에서 옆으로 넘치지 않게: 상태 칩만 줄어들고 말줄임 */
+.topbar{min-width:0}
+.brand{flex:0 0 auto}
+.topbar-actions{min-width:0;flex:0 1 auto}
+.topbar-actions > *{flex:0 0 auto}
+.topbar-actions > #syncChip{flex:0 1 auto;min-width:0;max-width:100%;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:30px}
+/* 긴 어르신 이름이 화면 밖으로 나가지 않게 */
+.elder-name{overflow-wrap:anywhere;word-break:keep-all}
+@media (max-width:400px){ .elder-name{font-size:clamp(24px,8vw,31px)} }
+/* 누르는 영역 44px */
+.rq-bar .rq-b{min-height:44px}
+.pouch-guide summary{min-height:44px;display:flex;align-items:center}
+.netbar .nb-b{min-height:44px}
+.netbar .nb-x{width:44px;height:44px}
+.snack button{min-height:48px;padding:0 16px}
+/* 안내(토스트)가 아래 버튼 누름을 가로채지 않게 */
+.toast.show{pointer-events:none}
+/* 고정 띠 한 줄로 */
+.dose-sticky b{white-space:nowrap}
+.dose-sticky span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* 필요시 약 — 되돌리기 칸이 없으면 한 칸으로 · 긴 이름 줄바꿈 */
+.prn-row:not(:has(.prn-undo)){grid-template-columns:1fr}
+.prn .prn-lab{flex:1;min-width:0;overflow-wrap:anywhere}
+.prn .prn-n{align-self:center;flex:0 0 auto}
+/* 오늘 상태 막대 — 못 드심은 빗금 주황 */
+.seg.skip{background:repeating-linear-gradient(45deg,#F59E0B 0 4px,#FDE68A 4px 8px)}
+/* 혈압 칸 예시 숫자가 적힌 값처럼 보이지 않게 */
+.vnum::placeholder{font-size:.62em;font-weight:600;color:#94A3B8}
+/* 서버가 받지 않은 기록 — 오늘 화면 맨 위 띠 + 칸 표시 */
+.fail-band{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:0 0 12px;padding:12px 14px;border-radius:14px;
+  background:#FEF2F2;border:1.5px solid #FCA5A5;color:#991B1B}
+.fail-band .fb-t{flex:1 1 200px;min-width:0}
+.fail-band .fb-t b{display:block;font-size:16px;font-weight:900}
+.fail-band .fb-t small{display:block;font-size:13.5px;font-weight:700;line-height:1.45;margin-top:2px}
+.fail-band .fb-btns{display:flex;gap:6px;flex:0 0 auto}
+.fail-band .fb-b{min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid #FCA5A5;background:#fff;color:#991B1B;font:inherit;font-size:14px;font-weight:900}
+body.dark .fail-band{background:#3A1212;border-color:#7F1D1D;color:#FECACA}
+body.dark .fail-band .fb-b{background:#182335;color:#FECACA;border-color:#7F1D1D}
+.dose-fail{display:block;margin-top:4px;font-size:13px;font-weight:900;color:#B91C1C}
+body.dark .dose-fail{color:#FCA5A5}
+/* 요양보호사 '못 드심' 기록 */
+.cg-skip-open{width:100%;min-height:48px;margin:10px 0 2px;border-radius:13px;border:1.5px dashed var(--line-strong);background:var(--surface);
+  color:var(--ink);font:inherit;font-size:15px;font-weight:800}
+.cg-skip{margin-top:10px}
+.cg-skip h3{display:flex;align-items:center}
+.cg-skip .cgs-q{font-size:14px;font-weight:800;color:var(--muted);margin:8px 0 6px}
+.cg-skip .chipbtn{min-height:44px}
+.cg-skip .cgs-why{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cg-skip .cgs-b{min-height:52px;border-radius:12px;border:2px solid var(--line-strong);background:var(--surface);color:var(--ink);font:inherit;font-size:16px;font-weight:800}
+.cg-skip .cgs-b:disabled{opacity:.45}
+.rx-stop-card .rac-s{font-size:16px;font-weight:700;line-height:1.55}
+.cg-ro .kv .v{text-align:right;line-height:1.5}
+/* 글씨 '아주 크게' — '크게' 규칙 위에 한 단계 더 */
+body.bigtext2 #app{font-size:21.5px}
+body.bigtext2 .dose{min-height:128px}
+body.bigtext2 .dose .dose-lab{font-size:28px}
+body.bigtext2 .dose .dose-st{font-size:18.5px}
+body.bigtext2 .sec-title{font-size:20.5px}
+/* 큰 글씨가 요양보호사 화면 곳곳에도 */
+body.bigtext .prn .prn-lab{font-size:21px}
+body.bigtext .prn .prn-n{font-size:17.5px}
+body.bigtext .chipbtn{font-size:18px}
+body.bigtext .mood{font-size:19px}
+body.bigtext .memo{font-size:19.5px}
+body.bigtext .dose-sticky b{font-size:16.5px}
+body.bigtext .dose-sticky span{font-size:15px}
+body.bigtext .dn-day{font-size:19px}
+body.bigtext2 .prn .prn-lab{font-size:23px}
+body.bigtext2 .chipbtn{font-size:19.5px}
+body.bigtext2 .tab{font-size:17px}
+/* 다크 — 배경 단색 · 날짜/시각 칸도 어둡게 · 시트(흰 바탕)는 밝게 유지 */
+body.dark{background:var(--bg);color-scheme:dark}
+body.dark .sheet,body.dark .rep{color-scheme:light}
+body.dark .ph-cap{background:#131C2B;border-color:#3A4C66;color:#E8EEF7}
+body.dark .netbar.wait{background:#3A2A05;color:#FDE68A;border-color:#7C5A16}
+body.dark .netbar.wait .nb-b{background:#182335;color:#FDE68A;border-color:#7C5A16}
+body.dark .dose-sticky{background:rgba(19,28,43,.96);border-color:#25344A}
+/* 어르신 화면 맨 아래 1:1 문의 */
+.sr-help{text-align:center;margin-top:6px}
+.senior .sr-help{grid-column:1/-1}
+
+/* 1:1 문의 시트 — 사진 빼기 ✕ 44px · 글자 수 14px · 키보드로 사진 추가 */
+.sup-ph-x{top:0;right:0;width:44px;height:44px;border-radius:0 12px 0 12px;font-size:16px}
+.sup-sheet .sup-cnt{font-size:14px;font-weight:700;color:var(--muted);margin-left:4px}
+.sup-add{position:relative}
+.sup-add:focus-within{outline:3px solid var(--green);outline-offset:2px}
+.sup-add.sup-busy{border-style:solid;cursor:default}
+.sup-sheet:focus{outline:none}
+.sup-err-in{margin-top:-6px;margin-bottom:10px}
+.sup-tips{margin:12px 0 0;padding-left:20px;font-size:14px;font-weight:700;color:var(--muted);line-height:1.6}
+.sup-no{font-weight:800}
+.sup-date{font-size:13.5px}
+.sup-phcount{font-size:14px;color:var(--muted);margin-top:6px}
+body.dark .sup-tips{color:#55657A}
+body.dark .sup-sheet .sup-cnt{color:#55657A}
+/* v6.5 어르신 이름을 h1 로 (기본 여백 없애기) · 감사 배너 닫기 44px */
+h1.elder-name{margin:0}
+.thanks-banner .tb-txt{flex:1 1 auto}
+.tb-x{flex:0 0 auto;width:44px;height:44px;margin:-8px -8px -8px 0;border:0;background:transparent;color:#9A3412;font-size:18px;font-weight:800;border-radius:12px;cursor:pointer}
+.tb-x:focus-visible{outline:3px solid #9A3412;outline-offset:-3px}
