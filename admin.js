@@ -260,7 +260,7 @@
       '<span class="seg-lab">상태</span><div class="seg" role="group" aria-label="상태">' + sts.map(function (a) {
         return '<button type="button" data-st="' + a[0] + '" aria-pressed="' + (S.st === a[0] ? 'true' : 'false') + '">' + a[1] + '</button>';
       }).join('') + '</div>' +
-      '<span class="count">' + (S.loading ? '불러오는 중…' : S.list.length + '건 (최신 100건)') + '</span>' +
+      '<span class="count">' + (S.loading ? '불러오는 중…' : (S.list.length ? S.list.length + '건' + (S.list.length >= 100 ? ' · 최신 100건까지' : '') : '0건')) + '</span>' +
       '<button type="button" class="btn ghost sm" id="reload">🔄 새로고침</button>' +
     '</div>';
   }
