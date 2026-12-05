@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.3';
+  var BUILD = 'v6.4';
   var BUILD_AT = '2026-12-05';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1635,7 +1635,9 @@
     'ev-more': 1, 'report-open': 1, 'guide-ok': 1, 'proud-close': 1,
     /* v6.2 새 기기에서 보기 전용 링크를 열면 동의·PIN 잠금·안내 띠 버튼이 막혀 앱을 못 쓰던 문제 */
     'cs-ok': 1, 'pin-key': 1, 'pin-del': 1, 'bio-unlock': 1, 'pin-forgot': 1,
-    'sw-refresh': 1, 'sw-off': 1, 'inapp-off': 1, 'skew-off': 1, 'stale-off': 1, 'open-browser': 1
+    'sw-refresh': 1, 'sw-off': 1, 'inapp-off': 1, 'skew-off': 1, 'stale-off': 1, 'open-browser': 1,
+    /* v6.4 1:1 오류 문의 — 보기 전용으로 링크를 받은 사람도 오류를 알릴 수 있게 */
+    'support-open': 1, 'sup-cat': 1, 'sup-photo-del': 1, 'sup-send': 1, 'sup-refresh': 1
   };
 
   /* ---------------- v3.2 캘린더(.ics) 내보내기 ---------------- */
@@ -3283,7 +3285,7 @@
         '</div>' +
         '<div class="land-trust">💊 약포지에 인쇄된 <b>순번(01/60)</b>과 맞춰 확인하도록, <b>현직 약사</b>가 약국 현장에서 만들었습니다.</div>' +
         '<div class="land-note">복약·일정 기록 도구이며, 진단·처방을 대신하지 않습니다.</div>' +
-        '<nav class="land-links" aria-label="안내 링크"><a href="help.html">자주 묻는 질문</a><a href="print-kit.html">약국 인쇄 키트</a><a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></nav>' +
+        '<nav class="land-links" aria-label="안내 링크"><a href="help.html">자주 묻는 질문</a><a href="print-kit.html">약국 인쇄 키트</a><button type="button" class="land-link" data-a="support-open">🛠️ 1:1 오류 문의</button><a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></nav>' +
         '<div class="land-ver">안심핑 ' + BUILD + ' · ' + BUILD_AT + '</div>' +
       '</div>';
   }
@@ -6891,10 +6893,334 @@
         (Sync.apiMode === 'rpc' ? '적용됨 (서버가 열쇠 확인)' : '⚠️ 아직 적용 전 — 관리자가 서버 업데이트를 해야 합니다')) + '</span></div>' +   /* v6.2 'SQL·토큰' 대신 쉬운 말 */
       '<div class="kv"><span class="k">요금</span><span class="v">지금 쓰는 범위 · 방 1개 · 기기 5대까지</span></div>' +
       (App.firstPaint ? '<div class="kv"><span class="k">첫 화면</span><span class="v">' + (App.firstPaint / 1000).toFixed(2) + '초 · 상태 계산 캐시 켜짐</span></div>' : '') +
+      '<button type="button" class="btn-primary" style="width:100%;min-height:52px;margin-bottom:8px" data-a="support-open">🛠️ 1:1 오류 문의 (사진 첨부)</button>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="err-copy">오류 신고 내용 복사</button>' +
-      '<a class="btn-ghost" href="mailto:angelsanho@gmail.com" style="text-decoration:none;display:flex;align-items:center;justify-content:center">✉️ 문의</a></div>' +
-      '<div class="footnote" style="text-align:left"><a href="help.html#price">요금·유료 기능 안내</a> · 문의 angelsanho@gmail.com · <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></div></div>';
+      '<a class="btn-ghost" href="mailto:angelsanho@gmail.com" style="text-decoration:none;display:flex;align-items:center;justify-content:center">✉️ 메일</a></div>' +
+      '<div class="footnote" style="text-align:left">문의·사진은 <b>30일 뒤 자동 삭제</b> · <a href="help.html#price">요금·유료 기능 안내</a> · 문의 angelsanho@gmail.com · <a href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침·이용약관</a></div></div>';
     return html;
+  }
+
+  /* =========================================================
+     v6.4 1:1 오류 문의 — 사진 2장까지(자동 축소), 30일 뒤 자동 삭제
+     - 작심삼공일과 같은 서버 함수(support_submit/support_my_list)를 씁니다
+     - 표에 직접 닿지 않고 함수로만 주고받습니다
+     - 내 문의는 이 기기·방의 열쇠 해시로만 다시 볼 수 있습니다
+     ========================================================= */
+  var SUP_APP = 'ansim';
+  /* 화면의 분류 → 서버 분류(작심삼공일과 공유: screen/notify/tree/witness/other).
+     '기록·동기화'는 서버 목록에 없어 other 로 보내고, 목록에서는 '기타'로 보입니다. */
+  var SUP_CATS = [
+    { v: 'screen', s: 'screen', t: '화면 오류' },
+    { v: 'notify', s: 'notify', t: '알림' },
+    { v: 'sync', s: 'other', t: '기록·동기화' },
+    { v: 'etc', s: 'other', t: '기타' }
+  ];
+  var SUP_CODE = 'ansim:support:code';          /* 방이 없을 때 쓰는 이 기기 문의 코드 */
+  var SUP_PHOTO_CHARS = 400000;                 /* 사진 1장 dataURL 상한(서버 42만 자보다 낮게) */
+
+  function supCat(v) {
+    for (var i = 0; i < SUP_CATS.length; i++) if (SUP_CATS[i].v === v) return SUP_CATS[i];
+    return SUP_CATS[0];
+  }
+  function supCatLabel(v) {
+    var k = String(v || '');
+    if (k === 'screen') return '화면 오류';
+    if (k === 'notify') return '알림';
+    if (k === 'sync') return '기록·동기화';
+    if (k === 'tree') return '나무·편지';
+    if (k === 'witness') return '증인·공유';
+    return '기타';
+  }
+  /* 이 기기 문의 코드 — 방이 없거나 체험 방일 때만 씁니다(기기에만 보관) */
+  function supCode() {
+    var c = lsGet(SUP_CODE);
+    if (c && /^SC[A-Za-z0-9]{8,40}$/.test(c)) return c;
+    var r = '';
+    try {
+      var buf = new Uint8Array(16);
+      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+      for (var i = 0; i < buf.length; i++) r += ('0' + buf[i].toString(16)).slice(-2);
+    } catch (e) { r = ''; }
+    if (!r || /^0+$/.test(r)) r = fnv16(String(Date.now())) + fnv16(String(Math.random()));
+    c = 'SC' + r.toUpperCase();
+    lsSet(SUP_CODE, c);
+    return c;
+  }
+  /* SHA-256 → hex. 브라우저 암호 기능을 못 쓰는 환경에서는 같은 계산을 직접 합니다. */
+  function sha256Hex(str) {
+    var s = String(str == null ? '' : str);
+    if (window.crypto && crypto.subtle && crypto.subtle.digest && window.TextEncoder) {
+      try {
+        return crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)).then(function (buf) {
+          return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        }).catch(function () { return sha256Fallback(s); });
+      } catch (e) {}
+    }
+    return Promise.resolve(sha256Fallback(s));
+  }
+  function sha256Fallback(msg) {
+    function rr(v, n) { return (v >>> n) | (v << (32 - n)); }
+    var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var bytes = new TextEncoder().encode(msg);
+    var l = bytes.length;
+    var total = Math.ceil((l + 9) / 64) * 64;
+    var buf = new Uint8Array(total);
+    buf.set(bytes);
+    buf[l] = 0x80;
+    var dv = new DataView(buf.buffer);
+    dv.setUint32(total - 4, (l * 8) >>> 0);
+    dv.setUint32(total - 8, Math.floor(l / 536870912));
+    var w = new Uint32Array(64);
+    for (var i = 0; i < total; i += 64) {
+      var j;
+      for (j = 0; j < 16; j++) w[j] = dv.getUint32(i + j * 4);
+      for (j = 16; j < 64; j++) {
+        var s0 = rr(w[j - 15], 7) ^ rr(w[j - 15], 18) ^ (w[j - 15] >>> 3);
+        var s1 = rr(w[j - 2], 17) ^ rr(w[j - 2], 19) ^ (w[j - 2] >>> 10);
+        w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (j = 0; j < 64; j++) {
+        var S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25), ch = (e & f) ^ (~e & g);
+        var t1 = (h + S1 + ch + K[j] + w[j]) >>> 0;
+        var S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22), mj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + mj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map(function (x) { return ('0000000' + x.toString(16)).slice(-8); }).join('');
+  }
+  /* 내 문의를 다시 볼 열쇠 — 방이 있으면 방+내 열쇠, 없으면 이 기기 문의 코드 */
+  function supportLookupHash() {
+    var room = String(Sync.room || '');
+    if (room && room !== DEMO_ROOM) {
+      var k = App.k || lsGet('ansim:ktoken:' + room) || '';
+      return sha256Hex('ansim-support-v1|' + room + '|' + k);
+    }
+    return sha256Hex('ansim-support-dev-v1|' + supCode());
+  }
+  function supportState() {
+    if (!App.sup) App.sup = { cat: 'screen', title: '', body: '', photos: [], busy: false, list: null, err: '', note: '' };
+    return App.sup;
+  }
+  function supCollect() {
+    var s = supportState();
+    var ti = document.getElementById('supTitle');
+    var bo = document.getElementById('supBody');
+    if (ti) s.title = ti.value;
+    if (bo) s.body = bo.value;
+  }
+  function supSheetVisible() {
+    var sh = document.getElementById('sheet');
+    return !!(sh && !sh.hidden && sh.querySelector && sh.querySelector('.sup-sheet'));
+  }
+  /* 사진 축소 — 가로 최대 1000px · JPEG 0.72에서 시작, 40만 자(약 300KB)를 넘으면 한 단계씩 더 줄입니다 */
+  function compressSupportPhoto(file, cb) {
+    var objUrl = '';
+    try { if (window.URL && URL.createObjectURL) objUrl = URL.createObjectURL(file); } catch (e) { objUrl = ''; }
+    var done = function (u) { if (objUrl) { try { URL.revokeObjectURL(objUrl); } catch (e) {} } cb(u); };
+    var start = function (src) {
+      var img = new Image();
+      img.onerror = function () { if (objUrl && src === objUrl) read(); else done(null); };
+      img.onload = function () {
+        try {
+          var w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+          if (!w0 || !h0) { done(null); return; }
+          var steps = [[1000, 0.72], [900, 0.68], [800, 0.62], [700, 0.56], [600, 0.5], [500, 0.45]];
+          var url = '';
+          for (var i = 0; i < steps.length; i++) {
+            var max = steps[i][0], q = steps[i][1];
+            var sc = Math.min(1, max / w0);
+            var cw = Math.max(1, Math.round(w0 * sc)), ch = Math.max(1, Math.round(h0 * sc));
+            var cv = document.createElement('canvas');
+            cv.width = cw; cv.height = ch;
+            var ctx = cv.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, cw, ch);
+            ctx.drawImage(img, 0, 0, cw, ch);
+            url = cv.toDataURL('image/jpeg', q);
+            if (url.length <= SUP_PHOTO_CHARS) break;
+          }
+          done(url && url.length <= SUP_PHOTO_CHARS ? url : null);
+        } catch (e) { done(null); }
+      };
+      img.src = src;
+    };
+    function read() {
+      var reader = new FileReader();
+      reader.onerror = function () { done(null); };
+      reader.onload = function () { start(reader.result); };
+      reader.readAsDataURL(file);
+    }
+    if (objUrl) start(objUrl); else read();
+  }
+  function supWhen(ms) {
+    var n = Number(ms);
+    if (!n || !isFinite(n)) return '';
+    var d = new Date(n);
+    if (isNaN(d.getTime())) return '';
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function supItemHtml(t) {
+    var stt = String(t.status || 'open');
+    var lab = stt === 'answered' ? '답변 완료' : (stt === 'closed' ? '종료' : '접수됨');
+    var np = Number(t.photos || 0);
+    return '<div class="sup-item sup-' + esc(stt) + '">' +
+      '<div class="sup-item-top"><span class="sup-tag">' + esc(supCatLabel(t.cat)) + '</span>' +
+        (t.no ? '<span class="sup-no">' + esc(t.no) + '</span>' : '') +
+        '<span class="sup-date">' + esc(supWhen(t.at)) + '</span>' +
+        '<span class="sup-status">' + esc(lab) + '</span></div>' +
+      '<div class="sup-item-title">' + esc(t.title || '(제목 없음)') + '</div>' +
+      '<div class="sup-item-body">' + esc(t.body || '') + '</div>' +
+      (np > 0 ? '<div class="sup-phcount">📷 사진 ' + np + '장 첨부</div>' : '') +
+      (t.answer ? '<div class="sup-reply"><b>답변' + (t.ansAt ? ' · ' + esc(supWhen(t.ansAt)) : '') + '</b><span>' + esc(t.answer) + '</span></div>' : '') +
+      '</div>';
+  }
+
+  function renderSupportSheet() {
+    var s = supportState();
+    var sheet = document.getElementById('sheet');
+    if (!sheet) return;
+    var html = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner sup-sheet">' +
+        '<div class="sheet-head"><h2>🛠️ 1:1 오류 문의</h2>' +
+          '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+        '<div class="sheet-sub">불편한 점을 알려 주세요. 화면 사진을 붙이면 훨씬 빨리 확인할 수 있어요. 답변은 아래 <b>내 문의</b>에 달립니다.</div>';
+    if (s.note) html += '<div class="sup-note">' + esc(s.note) + '</div>';
+    html += '<div class="field"><span class="lab">분류</span><div class="sup-cats">' +
+      SUP_CATS.map(function (c) {
+        return '<button type="button" class="chipbtn' + (s.cat === c.v ? ' on' : '') + '" data-a="sup-cat" data-v="' + c.v + '" aria-pressed="' + (s.cat === c.v ? 'true' : 'false') + '">' + c.t + '</button>';
+      }).join('') + '</div></div>' +
+      '<label class="field"><span class="lab">제목</span>' +
+        '<input id="supTitle" type="text" maxlength="80" autocomplete="off" placeholder="예: 오늘 체크를 눌러도 표시가 안 돼요" value="' + esc(s.title) + '"></label>' +
+      '<label class="field"><span class="lab">내용 <small id="supBodyCnt">' + String(s.body || '').length + '/2000</small></span>' +
+        '<textarea id="supBody" maxlength="2000" placeholder="어떤 화면에서, 무엇을 눌렀을 때, 어떻게 됐는지 적어 주세요.">' + esc(s.body) + '</textarea></label>' +
+      '<div class="field"><span class="lab">사진 (선택 · 최대 2장)</span><div class="sup-photos">' +
+        s.photos.map(function (u, i) {
+          return '<div class="sup-ph"><img src="' + esc(u) + '" alt="첨부 사진 ' + (i + 1) + '">' +
+            '<button type="button" class="sup-ph-x" data-a="sup-photo-del" data-v="' + i + '" aria-label="사진 빼기">✕</button></div>';
+        }).join('') +
+        (s.photos.length < 2 ? '<label class="sup-add">📷 사진 추가<input id="supPhoto" type="file" accept="image/*" hidden></label>' : '') +
+      '</div></div>' +
+      '<button type="button" class="btn-primary" style="width:100%;min-height:52px" data-a="sup-send"' + (s.busy ? ' disabled' : '') + '>' + (s.busy ? '보내는 중…' : '문의 보내기') + '</button>' +
+      (s.err ? '<div class="sup-err">' + esc(s.err) + '</div>' : '') +
+      '<div class="footnote" style="text-align:left">앱 버전·화면 크기·브라우저 종류가 함께 저장돼요(문제를 다시 확인할 때만 씁니다). <b>문의와 사진은 30일 뒤 자동으로 삭제</b>됩니다. 어르신 성함·주민번호·처방전처럼 민감한 내용은 가리고 찍어 주세요.</div>';
+    html += '<div class="sup-mine"><div class="sup-mine-head"><b>내 문의 · 답변</b>' +
+      '<button type="button" class="sup-refresh" data-a="sup-refresh">새로고침</button></div>';
+    if (s.list === null) html += '<div class="sup-empty">불러오는 중…</div>';
+    else if (!s.list.length) html += '<div class="sup-empty">' + (s.err && s.err.indexOf('server') === 0 ? '문의함을 불러오지 못했어요 — 잠시 뒤 다시 시도해 주세요.' : '아직 보낸 문의가 없어요.') + '</div>';
+    else html += s.list.map(supItemHtml).join('');
+    html += '<div class="footnote" style="text-align:left">' + (Sync.room && Sync.room !== DEMO_ROOM
+      ? '이 방의 열쇠가 있는 기기에서만 내 문의가 보입니다.'
+      : '이 기기에서 보낸 문의만 보입니다(기기 문의 코드로 확인).') + '</div></div>';
+    html += '</div>';
+    sheet.innerHTML = html;
+    sheet.hidden = false;
+  }
+
+  function openSupportSheet() {
+    var s = supportState();
+    s.err = '';
+    renderSupportSheet();
+    if (s.list === null) supportLoadMine();
+  }
+
+  async function supportLoadMine() {
+    var s = supportState();
+    try {
+      var hash = await supportLookupHash();
+      var rr = await Sync.callRpc('support_my_list', { p_app: SUP_APP, p_lookup_hash: hash, p_limit: 20 });
+      if (rr.ok && rr.data && rr.data.ok === true && Array.isArray(rr.data.list)) {
+        s.list = rr.data.list;
+        s.err = '';
+      } else if (rr.ok && rr.data && rr.data.ok === false && rr.data.err === 'slow_down') {
+        s.list = [];
+        s.err = '잠시 뒤 다시 불러와 주세요 (요청이 많았어요)';
+      } else {
+        s.list = [];
+        s.err = rr.status === 404 ? 'server' : ('불러오지 못했어요 (' + (rr.status || '연결') + ')');
+      }
+    } catch (e) {
+      s.list = [];
+      s.err = '불러오지 못했어요 (연결) — 인터넷을 확인해 주세요';
+    }
+    if (supSheetVisible()) renderSupportSheet();
+  }
+
+  async function supportSend() {
+    var s = supportState();
+    supCollect();
+    if (s.busy) return;
+    var title = String(s.title || '').trim();
+    var body = String(s.body || '').trim();
+    if (title.length < 2) { toast('제목을 2자 이상 적어 주세요'); return; }
+    if (body.length < 5) { toast('내용을 5자 이상 적어 주세요'); return; }
+    if (!navigator.onLine) { s.err = '인터넷이 연결된 뒤에 보낼 수 있어요.'; renderSupportSheet(); return; }
+    s.busy = true; s.err = ''; s.note = '';
+    renderSupportSheet();
+    var meta = {
+      ver: BUILD,
+      role: String(App.mode || ''),
+      theme: darkOn() ? 'dark' : 'light',
+      fs: String(bigLevel()),
+      px: (window.innerWidth || 0) + 'x' + (window.innerHeight || 0),
+      lang: String(navigator.language || ''),
+      ua: String(navigator.userAgent || '').slice(0, 160)
+    };
+    var rr = { ok: false, status: 0, data: null };
+    try {
+      var hash = await supportLookupHash();
+      rr = await Sync.callRpc('support_submit', {
+        p_app: SUP_APP,
+        p_room: (Sync.room && Sync.room !== DEMO_ROOM) ? Sync.room : null,
+        p_lookup_hash: hash,
+        p_category: supCat(s.cat).s,
+        p_title: title,
+        p_body: body,
+        p_photos: s.photos,
+        p_meta: meta
+      });
+    } catch (e) { rr = { ok: false, status: 0, data: null }; }
+    s.busy = false;
+    var d = (rr.data && typeof rr.data === 'object') ? rr.data : null;
+    if (rr.ok && d && d.ok === true) {
+      s.title = ''; s.body = ''; s.photos = []; s.cat = 'screen';
+      s.note = '문의를 보냈어요' + (d.no ? ' (접수번호 ' + d.no + ')' : '') + '. 답변이 달리면 [내 문의]에서 볼 수 있어요.';
+      s.list = null;
+      renderSupportSheet();
+      supportLoadMine();
+      return;
+    }
+    var err = String((d && d.err) || '');
+    if (rr.status === 404 || /function .* does not exist/i.test(String((d && d.message) || ''))) {
+      s.err = '아직 서버 준비 중이에요 — 잠시 뒤 다시 보내 주세요.';
+    } else if (err === 'slow_down' || /rate limit/i.test(err)) {
+      s.err = '짧은 시간에 너무 많이 보냈어요 — 1시간에 5건까지, 하루 20건까지 보낼 수 있어요.';
+    } else if (err === 'photos') {
+      s.err = '사진이 너무 커요. 한 장씩 다시 넣어 주세요.';
+    } else if (err === 'title') {
+      s.err = '제목은 2~80자로 적어 주세요.';
+    } else if (err === 'body') {
+      s.err = '내용은 5~2000자로 적어 주세요.';
+    } else if (err === 'denied' || err === 'bad_app') {
+      s.err = '문의를 보낼 수 없어요 — 앱을 새로고침한 뒤 다시 시도해 주세요.';
+    } else if (!rr.status) {
+      s.err = '보내지 못했어요 — 인터넷 연결을 확인해 주세요.';
+    } else {
+      s.err = '보내지 못했어요 (' + rr.status + '). 잠시 뒤 다시 시도해 주세요.';
+    }
+    renderSupportSheet();
   }
 
   /* v5.1 먹은 약 사진 — 가족·요양보호사 설정 (방 전체 설정, 누르면 바로 저장) */
@@ -8663,6 +8989,25 @@
       });
       return;
     }
+    /* v6.4 1:1 오류 문의 */
+    if (a === 'support-open') { openSupportSheet(); return; }
+    if (a === 'sup-cat') { supCollect(); supportState().cat = v || 'screen'; supportState().note = ''; renderSupportSheet(); return; }
+    if (a === 'sup-photo-del') {
+      supCollect();
+      var spp = supportState();
+      var spi = Number(v);
+      if (spi >= 0 && spi < spp.photos.length) spp.photos.splice(spi, 1);
+      renderSupportSheet();
+      return;
+    }
+    if (a === 'sup-send') { supportSend(); return; }
+    if (a === 'sup-refresh') {
+      var spr = supportState();
+      spr.list = null; spr.err = '';
+      renderSupportSheet();
+      supportLoadMine();
+      return;
+    }
     if (a === 'room-purge') {
       if (roleNow(st) !== 'family') { toast('방 초기화는 방 주인(자녀) 링크에서만 할 수 있어요'); return; }
       if (!window.confirm('이 방의 복약·건강 기록을 모든 기기 화면에서 지울까요? (서버에는 초기화 기록만 남습니다) 되돌릴 수 없어요.')) return;
@@ -9769,6 +10114,25 @@
       if (lab && lab.classList) lab.classList.toggle('on', !!el.checked);
       return;
     }
+    /* v6.4 1:1 오류 문의 사진 — 골라 넣으면 바로 줄여서 보관(최대 2장) */
+    if (el.id === 'supPhoto') {
+      var sfile = el.files && el.files[0];
+      el.value = '';
+      if (!sfile) return;
+      if (!/^image\//.test(sfile.type || '')) { toast('사진 파일을 골라 주세요'); return; }
+      supCollect();
+      if (supportState().photos.length >= 2) { toast('사진은 2장까지 붙일 수 있어요'); return; }
+      toast('사진을 줄이는 중…', 2500);
+      compressSupportPhoto(sfile, function (url) {
+        var ss = supportState();
+        if (!url) { toast('사진을 줄이지 못했어요 — 다른 사진으로 해 보세요', 3200); return; }
+        if (ss.photos.length >= 2) return;
+        ss.photos.push(url);
+        if (supSheetVisible()) renderSupportSheet();
+        toast('사진을 넣었어요');
+      });
+      return;
+    }
     if (el.id === 'medPhoto' || el.id === 'medCam') {
       var file = el.files && el.files[0];
       el.value = '';
@@ -9830,6 +10194,17 @@
   document.addEventListener('input', function (e) {
     var el = e.target;
     if (!el || !el.id) return;
+    /* v6.4 1:1 오류 문의 — 사진을 넣어 화면이 다시 그려져도 적은 글이 남게 */
+    if (el.id === 'supTitle' || el.id === 'supBody') {
+      var ss0 = supportState();
+      if (el.id === 'supTitle') ss0.title = el.value;
+      else {
+        ss0.body = el.value;
+        var c0 = document.getElementById('supBodyCnt');
+        if (c0) c0.textContent = String(el.value || '').length + '/2000';
+      }
+      return;
+    }
     /* v5.5 설정 입력칸에 적은 글자를 기억 — 저장 전에 스위치를 눌러 화면이 다시 그려져도 남습니다 */
     if (App.tab === 'settings' && SET_INPUT_IDS.test(el.id)) {
       App.cfgInputs = App.cfgInputs || {};
@@ -11211,6 +11586,8 @@
       render();
       track('landing_view', true, true);
       if (q.get('src') === 'kit') track('kit_scan', true, true);   /* v4.8 약국 인쇄물 QR로 들어옴 */
+      /* v6.4 도움말·처리방침의 [1:1 오류 문의] 링크 — 방 없이도 문의 창을 열어 줍니다 */
+      if (q.get('support') === '1') setTimeout(function () { openSupportSheet(); }, 400);
       return;
     }
     /* v4.8 첫 화면의 [체험해 보기]를 누른 수 — **v4.9**: 데모 화면은 서버와 전혀 주고받지 않도록

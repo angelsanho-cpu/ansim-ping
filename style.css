@@ -2817,3 +2817,58 @@ body.dark .rep-cta,body.dark .sh-g-row{background:#131C2B}
 /* v6.3 꺼짐 표시 — 다크 모드에서도 읽히게 (인라인 회색 제거) */
 .v-off{color:var(--muted);font-weight:800}
 body.dark summary,body.dark .pouch-guide summary{color:var(--ink)}
+
+/* =========================================================
+   v6.4 1:1 오류 문의 — 설정·첫 화면에서 여는 시트
+   (본문 글씨 15px 이상, 누르는 요소 44px 이상)
+   ========================================================= */
+.land-links .land-link{font:inherit;font-size:13.5px;font-weight:800;color:#52627A;background:none;border:0;text-decoration:underline;cursor:pointer;min-height:44px;padding:12px 4px;margin:-6px 0}
+body.dark .land-links .land-link{color:#9FB0C4}
+.sup-sheet .sup-cats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:2px}
+.sup-sheet .sup-cats .chipbtn{min-height:44px;padding:0 14px;font-size:15px}
+.sup-sheet .sup-photos{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sup-ph{position:relative;width:92px;height:92px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--surface-2)}
+.sup-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.sup-ph-x{position:absolute;top:2px;right:2px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(15,23,42,.72);color:#fff;font-size:14px;font-weight:900;cursor:pointer}
+.sup-add{display:grid;place-items:center;width:92px;height:92px;border:1.5px dashed var(--line-strong);border-radius:12px;color:var(--muted);font-size:13.5px;font-weight:800;cursor:pointer;text-align:center;line-height:1.3}
+.sup-add:active{background:var(--surface-2)}
+.sup-note{background:var(--green-soft);border:1px solid var(--green);color:var(--green-deep);border-radius:12px;padding:10px 12px;font-size:15px;font-weight:800;margin-bottom:12px}
+.sup-err{background:var(--red-soft);border:1px solid var(--red);color:var(--red);border-radius:12px;padding:10px 12px;font-size:15px;font-weight:700;margin-top:10px}
+.sup-mine{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+.sup-mine-head{display:flex;align-items:center;justify-content:space-between;font-size:16px;margin-bottom:8px}
+.sup-refresh{min-height:44px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line-strong);background:var(--surface);color:var(--ink);font-size:14px;font-weight:800;cursor:pointer}
+.sup-empty{color:var(--muted);font-size:15px;padding:10px 0}
+.sup-item{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--surface-2)}
+.sup-item.sup-answered{border-color:var(--green)}
+.sup-item-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13.5px;color:var(--muted);margin-bottom:6px}
+.sup-tag{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-weight:800;color:var(--ink)}
+.sup-status{margin-left:auto;font-weight:900;color:var(--amber)}
+.sup-answered .sup-status{color:var(--green)}
+.sup-item-title{font-size:16px;font-weight:900;margin-bottom:4px}
+.sup-item-body{font-size:15px;white-space:pre-wrap;color:var(--ink);opacity:.92}
+.sup-thumbs{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.sup-thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.sup-reply{margin-top:10px;background:var(--green-soft);border:1px solid var(--green);border-radius:10px;padding:9px 11px;font-size:15px}
+.sup-reply b{display:block;color:var(--green-deep);font-size:13.5px;margin-bottom:2px}
+.sup-reply span{display:block;white-space:pre-wrap;color:var(--ink)}
+
+/* v6.4 다크 모드 — 시트는 앱 규칙대로 흰 바탕을 유지하므로, 그 안의 글자·칸을 라이트 색으로 고정 */
+body.dark .sup-sheet{color:#0F172A}
+body.dark .sup-sheet .chipbtn{background:#fff;border-color:#CCD7E4;color:#0F172A}
+body.dark .sup-sheet .chipbtn.on{background:#047857;border-color:#065F46;color:#fff}
+body.dark .sup-item{background:#F8FAFC;border-color:#E5E9F0}
+body.dark .sup-item.sup-answered{border-color:#047857}
+body.dark .sup-item-title,body.dark .sup-item-body,body.dark .sup-reply span{color:#0F172A}
+body.dark .sup-tag{background:#fff;border-color:#E5E9F0;color:#0F172A}
+body.dark .sup-date,body.dark .sup-empty,body.dark .sup-phcount{color:#55657A}
+body.dark .sup-add{border-color:#B9C4D3;color:#55657A;background:#fff}
+body.dark .sup-ph{border-color:#E5E9F0;background:#F8FAFC}
+body.dark .sup-refresh{background:#fff;border-color:#B9C4D3;color:#0F172A}
+body.dark .sup-note{background:#ECFDF5;border-color:#047857;color:#065F46}
+body.dark .sup-err{background:#FEF2F2;border-color:#B91C1C;color:#B91C1C}
+body.dark .sup-reply{background:#ECFDF5;border-color:#047857}
+body.dark .sup-reply b{color:#065F46}
+body.dark .sup-status{color:#B45309}
+body.dark .sup-answered .sup-status{color:#047857}
+body.dark .sup-sheet input,body.dark .sup-sheet textarea{background:#fff;color:#0F172A;border-color:#B9C4D3}
+body.dark .sup-sheet .footnote{color:#55657A}
