@@ -207,16 +207,22 @@ def main():
         pg.goto(f'{BASE}/index.html?room={room2}&mode=senior', wait_until='load')
         pg.wait_for_timeout(900)
         check('처방 종료: 어르신 화면에 큰 확인 배너', pg.is_visible('.rx-ask.sr'))
-        pg.click('[data-a="rx-stop"]')
-        pg.wait_for_timeout(500)   # v6.1: 0.4초 안의 두 번 누름(손떨림)은 무시
-        check('중단은 두 번 눌러야 함', pg.is_visible('[data-a="rx-stop"]'))
-        pg.click('[data-a="rx-stop"]')
-        pg.wait_for_timeout(600)
-        check('중단 뒤: 복약 칸이 비고 안내 화면', pg.is_visible('[data-a="rx-resume"]'))
-        pg.click('[data-a="rx-resume"]')
-        pg.wait_for_timeout(500)
-        check('다시 시작: 복약 칸이 돌아옴', pg.is_visible('[data-a="sr-take"]') or pg.is_visible('.sr-badge'))
-        check('처방 상태 전이: 오류 없음', not errs, errs[:3])
+        # v6.5 어르신 4-12 — 계속·중단은 가족이 정합니다. 어르신 화면은 [가족에게 물어볼게요]만
+        check('처방 종료: 어르신 화면에는 중단 버튼 없음', not pg.is_visible('[data-a="rx-stop"]') and not pg.is_visible('[data-a="rx-continue"]'))
+        check('처방 종료: 어르신 화면에 가족에게 묻기', pg.is_visible('.rx-ask.sr [data-a="rx-ask-family"]'))
+        check('처방 종료: 어르신 화면에서도 약 버튼은 그대로', pg.is_visible('[data-a="sr-take"]') or pg.is_visible('.sr-badge'))
+        c.close()
+
+        # 가족이 중단한 방 — 어르신 화면은 '다시 시작' 대신 가족에게 묻기
+        room2b = 'testrx0003'
+        c = new_ctx(b, 390, 844)
+        pg = c.new_page()
+        seed_room(pg, room2b, [op_cfg(cfg(rx={'end': past, 'stop': past}))])
+        errs2 = errwatch(pg)
+        pg.goto(f'{BASE}/index.html?room={room2b}&mode=senior', wait_until='load')
+        pg.wait_for_timeout(900)
+        check('중단된 방: 어르신 화면 안내', pg.is_visible('[data-a="rx-ask-family"]') and not pg.is_visible('[data-a="rx-resume"]'))
+        check('처방 상태 전이: 오류 없음', not errs and not errs2, (errs + errs2)[:3])
         c.close()
 
         # ---------- 4) 글씨 크기 첫 질문 ----------
@@ -298,7 +304,12 @@ def main():
         saved = pg.evaluate("() => JSON.parse(localStorage.getItem('ansimping:%s') || '[]')" % room7)
         freq = [o for o in saved if o.get('k') == 'config' and o.get('v', {}).get('care', {}).get('famFreq')]
         check('설정: 알림 빈도 저장', bool(freq) and freq[-1]['v']['care']['famFreq'] == 'evening', freq[-1:] if freq else None)
+        # v6.5 덜 쓰는 구역(복약 안전·이 기기 등)은 접혀 있어 바로가기 칩으로 펼칩니다
+        pg.click('[data-a="set-jump"][data-v="dev"]')
+        pg.wait_for_timeout(300)
         check('설정: 기기 도움말 카드', pg.is_visible('[data-a="idle-lock"]'))
+        pg.click('[data-a="set-jump"][data-v="care"]')
+        pg.wait_for_timeout(300)
         pg.click('[data-a="care-note"][data-v="dm"]')
         pg.wait_for_timeout(300)
         pg.click('[data-a="savecfg"]')

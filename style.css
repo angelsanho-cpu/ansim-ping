@@ -2980,3 +2980,270 @@ h1.elder-name{margin:0}
 .thanks-banner .tb-txt{flex:1 1 auto}
 .tb-x{flex:0 0 auto;width:44px;height:44px;margin:-8px -8px -8px 0;border:0;background:transparent;color:#9A3412;font-size:18px;font-weight:800;border-radius:12px;cursor:pointer}
 .tb-x:focus-visible{outline:3px solid #9A3412;outline-offset:-3px}
+
+/* =========================================================
+   v6.5 자녀 — 자녀 허브·설정·첫 화면 보정
+   ========================================================= */
+/* 4-5 가족 폰에서 다른 역할 화면 미리 보기 띠 */
+.fam-preview{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;padding:12px 14px;border-radius:14px;background:#FFFBEB;border:1.5px solid #FCD34D;font-size:14px;font-weight:800;color:#78350F;line-height:1.5}
+.fam-preview span{flex:1 1 100%}
+.fam-preview button{min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid #D97706;background:#fff;font-family:inherit;font-size:15px;font-weight:900;color:#78350F;cursor:pointer}
+.sh-open-warn{border-color:#D97706!important;color:#92400E!important;background:#FFFBEB!important}
+body.dark .fam-preview{background:#2A2110;border-color:#7C5A16;color:#FDE68A}
+body.dark .fam-preview button{background:#182335;border-color:#7C5A16;color:#FDE68A}
+/* 6-1 진행 막대 — 다크의 .seg 배경이 켜진 칸까지 덮던 문제 */
+body.dark .seg.on{background:linear-gradient(90deg,var(--green-bright),var(--teal,#14B8A6));border-color:transparent}
+/* 6-2 동의 화면 글씨 */
+body.dark .cs-lead{color:#9FB0C4}
+body.dark .cs-chk{background:#131C2B;border-color:#3A4C66}
+body.dark .cs-chk.on{background:#10251C;border-color:#10B981}
+body.dark .cs-chk span{color:#E8EEF7}
+body.dark .cs-chk span i{color:#9FB0C4}
+details.app-more{margin:6px 0 10px}
+details.app-more>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:14px;font-weight:800;color:var(--muted)}
+.cs-why{margin:2px 2px 12px;font-size:14px;font-weight:700;color:var(--muted);line-height:1.5}
+/* 6-3 첫 화면 저장된 방·복구 코드 상자 */
+body.dark .myrooms .mr-open,body.dark .myrooms .mr-x,body.dark .land-rc,body.dark .rc-gate,body.dark .rc-box,
+body.dark .rooms-sheet .mr-open{background:#182335;border-color:#3A4C66;color:#E8EEF7}
+body.dark .rooms-sheet .mr-open.cur{background:#10251C;border-color:#10B981}
+body.dark .myrooms .mr-open:active{background:#1F2C40}
+body.dark .land-rc summary{color:#E8EEF7}
+body.dark .rc-sub,body.dark .myrooms .mr-tip,body.dark .myrooms .mr-x{color:#9FB0C4}
+body.dark .rc-inp{background:#0B1220;border-color:#3A4C66;color:#E8EEF7}
+body.dark .landing .demo{background:#131C2B;border-color:#25344A;color:#E8EEF7}
+body.dark .landing .demo b{color:#9FB0C4}
+body.dark .land-pharm{color:#7DD3FC}
+body.dark .land-ver{color:#9FB0C4}
+/* 6-4 가족 링크 보관 카드 */
+body.dark .famlink-card{background:#10251C;border-color:#14532D}
+body.dark .famlink-card .fl-sub{color:#CBD5E1}
+/* 6-5·6-8 첫 방 3단계 */
+body.dark .onboard{background:#131C2B;border-color:#25344A}
+body.dark .onboard .ob-x,body.dark .ob-b{background:#182335;border-color:#3A4C66;color:#6EE7B7}
+body.dark .ob-n{background:#182335;color:#9FB0C4}
+body.dark .ob-row{border-color:#25344A}
+body.dark .ob-row.done .ob-n{background:#065F46;color:#fff}
+body.dark .ob-row.done .ob-t b{color:#9FB0C4;text-decoration-color:#475569}
+body.dark .ob-tip{color:#9FB0C4}
+/* 6-6 약국 꼬리말 버튼 */
+body.dark .pharm-foot .pf-btns a{background:#182335;border-color:#3A4C66;color:#7DD3FC}
+/* 6-7 오늘 상태 놓침 줄 */
+body.dark .tsum-miss{color:#FDE68A}
+body.dark .tsum-skip{background:#182335;color:#CBD5E1}
+/* 6-13 혈압·혈당 구분선 */
+body.dark .vitals hr,body.dark .vit-sep{border-color:#25344A}
+/* 3-1·3-2·3-3 터치 44px */
+.ob-b,.onboard .ob-x{min-height:44px;min-width:44px}
+.pharm-foot .pf-btns a{min-height:44px}
+.land-rc summary,.rc-gate summary{min-height:44px;display:flex;align-items:center}
+/* 3-6·3-7 긴 이름·띄어쓰기 없는 메모가 가로로 넘치지 않게 */
+body{overflow-wrap:break-word}
+.elder-name,.kv .v,.timeline .tx,.dg-ev,.daygrp li{overflow-wrap:anywhere;min-width:0}
+/* 3-16 복구 코드는 묶음 단위로 줄바꿈 */
+.rc-code .rc-g{white-space:nowrap;display:inline-block}
+/* 1-15·T21·T73 첫 화면 역할 카드 — 눌러서 그 역할 체험 화면으로 */
+a.lw{color:var(--ink);text-decoration:none;min-height:44px;cursor:pointer}
+a.lw:active{background:var(--surface-2)}
+.land-who .lw span:not(.lw-i){color:var(--muted);font-weight:600}
+.land-who .lw .lw-go{grid-column:1/-1;justify-self:end;font-style:normal;font-size:14px;font-weight:900;color:var(--green-deep)}
+.land-senior{margin:8px 0 0;font-size:15px;font-weight:700;color:var(--muted);line-height:1.5;text-align:left}
+.land-senior b{color:var(--ink)}
+/* 1-4 설정 바로가기 칩 고정 */
+.set-nav{position:sticky;top:0;z-index:5;background:var(--bg)}
+/* 5-3 포커스 표시 3:1 이상 */
+:focus-visible{outline-color:#047857}
+body.dark :focus-visible{outline-color:#34D399}
+/* 3-5 바꾼 것이 없을 때는 저장 바가 화면 아래를 차지하지 않게 (바뀌면 다시 아래에 붙음) */
+.save-bar:not(.dirty){position:static}
+/* 6-11·3-20 '크게·아주 크게'에서 안내문·탭·표·카드 제목도 함께 커지게 */
+body.bigtext .footnote{font-size:15px}
+body.bigtext .kv{font-size:17px}
+body.bigtext .card h3{font-size:19px}
+body.bigtext2 .footnote{font-size:16.5px}
+body.bigtext2 .tab{font-size:17.5px}
+body.bigtext2 .kv{font-size:18.5px}
+body.bigtext2 .card h3{font-size:21px}
+/* T72 체험 바 글씨 */
+.demo-bar .db-t,.demo-bar .db-tabs button{font-size:14px}
+.demo-bar .db-tabs button{min-height:44px}
+/* T31·T32 첫 화면 작은 글씨·링크 */
+.land-links,.land-links .land-link{font-size:15px}
+.land-pharm{font-size:15px;min-height:44px;display:flex;align-items:center}
+.land-ver{font-size:13.5px}
+/* 3-13·T59·[76] 머리말 일정 칩 줄 — 오른쪽에 더 있다는 표시 */
+.elder-head .badges{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 20px),transparent)}
+.cyc-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 10px;font-size:14px;font-weight:700;color:var(--muted)}
+.cyc-note b{color:var(--ink)}
+.cyc-note .cyc-btn{min-height:44px}
+/* 8-6 긴 일정 제목은 말줄임 */
+.elder-head .badges .badge{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
+/* 2-1·E[84] 설정 접기 구역 */
+details.set-fold{margin:0 0 12px}
+details.set-fold>summary{list-style:none;cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);font-size:16px;font-weight:900;color:var(--ink)}
+details.set-fold>summary::-webkit-details-marker{display:none}
+details.set-fold>summary::after{content:"펼치기 ▾";margin-left:auto;font-size:13.5px;font-weight:800;color:var(--muted)}
+details.set-fold[open]>summary{margin-bottom:10px}
+details.set-fold[open]>summary::after{content:"접기 ▴"}
+details.set-fold>summary small{font-size:13.5px;font-weight:700;color:var(--muted)}
+
+/* =========================================================
+   v6.5 어르신 화면 (mode=senior) — 보고서 r_senior · 작심 C · 여행 T
+   ========================================================= */
+/* 8-01 긴 성함 줄바꿈 · 5-04 h1 기본 여백 제거 */
+.senior .sr-name{margin:0;overflow-wrap:anywhere;word-break:normal}
+.senior .sr-name small{display:inline-block}
+.senior h2.sr-badge{margin:16px 0 4px;max-width:100%;flex-wrap:wrap;justify-content:center;overflow-wrap:anywhere}
+.senior .sr-badge:focus:not(:focus-visible){outline:none}
+/* 1-06·T20·[58] '이미 드셨어요'는 누를 수 없는 평면 배지 (버튼처럼 보이지 않게) */
+.senior .sr-badge.done{background:var(--surface);color:#065F46;border:2px solid #A7F3D0;box-shadow:none}
+.senior .sr-badge.done.skip{color:#991B1B;border-color:#FCA5A5}
+/* 1-07 '다음은…'은 글자만 */
+.senior .sr-next{background:transparent;border:0;box-shadow:none;padding:8px 6px}
+/* 1-08 약포지가 없는 방 — 약 시각을 크게 */
+.sr-when{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:4px 12px;margin:14px 0 6px}
+.sr-when .sw-ico{font-size:46px;line-height:1}
+.sr-when b{font-size:64px;font-weight:900;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums;color:var(--ink)}
+.sr-when small{font-size:22px;font-weight:800;color:var(--muted)}
+/* 4-05 놓친 약이면 주황 버튼 (누르면 한 번 더 묻습니다) */
+.senior .sr-btn.late{background:linear-gradient(180deg,#B45309,#92400E);box-shadow:0 7px 0 #78350F}
+.senior .sr-btn.late:active{box-shadow:0 4px 0 #78350F}
+/* 4-02 놓친 약 상자 · 기록하기 버튼 */
+.sr-safety.sr-missed{width:100%}
+.sr-miss-b{display:block;width:100%;min-height:52px;margin-top:10px;border-radius:14px;border:2px solid #B91C1C;background:#fff;
+  color:#7F1D1D;font-family:inherit;font-size:19px;font-weight:900;cursor:pointer}
+.sr-miss-b:active{background:#FEE2E2}
+.srm .sr-safety{margin:4px 0 8px}
+.sr-call.sr-call-in{margin:10px 0 0}
+/* 3-21 두 버튼 사이를 넓혀 스칠 때 반대 동작이 눌리지 않게 */
+.senior .sr-skip{margin-top:24px}
+/* 2-03 30초 취소 · 10-21 스크롤해도 화면 아래에 붙어 보이게 */
+.senior .sr-cancel{margin-top:14px;position:sticky;bottom:10px;z-index:6;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+/* 3-04 설정 입구 */
+.senior .sr-gear{flex:0 0 64px;width:64px;min-height:64px}
+.senior .sr-gear-sp{flex:0 0 64px;width:64px}
+.senior .sr-gear span{font-size:16px}
+/* 3-02 약국 꼬리말 링크 48px */
+.senior .pharm-foot a{min-height:48px;display:inline-flex;align-items:center}
+/* 3-03·5-08·T70 꼬리말 대비 · 3-06·5-07·T71 */
+.senior .sr-foot{font-size:15px;color:#475569}
+.senior .sr-undo{color:#475569;font-size:18px}
+/* 3-19 새벽 안내 */
+.senior .sr-before-note{font-size:18px}
+/* 3-17 */
+.srm-name{font-size:18px}
+.srm-noimg{width:108px;height:108px;border-radius:16px;background:#F1F4F8;display:flex;align-items:center;justify-content:center;font-size:56px;flex:0 0 auto}
+/* 3-12·[64]·T33·3-20 진행 줄 — 한 줄, 칩 17px·44px, 좁은 폭에서는 그림+✓만 (이름은 화면 읽기로) */
+.senior .sr-progress{flex-wrap:nowrap;gap:6px;max-width:100%}
+.senior .sr-progress .srp{font-size:17px;min-height:44px;padding:6px 11px;flex:0 1 auto;min-width:0;white-space:nowrap}
+.senior .sr-progress .srp-i{font-size:1.1em;line-height:1}
+@media (max-width:430px){.senior .sr-progress .srp-l{display:none}.senior .sr-progress .srp{padding:6px 10px}}
+/* 1-17·[59] 시간이 지났는데 기록이 없는 칸 */
+.senior .sr-progress .srp.late{color:#92400E;background:#FFFBEB;border-color:#F59E0B}
+/* 1-04 글씨 질문 — 버튼 글씨가 그 크기 미리보기 */
+.big-ask .ba-0{font-size:18px}
+.big-ask .ba-1{font-size:22px}
+.big-ask .ba-2{font-size:26px;min-height:60px}
+/* 1-14 설정 시트 글씨 크기 세 단계 */
+.sc-dev-top{margin-top:0}
+.sc-big{padding:4px 2px 8px;text-align:left}
+.sc-big-h{display:block;font-size:18px;font-weight:900;margin:2px 0 8px;color:var(--ink)}
+.sc-big-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sc-big-b{min-height:56px;padding:4px 6px;border-radius:14px;border:2px solid var(--line-strong);background:var(--surface);color:var(--ink);
+  font-family:inherit;font-weight:900;line-height:1.2;white-space:normal;word-break:keep-all;cursor:pointer}
+.sc-big-0{font-size:17px}.sc-big-1{font-size:20px}.sc-big-2{font-size:22px}
+.sc-big-b.on{border-color:#047857;background:#ECFDF5;color:#065F46}
+.sc-room-h{margin-top:14px}
+/* 2-15·7-03·7-07 어르신 연결 안내 — 차분한 색 한 줄 · 3-01 버튼 48px */
+.netbar.sr-net{background:#F1F5F9;color:#334155;border:1px solid #CBD5E1;font-size:16px;font-weight:800;text-align:left}
+.netbar.sr-net.sr-fail{background:#FEF2F2;color:#7F1D1D;border-color:#FCA5A5}
+.netbar.sr-net .nb-b{min-height:48px;font-size:16px}
+/* 3-07 '크게'·'아주 크게'에서 약포지 숫자가 작아지지 않게 */
+body.bigtext .sr-pouch-num{font-size:clamp(64px,27vw,112px)}
+body.bigtext2 .sr-pouch-num{font-size:clamp(64px,28vw,120px)}
+/* 3-09 단계를 따르지 않던 글자 */
+body.bigtext .sr-date,body.bigtext .sr-pouch-hint{font-size:18px}
+body.bigtext .sr-safety{font-size:19px}
+body.bigtext .sr-proud{font-size:21px}
+body.bigtext .senior .sr-foot{font-size:16px}
+body.bigtext .sr-when b{font-size:70px}
+body.bigtext2 .sr-date,body.bigtext2 .sr-pouch-hint{font-size:20px}
+body.bigtext2 .sr-safety{font-size:20px}
+body.bigtext2 .sr-proud{font-size:23px}
+body.bigtext2 .senior .sr-progress .srp{font-size:19px}
+/* 3-10 설정 시트 글씨 */
+body.bigtext .sc-sheet .sc-txt small,body.bigtext .sc-sheet .sheet-sub,body.bigtext .sc-sheet .footnote{font-size:16px}
+body.bigtext2 .sc-sheet .sc-txt b{font-size:20px}
+body.bigtext2 .sc-sheet .sc-txt small,body.bigtext2 .sc-sheet .sheet-sub,body.bigtext2 .sc-sheet .footnote{font-size:17px}
+/* 3-16 대화 상자 큰 버튼도 글씨 단계를 따라 */
+body.bigtext .srm .sr-btn{font-size:38px}
+body.bigtext2 .srm .sr-btn{font-size:42px}
+body.bigtext .srm .sr-btn.sr-skipwhy{font-size:25px}
+body.bigtext2 .srm .sr-btn.sr-skipwhy{font-size:27px}
+/* 1-03·6-12 놓친 약 상태 — 경고 상자가 있으면 숫자를 줄여 두 버튼이 첫 화면에 */
+.senior .sr-main:has(.sr-safety) .sr-pouch-num{font-size:64px;line-height:1}
+.senior .sr-main:has(.sr-safety) .sr-pouch-hint{display:none}
+.senior .sr-main:has(.sr-safety) .sr-pouch-lab{font-size:16px}
+.senior .sr-main:has(.sr-safety){padding-top:4px;padding-bottom:8px}
+.senior .sr-main:has(.sr-safety) .sr-badge{margin-top:8px}
+@media (max-height:820px){
+  .senior .sr-main{padding:6px 0 10px}
+  .senior .sr-safety{font-size:17px;padding:10px 12px;margin:8px 0 2px}
+  body.bigtext .senior .sr-safety,body.bigtext2 .senior .sr-safety{font-size:18px}
+  .senior .sr-main:has(.sr-safety) .sr-pouch-lab{display:none}
+}
+/* 3-13 가로 화면 — 큰 버튼이 한 화면에 */
+@media (orientation:landscape) and (max-height:560px){
+  .senior .sr-pouch-num,body.bigtext .senior .sr-pouch-num,body.bigtext2 .senior .sr-pouch-num{font-size:64px}
+  .senior .sr-btn,body.bigtext .senior .sr-btn,body.bigtext2 .senior .sr-btn{min-height:96px;font-size:32px}
+  .senior .sr-cancel,.senior .sr-safety.sr-missed{grid-column:2}
+  .senior .sr-when b{font-size:48px}
+  .senior .sr-skip{margin-top:12px}
+}
+/* [67] 체험 바를 어르신 화면에서는 얇게 */
+.senior .demo-bar{padding:6px 8px;margin-bottom:6px}
+
+/* ---- v6.5 어르신 다크 ---- */
+/* 6-02·6-11 큰 버튼 흰 글씨 대비 4.5:1 이상 */
+body.dark .senior .sr-btn,body.dark .srm .sr-btn{background:linear-gradient(180deg,#059669,#047857);color:#fff;box-shadow:0 7px 0 #034D3A}
+body.dark .senior .sr-btn:active,body.dark .srm .sr-btn:active{box-shadow:0 4px 0 #034D3A}
+body.dark .senior .sr-btn.late{background:linear-gradient(180deg,#B45309,#92400E);box-shadow:0 7px 0 #5A2A06}
+body.dark .senior .sr-badge.done{background:var(--surface);color:#6EE7B7;border-color:#14532D}
+body.dark .senior .sr-badge.done.skip{color:#FECACA;border-color:#7F1D1D}
+/* 6-03 대화 상자 보조 버튼 (흰 바탕에 흰 글씨였음) */
+body.dark .srm .sr-btn.sr-skipwhy{background:#182335;color:#E8EEF7;border-color:#3A4C66;box-shadow:none}
+body.dark .srm .sr-btn.sr-skipwhy:active{background:#22314A}
+/* 6-04 30초 취소 */
+body.dark .sr-cancel{background:#3A2A08;color:#FDE68A;border-color:#F59E0B}
+body.dark .sr-cancel small{color:#FDE68A}
+/* 6-05·6-07 연결 띠 */
+body.dark .netbar.wait{color:#FDE68A;border-color:#7C5A16}
+body.dark .netbar.off{background:#3A1212;color:#FECACA;border-color:#7F1D1D}
+body.dark .netbar .nb-b{background:#182335;color:#E8EEF7;border-color:#3A4C66}
+body.dark .netbar.sr-net{background:#182335;color:#C7D2E0;border-color:#3A4C66}
+body.dark .netbar.sr-net.sr-fail{background:#3A1212;color:#FECACA;border-color:#7F1D1D}
+/* 6-06 몰아 먹기 경고 */
+body.dark .sr-safety{background:#3A1212;border-color:#7F1D1D;color:#FECACA}
+body.dark .sr-miss-b{background:#2A1010;color:#FECACA;border-color:#F87171}
+/* 6-08 */
+body.dark .sr-qnote{background:#0F2E24;color:#A7F3D0;border-color:#14532D}
+/* 6-09 어르신 설정 시트 */
+/* (시트는 다크에서도 밝은 바탕을 유지하는 설계 — 글자색만 진하게 맞춰 대비 확보) */
+body.dark .sc-sheet{background:#fff;color:#0F172A}
+body.dark .sc-sheet .sc-row{background:#F8FAFC;color:#0F172A;border-color:#CBD5E1}
+body.dark .sc-sheet .sc-txt b,body.dark .sc-sheet .sc-dev-h,body.dark .sc-sheet .sc-big-h,body.dark .sc-sheet h2{color:#0F172A}
+body.dark .sc-sheet .sc-txt small,body.dark .sc-sheet .footnote,body.dark .sc-sheet .footnote b,body.dark .sc-sheet .sheet-sub{color:#475569}
+body.dark .sc-sheet .sc-big-b{background:#fff;color:#0F172A;border-color:#94A3B8}
+body.dark .sc-sheet .sc-big-b.on{background:#ECFDF5;color:#065F46;border-color:#047857}
+/* 6-10 */
+body.dark .srm-x{background:#182335;border-color:#3A4C66;color:#C7D2E0}
+body.dark .srm .srm-back{background:#182335;border-color:#3A4C66;color:#E8EEF7}
+body.dark .srm-sub,body.dark .srm-back2{color:#B6C3D4}
+/* 6-13 진행 칩 */
+body.dark .senior .sr-progress .srp.skip{background:#3A1212;color:#FECACA;border-color:#7F1D1D}
+body.dark .senior .sr-progress .srp.late{background:#3A2A08;color:#FDE68A;border-color:#7C5A16}
+body.dark .senior .sr-foot,body.dark .senior .sr-undo{color:#9FB0C4}
+body.dark .srm-noimg{background:#182335}
+body.dark .sr-when b{color:var(--ink)}
+details.set-fold .sf-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+details.set-fold>summary::after{flex:0 0 auto}
+.set-group,details.set-fold,.fail-card{scroll-margin-top:72px}
