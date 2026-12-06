@@ -243,7 +243,10 @@ def main():
         room4 = 'testnudge01'
         c = new_ctx(b, 390, 844)
         pg = c.new_page()
-        seed_room(pg, room4, [op_cfg(cfg(care={'nudgeOn': True, 'nudgeAt': '00:00', 'quietOn': True, 'quietFrom': '03:00', 'quietTo': '03:30'}))])
+        # v6.5.4 방금 만든 방은 약 시간이 오기 전 '소식 없음'을 띄우지 않음(작심 실기기 2) → 이틀 전에 만든 방으로 확인
+        _nc = op_cfg(cfg(care={'nudgeOn': True, 'nudgeAt': '00:00', 'quietOn': True, 'quietFrom': '03:00', 'quietTo': '03:30'}))
+        _nc['t'] -= 2 * 86400 * 1000
+        seed_room(pg, room4, [_nc])
         errwatch(pg)
         pg.goto(f'{BASE}/index.html?room={room4}&mode=family', wait_until='load')
         pg.wait_for_timeout(900)

@@ -11381,7 +11381,7 @@
     if (any) return '';
     if (nowMins() < hmMins(c.nudgeAt)) return '';
     /* v6.5.3 작심 실사용 2 — 방을 만든 뒤 아직 약 시간이 한 번도 오지 않았으면 '소식 없음'이 아님 */
-    if (!slots.some(function (s) { return slotStartMin(st.cfg, s.id) <= nowMins() && !slotBeforeRoom(st, s.id); })) return '';
+    if (roomBornMin() >= 0 && !slots.some(function (s) { return slotStartMin(st.cfg, s.id) <= nowMins() && !slotBeforeRoom(st, s.id); })) return '';   /* 오늘 만든 방에만 적용 */
     return '<div class="card nudge"><h3>🫶 오늘 아직 소식이 없어요</h3>' +
       '<div class="nd-s">' + esc(c.nudgeAt) + '이 지나도록 복약 기록이 하나도 없어요. 안부를 한 번 여쭤봐 주세요.</div>' +
       '<div class="btn-row">' +
