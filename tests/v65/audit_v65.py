@@ -30,6 +30,9 @@ srv = socketserver.TCPServer(('127.0.0.1', 0), Q)
 PORT = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = f'http://127.0.0.1:{PORT}'
+import datetime as _dt
+_kst = _dt.timezone(_dt.timedelta(hours=9))
+FIXED_NOW = _dt.datetime.now(_kst).replace(hour=int(os.environ.get('AUDIT_HOUR', '14')), minute=0, second=0, microsecond=0)
 
 TAP_JS = """() => {
   const out = [];
@@ -288,11 +291,13 @@ def main():
             for w, h, dark in combos:
                 for big in ('0', '2'):
                     c = b.new_context(viewport={'width': w, 'height': h}, service_workers='block',
-                                      color_scheme='dark' if dark else 'light')
+                                      color_scheme='dark' if dark else 'light', timezone_id='Asia/Seoul')
                     stub(c)
                     c.add_init_script(script="try{localStorage.setItem('ansim:dark','%s');localStorage.setItem('ansim:big:%s','%s');}catch(e){}"
                                       % ('1' if dark else '0', DEMO, big))
                     pg = c.new_page()
+                    # 감사 시각 고정(한국 오후 2시, AUDIT_HOUR로 바꿔 아침·밤 상태도 확인): 새벽에 돌리면 오늘 기록이 없어 '자녀에게 보내기' 등이 설계대로 숨어 실패로 보임
+                    pg.clock.install(time=FIXED_NOW)
                     errs = []
                     pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
                     pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
@@ -330,6 +335,9 @@ def main():
                     for tab, name, act, val in SHEETS[mode]:
                         goto(tab)
                         if not click_action(pg, act, val):
+                            # 이른 아침엔 오늘 드신 약이 없어 '자녀에게 보내기'가 설계대로 숨습니다
+                            if act == 'proud-open' and FIXED_NOW.hour < 9:
+                                continue
                             fails.append((tag, name + ' 열기실패', act))
                             continue
                         opened = pg.evaluate("() => !!(document.querySelector('#sheet:not([hidden])') || document.querySelector('#report:not([hidden])'))")

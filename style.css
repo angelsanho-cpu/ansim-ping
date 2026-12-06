@@ -3301,3 +3301,8 @@ body.dark .pouch-hero:not(.empty){
     radial-gradient(130% 90% at 50% -20%, rgba(255,255,255,.18) 0%, rgba(255,255,255,0) 58%),
     linear-gradient(160deg,#0A7F65 0%,#047857 52%,#045D4B 100%);
 }
+
+/* v6.5.2 다크 모드 '시간 지남' 글씨 — 진한 주황(#92400E·#B45309)이 어두운 칸 위에서 2.4~3.4:1이던 것 */
+body.dark .dose.late{border-color:#F59E0B}
+body.dark .dose.late .dose-st{color:#FCD34D}
+body.dark .dose-sticky .ds-late{color:#FBBF24}

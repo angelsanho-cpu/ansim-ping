@@ -82,7 +82,7 @@ has('9. 한국어 음성 확인·안내', app, 'function koVoiceOk', '한국어 
 has('10. 스위치 44px 터치 영역', css, '.switch::before{content:"";position:absolute;inset:-6px -4px}')
 has('11. 다크 모드 보정 블록', css, 'v6.3 다크 모드', 'body.dark .tabs{background:#182335}', 'body.dark .chipbtn.on')
 has('12. 인쇄 키트 오프라인 안내', 'print-kit.html', '인터넷이 끊겨도 인쇄할 수 있어요')
-has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=88'")
+has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=89'")
 has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지는')
 has('15. 보기 열쇠 만들기 버튼', app, 'view-key-make')
 has('15. 보기 화면 서버 차단 안내', app, '서버에서도 바꿀 수 없게 막혀 있어요')
@@ -92,18 +92,19 @@ has('18. 꺼짐 표시 다크 대응(app)', app, 'class="v-off"')
 has('18. 꺼짐 표시 다크 대응(css)', css, '.v-off{color:var(--muted)')
 
 # ---------- 버전·캐시 ----------
-has('버전 v6.5.1', app, "var BUILD = 'v6.5.1';", "var BUILD_AT = '2026-12-06';")
+has('버전 v6.5.2', app, "var BUILD = 'v6.5.2';", "var BUILD_AT = '2026-12-06';")
 has('정책 판 갱신', app, "var POLICY_VER = '2026-12-06';")
 for f in ['index.html', 'sw.js', 'print-kit.html']:
-    has(f'{f}: 정적 자원 v=88', f, '?v=88')
+    has(f'{f}: 정적 자원 v=89', f, '?v=89')
 hasnot('남은 v=84 없음', 'index.html', '?v=84')
-has('서비스 워커 캐시 v651', 'sw.js', "var CACHE = 'ansim-v651-1';")
+has('서비스 워커 캐시 v652', 'sw.js', "var CACHE = 'ansim-v652-1';")
 has('인쇄 키트 v6.5.1 표기', 'print-kit.html', 'v6.5.1')
 
 # ---------- v6.5.1 출시 마감 (화면 감사에서 찾은 것) ----------
 has('v6.5.1 다크 시트 글씨', css, 'body.dark .sheet-inner .footnote', 'body.dark .sheet-inner .sh-g-row', 'body.dark .sheet-inner.recover-sheet .rec-steps')
 has('v6.5.1 좌우 여백 변수', css, '--gutter:16px', 'calc(-1 * (var(--gutter) + 2px))', '--gutter:12px', '--gutter:11px')
 has('v6.5.1 큰 글씨 배지 잘림 없음', css, 'body.bigtext2 .elder-head .badges .badge{max-width:none}')
+has('v6.5.2 다크 시간 지남 글씨', css, 'body.dark .dose.late .dose-st{color:#FCD34D}', 'body.dark .dose-sticky .ds-late{color:#FBBF24}')
 has('v6.5.1 처리방침 판 표기', 'privacy.html', 'v6.5.1', '2026-12-06 시행')
 
 # ---------- 조사·오타 전수 (리터럴 문장) ----------
