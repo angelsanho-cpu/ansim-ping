@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.6';
+  var BUILD = 'v6.7';
   var BUILD_AT = '2026-12-06';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1709,7 +1709,9 @@
     /* v6.4 1:1 오류 문의 — 보기 전용으로 링크를 받은 사람도 오류를 알릴 수 있게 */
     'support-open': 1, 'sup-cat': 1, 'sup-photo-del': 1, 'sup-send': 1, 'sup-refresh': 1,
     /* v6.5 전달 안 된 기록 띠 [자세히] · 가족에게 확인 부탁(문구 복사만) */
-    'failed-more': 1, 'ask-family-note': 1, 'thanks-hide': 1
+    'failed-more': 1, 'ask-family-note': 1, 'thanks-hide': 1,
+    /* v6.7 공유 장치 안내 숨기기 (이 기기에만) */
+    'share-hide': 1
   };
   /* v6.5 요양보호사 링크로는 막는 동작 — 성함·약 설정 저장, 쉬는 기간, 초대 기한, 방 초기화 */
   var CG_FAMILY_ONLY = { savecfg: 1, 'pause-save': 1, 'pause-off': 1, 'invite-exp': 1, 'room-purge': 1 };
@@ -2561,9 +2563,7 @@
         var t = Date.now();
         var cfg = clone(DEFAULT_CONFIG);
         cfg.tokens = { s: randToken(10), c: randToken(10), f: randToken(10), v: randToken(10) };
-        /* v5.9 추천 링크(?ref=)로 들어왔으면 방에 소개 경로를 남깁니다 */
-        var ref0 = lsGet('ansim:ref');
-        if (ref0) cfg.ref = ref0;
+        /* v6.7 소개 경로(?ref=)는 더 이상 방 기록에 남기지 않습니다 — 방을 함께 쓰는 사람에게 보이지 않게 */
         self.send({ id: 'seed-config', t: t, k: 'config', v: cfg });
       }, 800);
     },
@@ -2850,6 +2850,9 @@
     lsSet('ansim:newroom:' + id, '1');   /* v4.7: 가족 링크 보관 안내 카드 한 번 */
     setConsent(id);
     track('room_created', false, true);
+    /* v6.7 공유 장치로 들어와 7일 안에 만든 방 — 한 번만 셉니다 (방에는 아무것도 남기지 않음) */
+    var shk = shareRefKind();
+    if (shk) { track('share_' + shk + '_room', false, true); lsDel('ansim:refat'); }
     saveLastRoom(id, tk.f);
     /* v4.7 — 방을 만든 사람이 곧 방 주인(자녀)입니다. 지금까지 요양보호사 열쇠로 열려
        첫 화면이 어색했습니다. 가족 열쇠로 열어 설정·가족 링크 보관을 바로 할 수 있게 합니다. */
@@ -6024,6 +6027,7 @@
     else html += failBand(st) + dayNav() + familyToday(st);
     if (App.tab === 'settings') html += '<div class="disclaimer">' + DISCLAIMER + '</div>';   /* v6.5 자녀 2-14·T85 면책 문구는 설정에만 */
     html += pharmFoot(st);
+    html += viewShareFoot(st);   /* v6.7 V1 보기 전용 화면 맨 아래 한 줄 */
     html += '<div class="footnote">' + (st.cfg.elder ? esc(whoOf(st)) + ' · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
     html += photoOverlay(st);
     return html;
@@ -6080,12 +6084,12 @@
     var rc = recoveryCode(st);
     return '<div class="card famlink-card">' +
       '<h3>🔑 가족 링크를 보관해 두세요</h3>' +
-      '<div class="fl-sub">방금 만든 방은 이 <b>가족 링크</b>가 유일한 열쇠예요. 폰을 바꾸거나 브라우저 기록을 지우면 링크를 잃습니다. 카톡 <b>나에게 보내기</b>로 보관해 두세요.</div>' +
+      '<div class="fl-sub">이 <b>가족 링크</b>가 방의 유일한 열쇠예요.<br>카톡 <b>나에게 보내기</b>로 보관해 두세요.</div>' +
       '<div class="sh-qr">' + qrSvg(linkFor('family', st), 160) + '</div>' +
-      '<div class="btn-row"><button type="button" class="btn-primary" data-a="share-link" data-v="family">💬 카톡으로 보내기</button>' +
+      '<div class="btn-row"><button type="button" class="btn-primary" data-a="share-link" data-v="family">💬 카톡 보내기</button>' +
       '<button type="button" class="btn-ghost" data-a="copy-family">링크 복사</button></div>' +
       (rc ? '<div class="rc-box"><div class="rc-lab">종이에 적어 둘 복구 코드</div><div class="rc-code">' + rcCodeHtml(rc) + '</div>' +
-        '<div class="rc-sub">링크를 잃어도 이 코드로 방을 다시 열 수 있어요. <b>가족만</b> 보관하세요.</div>' +
+        '<div class="rc-sub">링크를 잃어도 이 코드로 다시 열어요.<br><b>가족만</b> 보관하세요.</div>' +
         '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="rc-copy">복구 코드 복사</button></div></div>' : '') +   /* v6.5 자녀 1-14 */
       /* v6.5 자녀 1-14 닫을 때 보관했는지 한 번 묻습니다 */
       '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="newroom-tip-off">' +
@@ -6129,12 +6133,12 @@
   function familyShareCard(st) {
     if (Sync.room === DEMO_ROOM) return '';
     return '<div class="card fam-share"><h3>👨‍👩‍👧 가족에게 보내기</h3>' +
-      '<div class="fs-sub">형제·자매가 여러 명이어도 <b>같은 가족 링크</b>를 각자 폰에서 한 번씩 열면 함께 볼 수 있어요. 누가 체크했는지도 함께 보여요.</div>' +
+      '<div class="fs-sub">형제·자매도 <b>같은 가족 링크</b>를 한 번 열면 함께 봐요.<br>누가 체크했는지도 보여요.</div>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="share-sib">👨‍👩‍👧 형제·자매에게 링크</button>' +
       '<button type="button" class="btn-ghost" data-a="save-week-img">🖼 이번 주 요약 이미지</button></div>' +
       '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="share-view">👀 보기 전용 링크 보내기</button></div>' +
       (tokenFor(st, 'view')
-        ? '<div class="footnote" style="text-align:left">보기 전용 링크는 <b>보기 열쇠</b>로 열려서, 화면은 물론 <b>서버에서도 기록 변경이 막혀요</b>. 형제·자매에게 편하게 보내세요.</div>'
+        ? '<div class="footnote" style="text-align:left">보기 전용 링크로는 <b>기록을 바꿀 수 없어요</b>.<br>형제·자매에게 편하게 보내세요.</div>'
         : '<div class="footnote" style="text-align:left">이 방에는 아직 <b>보기 열쇠</b>가 없어 화면에서만 막혀요. 아래 [보기 열쇠 만들기]를 누르면 서버에서도 바꿀 수 없는 링크가 됩니다. <button type="button" class="btn-ghost" style="min-height:44px;margin-top:6px" data-a="view-key-make">🔑 보기 열쇠 만들기</button></div>') +
       '</div>';
   }
@@ -6747,7 +6751,7 @@
           '<button type="button" class="switch' + (v.on ? ' on' : '') + '" data-a="toggle-vitals" aria-pressed="' + (v.on ? 'true' : 'false') + '" aria-label="혈압·혈당 일지 ' + (v.on ? '끄기' : '켜기') + '"></button>' +
         '</div>';
     if (!v.on) {
-      html += '<div class="footnote" style="text-align:left">필요한 분만 켜서 씁니다. 켜면 혈압과 혈당을 따로 적어 두고 자녀와 함께 볼 수 있어요. (어르신 화면에는 나타나지 않습니다)</div>';
+      html += '<div class="footnote" style="text-align:left">필요할 때만 켜세요. 혈압·혈당을 적어 자녀와 함께 봐요.<br>(어르신 화면에는 안 보여요)</div>';
     } else {
       html += vitalAddRow();
       html += '<div class="vitals-tip">기록을 <b>꾹 누르거나 연필(✏️) 버튼</b>을 누르면 고치거나 지울 수 있어요.</div>';
@@ -6778,7 +6782,7 @@
         '<input id="pinNew" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="예: 2468"></label>' +
         '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="pin-set">🔒 방 잠금 켜기</button>';
     }
-    html += '<div class="footnote" style="text-align:left">PIN은 같은 폰을 잠깐 빌려 쓰는 사람에게서 화면을 가리는 잠금입니다. 잊었을 때는 <b>가족(방 주인) 링크</b>로만 풀 수 있고, 방 번호만으로는 풀리지 않아요.' +
+    html += '<div class="footnote" style="text-align:left">폰을 잠깐 빌려 쓰는 사람에게 화면을 가리는 잠금이에요.<br>잊으면 <b>가족(방 주인) 링크</b>로만 풀 수 있어요.' +
       (Sync.room === DEMO_ROOM ? '<br><b>데모 방은 체험 모드라 PIN을 정해도 잠기지 않아요.</b> 실제 방에서는 다음에 열 때부터 잠깁니다.' : '') + '</div>';
     return html + '</div>';
   }
@@ -6790,7 +6794,7 @@
     var html = '<div class="card"><h3>👆 이 기기 지문·얼굴인식<span class="side">' +
       (reg ? '등록됨' : sup ? '등록 전' : '지원 안 함') + '</span></h3>';
     if (!p.on) {
-      html += '<div class="footnote" style="text-align:left">방 잠금 PIN을 켜면, 같은 기기에서 4자리 PIN 대신 <b>지문·얼굴인식</b>으로 바로 열 수 있어요. (위에서 PIN을 먼저 켜 주세요)</div>';
+      html += '<div class="footnote" style="text-align:left">PIN 대신 <b>지문·얼굴인식</b>으로 열어요.<br>(위에서 PIN을 먼저 켜 주세요)</div>';
     } else if (!sup) {
       html += '<div class="footnote" style="text-align:left">이 브라우저·기기에서는 지문·얼굴인식(WebAuthn)을 쓸 수 없어요. 4자리 PIN으로 열어 주세요.</div>';
     } else if (reg) {
@@ -6801,7 +6805,7 @@
       html += '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="bio-reg"' + (App.bioBusy ? ' disabled' : '') + '>' +
         (App.bioBusy ? '등록하는 중…' : '👆 이 기기 지문·얼굴인식으로 바로 열기 등록') + '</button>';
     }
-    html += '<div class="footnote" style="text-align:left">등록은 <b>이 기기·이 브라우저에만</b> 저장되고, 지문 정보는 서버로 보내지 않습니다. 방 PIN을 바꾸거나 잠금을 해제하면 등록도 함께 풀려 다시 등록해야 해요.</div>';
+    html += '<div class="footnote" style="text-align:left">지문 정보는 <b>이 폰에만</b> 있고 서버로 보내지 않아요.<br>PIN을 바꾸면 다시 등록해야 해요.</div>';
     return html + '</div>';
   }
 
@@ -6837,7 +6841,7 @@
       '<button type="button" class="switch' + (pu.noname ? ' on' : '') + '" data-a="push-noname" aria-pressed="' + (pu.noname ? 'true' : 'false') + '" aria-label="알림 문구에 성함 넣지 않기 ' + (pu.noname ? '끄기' : '켜기') + '"></button></div>';
     /* v5.3 — 차단·미지원 상태에서도 바로 열어 볼 수 있게 항상 보이는 그림 가이드 버튼 */
     html += '<button type="button" class="btn-ghost push-guide-btn" data-a="pw-guide">📱 아이폰 · 안드로이드 설정 그림 보기</button>';
-    html += '<div class="footnote" style="text-align:left">알림 문구에는 약 시간·복약칸만 넣어요. 폰의 배터리 절약 설정에 따라 몇 분 늦을 수 있어요.<br>한 역할(어르신·요양보호사·자녀)당 <b>기기 5대</b>까지 알림을 받을 수 있어요. 6번째 기기는 서버가 거절하니, 안 쓰는 기기에서 알림을 꺼 주세요.</div>';
+    html += '<div class="footnote" style="text-align:left">알림에는 약 시간만 나와요. 절전 설정에 따라 몇 분 늦을 수 있어요.<br>역할마다 <b>기기 5대</b>까지 받아요. 넘으면 안 쓰는 기기에서 꺼 주세요.</div>';
     return html + '</div>';
   }
 
@@ -6859,7 +6863,7 @@
         '<input id="phAddr" type="text" maxlength="60" placeholder="예: 인천 연수구 송도동 …" value="' + esc(ph.addr || '') + '"></label>' +
       '<label class="field"><span class="lab">약사 상담 기록 (진료 요약서 칸 · 선택)</span>' +
         '<textarea id="phNote" class="memo" maxlength="200" style="min-height:72px;padding:10px 12px" placeholder="예: 변비 지속되어 3일째, 수분 섭취 권장 · 당뇨약 식후 복용 재안내">' + esc(cfg.pharmNote || '') + '</textarea></label>'+
-      '<div class="footnote" style="text-align:left">적으면 어르신·자녀 화면 꼬리말과 진료 요약서에 <b>약국 이름·전화</b>가 함께 나옵니다. 비워 두면 표시하지 않아요. [설정 저장]을 눌러야 반영됩니다.</div>' +
+      '<div class="footnote" style="text-align:left">적으면 화면 아래와 진료 요약서에 <b>약국 이름·전화</b>가 나와요.<br>[설정 저장]을 눌러야 반영돼요.</div>' +
       /* v4.8 약국 카운터·약봉투용 인쇄물 — 적어 둔 약국 이름·전화가 미리 채워집니다 */
       '<a class="btn-ghost" style="display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin-top:10px;text-decoration:none" target="_blank" rel="noopener" href="print-kit.html' +
         (ph.name || ph.phone ? '?name=' + encodeURIComponent(ph.name || '') + '&tel=' + encodeURIComponent(ph.phone || '') : '') + '">🖨️ 약국 인쇄 키트 (안내문·QR 카드)</a>' +
@@ -6897,7 +6901,7 @@
       '<span>부터</span><input id="quietTo" type="time" value="' + esc(c.quietTo) + '" aria-label="조용한 시간 끝">' +
       '<button type="button" class="btn-ghost" data-a="quiet-save">저장</button></div>';
     html += row('toCare', '요양보호사 폰에도 미복용 리마인드', '서버 정기 확인이 돌면 함께 보내요');
-    html += '<div class="footnote" style="text-align:left">조용한 시간은 가족·요양보호사 폰 알람에 바로 적용돼요(어르신 폰의 약 알람은 그대로 울립니다). 잠금 화면 알림도 같은 설정을 따라요.</div></div>';   /* v6.5 자녀 T16·2-2 */   /* v6.2 'SQL' 대신 쉬운 말 */
+    html += '<div class="footnote" style="text-align:left">가족·요양보호사 알림에만 적용돼요.<br>어르신 폰의 약 알람은 그대로 울려요.</div></div>';   /* v6.5 자녀 T16·2-2 */   /* v6.2 'SQL' 대신 쉬운 말 */
     return html;
   }
 
@@ -6961,7 +6965,7 @@
         var on = sel.indexOf(n.id) >= 0;
         return '<button type="button" class="chipbtn' + (on ? ' on' : '') + '" data-a="care-note" data-v="' + n.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(n.t) + '</button>';
       }).join('') + '</div>' +
-      '<div class="footnote" style="text-align:left">고른 문구는 <b>어르신 화면에 가장 크게</b> 나옵니다. 약사가 확인한 문구만 넣었어요. [설정 저장]을 눌러야 반영됩니다.</div></div>';
+      '<div class="footnote" style="text-align:left">고른 문구는 <b>어르신 화면에 크게</b> 나와요. 약사가 확인한 문구예요.<br>[설정 저장]을 눌러야 반영돼요.</div></div>';
   }
 
   /* v6.0 기기 도움말 — 아이폰 홈 화면 · 안드로이드 절전 예외 */
@@ -6971,7 +6975,7 @@
       '<div class="dg-row"><b>갤럭시·샤오미</b> 설정 → 배터리 → 이 사이트를 <b>제한 없음</b>으로. 절전이 켜지면 알림이 늦거나 사라져요.</div>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="pw-guide">그림으로 보기</button>' +
       '<button type="button" class="btn-ghost" data-a="idle-lock">자동 잠금 ' + (idleLockMin() ? idleLockMin() + '분' : '꺼짐') + '</button></div>' +
-      '<div class="footnote" style="text-align:left">자동 잠금은 공용 태블릿·요양원에서 쓰는 기능이에요(누르면 10·30분·끄기 순서로 바뀝니다).</div></div>';
+      '<div class="footnote" style="text-align:left">공용 태블릿·요양원용이에요. 누를 때마다 10분 → 30분 → 끄기.</div></div>';
   }
 
   function settingsRxFam(st) {
@@ -7006,7 +7010,7 @@
         }).join('') +
       '</div>' +
       logHtml +
-      '<div class="footnote" style="text-align:left">처방 종료일을 비우면 계속 표시됩니다. 가족 한마디는 성함처럼 가족·요양보호사도 함께 볼 수 있어요.</div></div>';
+      '<div class="footnote" style="text-align:left">종료일을 비우면 계속 표시돼요.<br>가족 한마디는 요양보호사도 함께 봐요.</div></div>';
   }
 
   /* v6.3 입원·외박(쉬는 기간) — 중단 기간 제외 로직을 그대로 씁니다 */
@@ -7035,13 +7039,13 @@
       return '<button type="button" class="chipbtn' + (on ? ' on' : '') + '" data-a="pause-why" data-v="' + o[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + o[1] + '</button>';
     }).join('');
     return '<div class="card pause-set"><h3>🏥 입원·외박 (쉬는 기간)<span class="side">' + side + '</span></h3>' +
-      '<div class="footnote" style="text-align:left;margin:0 0 10px">입원·외박·여행으로 며칠 약을 챙기기 어려울 때 정해 두세요. 그 기간은 <b>놓친 약·연속 일수·알림</b>에서 빠지고, 끝나면 그대로 이어서 씁니다. (기록을 지우지는 않아요)</div>' +
+      '<div class="footnote" style="text-align:left;margin:0 0 10px">입원·외박·여행 때 정해 두세요.<br>그 기간은 <b>놓친 약·알림</b>에서 빠져요. (기록은 그대로)</div>' +
       '<div class="chips" style="margin:0 0 10px">' + chips + '</div>' +
       '<label class="field"><span class="lab">시작일</span><input id="psFrom" type="date" value="' + esc(d.from) + '"></label>' +
       '<label class="field"><span class="lab">끝나는 날 (이 날까지 쉼)</span><input id="psTo" type="date" min="' + esc(d.from) + '" value="' + esc(d.to) + '"></label>' +
       '<div class="btn-row" style="margin-top:4px"><button type="button" class="btn-primary" data-a="pause-save">이 기간 저장</button>' +
       (p.on ? '<button type="button" class="btn-ghost" data-a="pause-off">쉬는 기간 끝내기</button>' : '') + '</div>' +
-      '<div class="footnote" style="text-align:left">이 기간에는 알림도 함께 멈춰요. 약을 아예 끊었다면 위 [📅 처방 기간]의 처방 종료일을 적어 두세요.</div></div>';   /* v6.5 자녀 9-3 없는 버튼을 가리키던 문구 */
+      '<div class="footnote" style="text-align:left">이 기간에는 알림도 멈춰요.<br>약을 아예 끊었다면 [📅 처방 기간]에 종료일을 적어 주세요.</div></div>';   /* v6.5 자녀 9-3 없는 버튼을 가리키던 문구 */
   }
 
   /* 어르신·요양보호사·자녀 화면에 보이는 쉬는 기간 안내 */
@@ -7088,7 +7092,7 @@
         var on = o[0] === '' ? !exp : (days > 0 && Math.abs(days - Number(o[0])) <= 20);
         return '<button type="button" class="chipbtn' + (on ? ' on' : '') + '" data-a="invite-exp" data-v="' + o[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + o[1] + '</button>';
       }).join('') + '</div>' +
-      '<div class="footnote" style="text-align:left">기한이 지나면 <b>링크로 새로 여는 사람</b>은 열리지 않아요(이미 열어 둔 폰은 그대로). 요양보호사가 바뀌면 [링크 재발급]을 함께 써 주세요.</div></div>';
+      '<div class="footnote" style="text-align:left">기한이 지나면 <b>새로 여는 사람</b>은 못 열어요. (이미 연 폰은 그대로)<br>요양보호사가 바뀌면 [링크 재발급]도 함께 써 주세요.</div></div>';
   }
 
   /* v5.9 알림 상태 카드 — 이 폰 구독 · 마지막 수신 · 서버 확인 · 크론 안내 */
@@ -7126,7 +7130,7 @@
         '<button type="button" class="switch' + (lsGet(devKey('hard')) === '1' ? ' on' : '') + '" data-a="hard-toggle" aria-pressed="' + (lsGet(devKey('hard')) === '1' ? 'true' : 'false') + '" aria-label="큰 소리 알림 ' + (lsGet(devKey('hard')) === '1' ? '끄기' : '켜기') + '"></button></div>' +
       '<div class="row-line"><span class="r-lab">💡 약 시간에 화면 꺼지지 않기<small class="r-sub">큰 버튼이 보이는 동안만</small></span>' +
         '<button type="button" class="switch' + (wakeOn() ? ' on' : '') + '" data-a="wake-toggle" aria-pressed="' + (wakeOn() ? 'true' : 'false') + '" aria-label="화면 켜짐 유지 ' + (wakeOn() ? '끄기' : '켜기') + '"></button></div>' +
-      '<div class="footnote" style="text-align:left">어르신 폰에서는 어르신 화면의 [⚙️ 설정]에서도 같은 항목을 바꿀 수 있어요. 이 설정은 이 기기에만 저장됩니다.</div>' +
+      '<div class="footnote" style="text-align:left">이 폰에만 저장돼요.<br>어르신 폰은 어르신 화면 [⚙️ 설정]에서 바꿔요.</div>' +
     '</div>';
   }
 
@@ -7141,7 +7145,7 @@
       /* v6.2 '토큰' 대신 '열쇠' */
       html += '<div class="row-line"><span class="r-lab">🔒 전용 열쇠 링크만 허용</span>' +
         '<button type="button" class="switch' + (st.cfg.tokenOnly ? ' on' : '') + '" data-a="token-only" aria-pressed="' + (st.cfg.tokenOnly ? 'true' : 'false') + '" aria-label="전용 열쇠 링크만 허용 ' + (st.cfg.tokenOnly ? '끄기' : '켜기') + '"></button></div>' +
-        '<div class="footnote" style="text-align:left">켜 두면 방에서 받은 <b>전용 링크</b>로만 열립니다. 이 기기에서 쓰던 링크는 그대로 열리고, 새 요양보호사에게 새 링크를 주고 예전 링크는 [재발급]으로 끊으세요.</div>';
+        '<div class="footnote" style="text-align:left">켜 두면 <b>전용 링크</b>로만 열려요.<br>요양보호사가 바뀌면 [재발급]으로 예전 링크를 끊으세요.</div>';
     } else {
       html += '<button type="button" class="btn-ghost" style="width:100%;min-height:50px" data-a="token-issue">🔐 역할별 전용 링크 만들기</button>' +
         '<div class="footnote" style="text-align:left">한 번 만들면 어르신·요양보호사·자녀 링크가 각각 다른 열쇠를 가집니다.</div>';
@@ -7273,11 +7277,11 @@
     var html = '';
     html += '<div class="card"><h3>🔐 개인정보 · 동의<span class="side">' + (consentAt ? '동의함' : '확인 필요') + '</span></h3>' +
       '<div class="kv"><span class="k">동의 시각</span><span class="v">' + consentTxt + '</span></div>' +
-      (hasConsentOp() || Sync.room === DEMO_ROOM ? '' : '<div class="consent-banner">🤝 동의 기록이 서버에 아직 없어요. 아래 [동의 내용 보기]에서 한 번만 [동의하고 시작]을 눌러 주시면 기록이 남습니다.</div>') +
+      (hasConsentOp() || Sync.room === DEMO_ROOM ? '' : '<div class="consent-banner">🤝 동의 기록이 아직 없어요.<br>아래 [동의 내용 보기] → [동의하고 시작]을 한 번 눌러 주세요.</div>') +
       '<div class="btn-row"><a class="btn-ghost" href="' + PRIVACY_URL + '" target="_blank" rel="noopener" style="text-decoration:none;display:flex;align-items:center;justify-content:center">📄 처리방침·약관</a>' +
       '<button type="button" class="btn-ghost" data-a="consent-view">동의 내용 보기</button></div>' +
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:8px;min-height:46px" data-a="consent-withdraw">동의 철회 · 기록 삭제</button>' +
-      '<div class="footnote" style="text-align:left">동의를 철회하면 이 방의 기록을 모든 기기에서 지우고 동의 기록을 남깁니다. 링크(설정)는 그대로라 다시 동의하면 이어서 쓸 수 있어요.</div></div>';
+      '<div class="footnote" style="text-align:left">철회하면 모든 기기에서 기록이 지워져요.<br>링크는 그대로라 다시 동의하면 이어 쓸 수 있어요.</div></div>';
 
     /* v6.5 자녀 1-13 가족 링크 백업 카드는 [🔒 링크·보안] 맨 위로 옮겼습니다(famLinkCard) */
     return html + settingsDataRest(st, { lastSync: lastSync, lc: lc, savedAt: savedAt, savedDays: savedDays, nOps: nOps, kb: kb });
@@ -7290,11 +7294,11 @@
       html += '<div class="card famlink-card"><h3>🔑 내 가족 링크 백업<span class="side">열쇠</span></h3>' +
         '<div class="fl-sub">이 링크가 이 방의 <b>유일한 열쇠</b>예요. 폰을 바꾸거나 브라우저 기록을 지우기 전에 복사해 두세요.</div>' +
         '<div class="sh-qr">' + qrSvg(linkFor('family', st), 148) + '</div>' +
-        '<div class="btn-row"><button type="button" class="btn-primary" data-a="share-link" data-v="family">💬 카톡으로 보내기</button>' +
+        '<div class="btn-row"><button type="button" class="btn-primary" data-a="share-link" data-v="family">💬 카톡 보내기</button>' +
         '<button type="button" class="btn-ghost" data-a="copy-family">링크 복사</button></div>' +
         (rcCode
           ? '<div class="rc-box"><div class="rc-lab">종이에 적어 둘 복구 코드</div><div class="rc-code">' + rcCodeHtml(rcCode) + '</div>' +
-            '<div class="rc-sub">링크를 잃었어도 이 코드면 방을 다시 열 수 있어요. <b>가족만</b> 보관하세요(코드 자체가 열쇠입니다).</div>' +
+            '<div class="rc-sub">링크를 잃어도 이 코드로 다시 열어요.<br><b>가족만</b> 보관하세요.</div>' +
             '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="rc-copy">복구 코드 복사</button></div></div>' : '') +
       '</div>';
     }
@@ -7342,7 +7346,7 @@
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:6px;min-height:48px" data-a="enc-open">🔓 암호화 백업 열어 보기</button>' +
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:6px;min-height:48px" data-a="print-week">🖨️ 주간 종이 체크표 인쇄</button>' +
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:6px;min-height:48px" data-a="recover-guide">🚨 폰을 잃어버렸을 때</button>' +
-      '<div class="footnote" style="text-align:left">기기를 바꾸거나 서비스를 그만둘 때 보관하세요. <b>백업 파일에는 방 열쇠(링크)가 들어 있지 않아</b> 병원·보험 제출에 쓸 수 있어요. 비밀번호 백업은 암호화로 잠그고 저장 전에 풀리는지 확인합니다. 열쇠는 위 <b>가족 링크</b>로 따로 보관하세요.</div></div>';
+      '<div class="footnote" style="text-align:left">폰을 바꾸거나 그만둘 때 저장해 두세요.<br><b>백업 파일엔 방 열쇠가 없어</b> 병원·보험 제출에 써도 돼요.<br>열쇠는 <b>가족 링크</b>로 따로 보관하세요.</div></div>';
 
     /* v5.9 최근 열람 기록 */
     html += accessCard(st);
@@ -7352,7 +7356,7 @@
         ? '<div class="btn-row"><button type="button" class="btn-danger" data-a="room-purge">이 방 데이터 전체 초기화</button></div>'
         : '<div class="footnote" style="text-align:left;margin:0 0 10px">방 초기화는 <b>방 주인(자녀) 링크</b>에서만 할 수 있어요.</div>') +
       '<button type="button" class="btn-ghost" style="width:100%;margin-top:8px;min-height:48px" data-a="room-leave">이 기기에서 방 나가기</button>' +
-      '<div class="footnote" style="text-align:left">초기화는 모든 기기 화면의 기록을 지우고 서버에는 <b>초기화 기록</b>만 남깁니다(설정·링크는 유지, 되돌릴 수 없어요). 나가기는 이 기기에 저장된 사본만 지우고 서버 기록은 남습니다.</div></div>';
+      '<div class="footnote" style="text-align:left"><b>초기화</b>: 모든 기기의 기록을 지워요. 설정·링크는 남고, 되돌릴 수 없어요.<br><b>나가기</b>: 이 폰의 사본만 지워요. 서버 기록은 남아요.</div></div>';
 
     /* v6.5 자녀 2-4·[90]·T90 개발용 숫자(빌드·연결·기록 수·첫 화면)는 [자세히] 안으로, 7-7 서버 연결 문구 */
     html += '<div class="card"><h3>ℹ️ 앱 정보<span class="side">' + BUILD + '</span></h3>' +
@@ -7871,8 +7875,8 @@
         }
       }
     });
-    html += '<div class="footnote" style="text-align:left">🌄 <b>아침 공복(식전) 약</b>은 갑상선약·골다공증약처럼 아침에 드시는 약이에요. 켜면 아침보다 먼저 크게 뜨고, 어르신 화면·오늘 체크·진료 요약서에도 함께 들어갑니다.' +
-      '<br>🗓️ <b>격일·주 1회</b> 약은 주기를 정하면 그날이 아닌 날은 화면·순응도 계산에서 빠집니다.</div>';
+    html += '<div class="footnote" style="text-align:left">🌄 <b>공복 약</b>: 갑상선약·골다공증약처럼 아침 식전에 드시는 약. 아침보다 먼저 떠요.' +
+      '<br>🗓️ <b>격일·주 1회</b>: 주기를 정하면 그날이 아닌 날은 계산에서 빠져요.</div>';
     html += '</div>';
 
     /* 약 먹는 알람 */
@@ -7893,8 +7897,8 @@
     '</div>';
     html += '<div class="footnote" style="text-align:left">' +
       (App.ios && !App.standalone
-        ? '아이폰은 <b>홈 화면에 추가한 앱</b>에서만 브라우저 알림이 와요. 지금은 [캘린더에 저장]으로 폰 알람을 맞춰 주세요. (사파리 공유 버튼 → 홈 화면에 추가)'
-        : '앱을 열어 둔 동안 시각에 맞춰 알려 드려요. 폰이 잠겨 있어도 받으려면 [캘린더에 저장]으로 폰 캘린더에 넣어 주세요. 바꾼 뒤에는 [설정 저장]을 눌러 주세요.') +
+        ? '아이폰은 <b>홈 화면에 추가한 앱</b>에서만 알림이 와요.<br>지금은 [캘린더에 저장]으로 알람을 맞춰 주세요.'
+        : '앱을 열어 둔 동안 시각에 맞춰 알려요.<br>폰이 잠겨도 받으려면 [캘린더에 저장]을 눌러 주세요.') +
     '</div>';
     html += '</div>';
 
@@ -7927,7 +7931,7 @@
         '<button type="button" class="btn-ghost" data-a="pouch-new-sheet">🆕 처방 변경 · 새 약봉투</button></div>';
       html += '<div class="footnote" style="text-align:left">한 끼를 건너뛰었거나 처방이 바뀌면 [번호 바로 맞추기]로 다음에 드실 번호를 직접 정해 주세요. 아래 [설정 저장]을 누르면 입력한 번호부터 새로 셉니다.</div>';
     } else {
-      html += '<div class="footnote" style="text-align:left">약포지에 <b>01/60</b>처럼 번호가 인쇄되어 나오면 켜 주세요. 어르신·요양보호사 화면에 지금 드실 번호가 크게 뜹니다.</div>';
+      html += '<div class="footnote" style="text-align:left">약포지에 <b>01/60</b>처럼 번호가 있으면 켜 주세요.<br>지금 드실 번호가 크게 떠요.</div>';
     }
     html += '</div>';
 
@@ -7978,7 +7982,7 @@
       }).join('') + '</div>' +
       '<textarea id="caution" aria-label="복약 주의사항" class="memo" style="min-height:96px;padding:12px 14px;line-height:1.5" maxlength="160" placeholder="예: 변비약은 물 한 컵 이상과 함께 드세요.">' + esc(cfg.caution || '') + '</textarea>' +
       '<div class="cnt" id="cautionCnt">' + String(cfg.caution || '').length + '/160</div>' +
-      '<div class="footnote" style="text-align:left">이 내용은 <b>요양보호사·어르신 화면</b>과 <b>진료용 한 달 요약서</b>에 그대로 보입니다. 칩을 누르면 뒤에 붙습니다.</div>' +
+      '<div class="footnote" style="text-align:left"><b>어르신·요양보호사 화면</b>과 <b>진료 요약서</b>에 그대로 보여요.<br>칩을 누르면 뒤에 붙어요.</div>' +
       '</div>';
 
     /* v5.0 웹 푸시 (이 기기) — 일반 사용자는 이것만 보면 됩니다 */
@@ -8054,7 +8058,7 @@
       (cfg.caution ? kv('주의사항', esc(cfg.caution)) : '') +
       (rxStopOf(cfg) ? kv('복약', fmtShort(rxStopOf(cfg)) + '부터 중단') : (rxEndOf(cfg) ? kv('처방 기간', fmtShort(rxEndOf(cfg)) + '까지') : '')) +
       (pz.on ? kv('쉬는 기간', esc(pauseWhyLabel(pz.why)) + ' ' + fmtShort(pz.from) + '~' + fmtShort(pz.to)) : '') +
-      '<div class="footnote" style="text-align:left">성함·약 시간·필요시 약·처방 기간·쉬는 기간은 <b>가족이 정해요</b>. 바뀐 게 있으면 가족에게 알려 주세요.</div>' +
+      '<div class="footnote" style="text-align:left">이 설정은 <b>가족이 정해요</b>.<br>바뀐 게 있으면 가족에게 알려 주세요.</div>' +
     '</div>';
     html += setGroup('noti', '🔔 알림', '이 폰에서 받을 알림');
     html += settingsPushWeb(st);
@@ -8063,6 +8067,7 @@
     html += settingsDeviceHelp();
     html += setGroup('data', '📁 백업·정리', '저장 대기 · 백업 파일 · 앱 정보');
     html += settingsData(st);
+    html += careShareCard(st);   /* v6.7 V2 다른 어르신 댁에도 */
     return html;
   }
 
@@ -8075,7 +8080,7 @@
     if (v.on) {
       html += '<div class="footnote" style="text-align:left">기록은 [오늘 체크]의 [혈압 입력]·[혈당 입력] 버튼에서 남깁니다. 어르신 화면에 보이게 하려면 아래 <b>[👴 어르신 화면 — 스스로 관리]</b>에서 혈압·혈당을 각각 켜 주세요.</div>';
     } else {
-      html += '<div class="footnote" style="text-align:left">필요한 분만 켜서 씁니다. 켜면 오늘 체크에 혈압·혈당 입력 버튼이 생기고, 기록·통계에 추이 그래프가 그려집니다.</div>';
+      html += '<div class="footnote" style="text-align:left">필요할 때만 켜세요.<br>오늘 체크에 입력 버튼, 기록·통계에 그래프가 생겨요.</div>';
     }
     return html + '</div>';
   }
@@ -8102,8 +8107,8 @@
         '<span class="r-lab">어르신이 혼자(또는 가족과만) 관리</span>' +
         '<span class="switch' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' +
       '<div class="footnote" style="text-align:left">' + (on
-        ? '어르신 화면에 혈압·혈당·일정·약 번호가 모두 켜져 있고, 인수인계·한마디 같은 요양보호사 메뉴는 숨겼어요. 약을 놓치면 <b>가족에게 바로</b> 알려요.'
-        : '켜면 어르신 화면에서 혈압·혈당·일정·약 번호를 모두 직접 관리하고, 요양보호사 메뉴는 숨겨요. 나중에 요양보호사가 생기면 다시 끄면 돼요.') +
+        ? '어르신 화면에 혈압·혈당·일정이 켜져 있고, 요양보호사 메뉴는 숨겼어요.<br>약을 놓치면 <b>가족에게 바로</b> 알려요.'
+        : '켜면 어르신 화면에서 혈압·혈당·일정을 직접 관리하고 요양보호사 메뉴는 숨겨요.<br>요양보호사가 생기면 다시 끄면 돼요.') +
       '</div></div>';
   }
 
@@ -10764,6 +10769,21 @@
       } else toast('저장하지 못했어요');
       return;
     }
+    if (a === 'share-hide') {
+      lsSet('ansim:sharehide:' + (v === 'c' ? 'c' : 'v'), '1');
+      toast('숨겼어요 — 이 기기에서만 안 보여요');
+      render();
+      return;
+    }
+    if (a === 'share-app') {
+      var su = shareAppUrl(v), stx = '부모님 약 드셨는지 가족이 폰으로 확인하는 무료 앱이에요. 가입 없이 30초면 시작해요.';
+      if (navigator.share) {
+        navigator.share({ title: '안심핑', text: stx, url: su }).catch(function () {});
+      } else {
+        copyText(stx + '\n' + su).then(function (ok) { toast(ok ? '소개 문구를 복사했어요 — 카톡에 붙여 넣어 주세요' : '복사하지 못했어요'); });
+      }
+      return;
+    }
     if (a === 'view-off') {
       if (!App.viewSelf) { toast('보기 전용 링크예요 — 체크하려면 가족에게 전용 링크를 받아 주세요', 4000); return; }
       App.viewParam = false;
@@ -11856,6 +11876,35 @@
     return '<div class="view-only"><b>👀 보기 전용 링크</b><span>형제·자매에게 보낸 보기 전용 화면이에요. 이 화면에서는 체크·설정을 바꿀 수 없고, 기록은 그대로 보여요.' + (Sync.serverMode === 'view' || App.mode === 'view' ? ' (서버에서도 바꿀 수 없게 막혀 있어요)' : '') + '</span>' +
       (App.viewSelf ? '<button type="button" class="vo-full" data-a="view-off">내 화면으로 돌아가기</button>' : '') + '</div>';
   }
+  /* v6.7 공유 장치 — 받은 사람이 '우리 집에도' 쓰게 하는 한 줄 (어르신 화면에는 없음, 숨기기 가능)
+     ref=share-v / share-c 는 방에 저장하지 않고, 익명 집계(날짜·사건 이름·건수)로만 셉니다 */
+  function shareAppUrl(kind) {
+    return location.origin + location.pathname + '?ref=share-' + (kind === 'c' ? 'c' : 'v');
+  }
+  function shareHidden(kind) { return lsGet('ansim:sharehide:' + kind) === '1'; }
+  function viewShareFoot(st) {
+    if (!viewOnly(st) || App.viewSelf || Sync.room === DEMO_ROOM || shareHidden('v')) return '';
+    return '<div class="share-foot">' +
+      '<a href="' + esc(shareAppUrl('v')) + '" target="_blank" rel="noopener">👨‍👩‍👧 우리 부모님 약도 이렇게 보기 <small>30초 · 무료</small></a>' +
+      '<button type="button" class="sf-x" data-a="share-hide" data-v="v" aria-label="이 안내 숨기기">✕</button>' +
+    '</div>';
+  }
+  function careShareCard(st) {
+    if (viewOnly(st) || Sync.room === DEMO_ROOM || shareHidden('c')) return '';
+    return '<div class="card share-card"><h3>🏠 다른 어르신 댁에도 쓰기</h3>' +
+      '<p class="sc-txt">돌보는 다른 댁 가족에게 소개해 주세요.<br>무료, 가입 없음.</p>' +
+      '<div class="sc-btns">' +
+        '<button type="button" class="btn-primary" data-a="share-app" data-v="c">그 댁 가족에게 소개 보내기</button>' +
+        '<button type="button" class="btn-ghost" data-a="share-hide" data-v="c">숨기기</button>' +
+      '</div></div>';
+  }
+  /* 첫 화면을 share-* 로 열었으면 하루 한 번 익명으로 셉니다 */
+  function shareRefKind() {
+    var r = String(lsGet('ansim:ref') || '');
+    var at = Number(lsGet('ansim:refat') || 0);
+    if (!/^share-[vc]$/.test(r) || !at || Date.now() - at > 7 * 86400000) return '';
+    return r.slice(-1);
+  }
 
   /* ---- 10) 인수인계 '지난번 메모' (기억하기) ---- */
   function prevHandovers(st, day, n) {
@@ -12123,8 +12172,7 @@
       if (k.slice(0, 7) === monthKeyOf(Date.now())) mo += n;
     });
     var last = lastOpAt();
-    var refTxt = st.cfg.ref || lsGet('ansim:ref') || '';
-    if (/^(landing|qr|kit|share|demo)$/i.test(refTxt)) refTxt = '';   /* v6.5 자녀 T40 내부 값은 보이지 않게 */
+    /* v6.7 '소개한 곳'은 화면에 보이지 않게 뺐습니다 — 유입 경로는 관리자 화면의 익명 집계로만 봅니다 */
     return '<div class="card"><h3>📊 이 방 사용 기록</h3>' +
       '<div class="stat-grid">' +
         '<div class="stat"><b>' + days + '</b><span>기록 있는 날 (최근 30일)</span></div>' +
@@ -12134,7 +12182,6 @@
       '</div>' +
       '<div class="kv"><span class="k">방을 연 날</span><span class="v">' + (first ? fmtShort(dayKey(new Date(first))) : '—') + '</span></div>' +
       '<div class="kv"><span class="k">마지막 기록</span><span class="v">' + (last ? fmtShort(dayKey(new Date(last))) + ' ' + fmtHM(last) : '—') + '</span></div>' +
-      (refTxt ? '<div class="kv"><span class="k">소개한 곳</span><span class="v">' + esc(refTxt) + '</span></div>' : '') +
     '</div>';
   }
 
@@ -12728,7 +12775,7 @@
     try {
       var q = new URLSearchParams(location.search);
       var r = String(q.get('ref') || q.get('from') || q.get('src') || '').replace(/[^a-zA-Z0-9가-힣._\-]/g, '').slice(0, 24);
-      if (r) lsSet('ansim:ref', r);
+      if (r) { lsSet('ansim:ref', r); lsSet('ansim:refat', String(Date.now())); }   /* v6.7 들어온 시각 — 7일 안에 만든 방만 공유 유입으로 셉니다 */
       return r;
     } catch (e) { return ''; }
   }
@@ -12856,6 +12903,9 @@
       render();
       track('landing_view', true, true);
       if (q.get('src') === 'kit') track('kit_scan', true, true);   /* v4.8 약국 인쇄물 QR로 들어옴 */
+      /* v6.7 공유 장치로 들어옴 (관리자 화면에서만 보는 익명 건수) */
+      var shq = String(q.get('ref') || '');
+      if (shq === 'share-v' || shq === 'share-c') track('share_' + shq.slice(-1) + '_open', true, true);
       /* v6.4 도움말·처리방침의 [1:1 오류 문의] 링크 — 방 없이도 문의 창을 열어 줍니다 */
       if (q.get('support') === '1') setTimeout(function () { openSupportSheet(); }, 400);
       return;

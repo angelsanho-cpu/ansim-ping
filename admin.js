@@ -29,7 +29,10 @@
     busy: {},
     openBody: {},
     viewer: '',
-    pwOpen: false
+    pwOpen: false,
+    metOpen: false,      /* v6.7 공유 유입(익명 집계) */
+    met: null,
+    metErr: ''
   };
 
   var CAT_LABEL = { screen: '화면 오류', notify: '알림', sync: '기록·동기화', tree: '나무·편지', witness: '증인·공유', other: '기타' };
@@ -257,16 +260,49 @@
     '</article>';
   }
 
+  /* ---------------- v6.7 공유 유입 (익명 집계 · 관리자만) ---------------- */
+  var MET_ROWS = [
+    ['share_v_open', '보기 전용 화면 꼬리말 → 첫 화면'],
+    ['share_v_room', '　└ 그 뒤 7일 안에 새 방'],
+    ['share_c_open', '요양보호사 \'다른 댁에도\' → 첫 화면'],
+    ['share_c_room', '　└ 그 뒤 7일 안에 새 방'],
+    ['landing_view', '참고: 첫 화면 전체 (기기·하루 1번)'],
+    ['room_created', '참고: 새 방 전체']
+  ];
+  async function loadMetrics() {
+    S.metErr = ''; S.met = null; render();
+    var res = await rpc('support_admin_metrics', { p_token: S.tok, p_days: 30 });
+    if (res.ok && res.data && typeof res.data === 'object') S.met = res.data;
+    else if (serverMsg(res) === 'auth') { S.authed = false; S.tok = ''; S.err = '다시 로그인해 주세요.'; }
+    else if (res.status === 404) S.metErr = '서버에 v6.7 SQL(ansim_ping_v67_share_metrics.sql)을 먼저 실행해 주세요.';
+    else S.metErr = '불러오지 못했어요 (' + (res.status || '연결') + ')';
+    render();
+  }
+  function metPanel() {
+    if (!S.metOpen) return '';
+    if (S.metErr) return '<div class="card met"><h3>📈 공유 유입 (최근 30일)</h3><div class="err">' + esc(S.metErr) + '</div></div>';
+    if (!S.met) return '<div class="card met"><h3>📈 공유 유입 (최근 30일)</h3><p class="muted">불러오는 중…</p></div>';
+    var tot = S.met.total || {};
+    return '<div class="card met"><h3>📈 공유 유입 (최근 ' + esc(S.met.days || 30) + '일)</h3>' +
+      '<table class="met-t"><tbody>' + MET_ROWS.map(function (r) {
+        return '<tr><td>' + esc(r[1]) + '</td><td class="n">' + esc(Number(tot[r[0]] || 0).toLocaleString('ko-KR')) + '</td></tr>';
+      }).join('') + '</tbody></table>' +
+      '<p class="muted" style="font-size:13px;margin-top:8px">방 번호·이름·기기 정보 없이 날짜·사건 이름·건수만 셉니다. 앱 사용자 화면에는 보이지 않아요.</p>' +
+    '</div>';
+  }
+
   function authedView() {
     var counts = { open: 0, answered: 0, closed: 0 };
     S.list.forEach(function (t) { if (counts[t.status] != null) counts[t.status]++; });
     return '<div class="top">' +
         '<h1>🛠️ 문의 관리자<small>안심핑 · 작심삼공일 1:1 오류 문의</small></h1>' +
         '<span class="sp"></span>' +
+        '<button type="button" class="btn ghost sm" id="metToggle" aria-expanded="' + (S.metOpen ? 'true' : 'false') + '">📈 공유 유입</button>' +
         '<button type="button" class="btn ghost sm" id="pwToggle" aria-expanded="' + (S.pwOpen ? 'true' : 'false') + '">🔑 비밀번호 바꾸기</button>' +
         '<button type="button" class="btn ghost sm" id="logout">로그아웃</button>' +
       '</div>' +
       (S.pwOpen ? pwPanel() : '') +
+      metPanel() +
       (S.msg ? '<div class="ok">' + esc(S.msg) + '</div>' : '') +
       (S.err ? '<div class="err">' + esc(S.err) + '</div>' : '') +
       filterBar() +
@@ -306,6 +342,8 @@
         if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); doLogin(); }
       });
     }
+    var mt = document.getElementById('metToggle');
+    if (mt) mt.addEventListener('click', function () { S.metOpen = !S.metOpen; if (S.metOpen) loadMetrics(); else render(); });
     var pt = document.getElementById('pwToggle');
     if (pt) pt.addEventListener('click', function () { S.pwOpen = !S.pwOpen; render(); });
     var pc = document.getElementById('pwChange');
@@ -330,7 +368,7 @@
     var lo = document.getElementById('logout');
     if (lo) lo.addEventListener('click', function () {
       if (S.tok) rpc('support_admin_logout', { p_token: S.tok });
-      S.authed = false; S.tok = ''; S.list = []; S.draft = {}; S.err = ''; S.msg = ''; S.pwOpen = false; render();
+      S.authed = false; S.tok = ''; S.list = []; S.draft = {}; S.err = ''; S.msg = ''; S.pwOpen = false; S.metOpen = false; S.met = null; render();
     });
     var rl = document.getElementById('reload');
     if (rl) rl.addEventListener('click', loadList);

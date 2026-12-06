@@ -26,7 +26,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://dvguhjohruxjlynysams.supabase.co; worker-src 'self'; manifest-src 'self'; frame-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="format-detection" content="telephone=no">
 
-<!-- v6.3 외부 글꼴 파일 없이 기기 기본 글꼴로 그립니다 (style.css --font: Pretendard → Apple SD Gothic Neo → Malgun Gothic → system-ui) -->
+<!-- v6.7 글꼴: Pretendard(OFL-1.1)를 이 사이트에서 직접 내려받습니다 — 외부 서버 요청 없음, 화면에 필요한 글자 조각만 받음 (fonts/pretendard) -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -34,8 +34,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=92">
-<script src="boot.js?v=92"></script>
+<link rel="stylesheet" href="fonts/pretendard/pretendard.css">
+<link rel="stylesheet" href="style.css?v=93">
+<script src="boot.js?v=93"></script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"안심핑","alternateName":"안심핑 부모님 약 확인","url":"https://angelsanho-cpu.github.io/ansim-ping/","applicationCategory":"HealthApplication","operatingSystem":"Android, iOS, 웹 브라우저","inLanguage":"ko","description":"어르신·요양보호사·가족이 부모님 약 복용 기록을 함께 보는 무료 웹앱. 약 시간 알림, 놓친 약 알림, 약국 인쇄 키트.","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"}}</script>
 </head>
 <body>
@@ -49,6 +50,6 @@
 <div id="sheet" class="sheet" hidden></div>
 <div id="report" class="rep" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=92"></script>
+<script src="app.js?v=93"></script>
 </body>
 </html>

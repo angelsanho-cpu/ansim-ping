@@ -94,11 +94,16 @@
   pre.sql{background:#0F172A;color:#E2E8F0;border-radius:10px;padding:12px;font-size:13px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:10px 0}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0F172A;color:#fff;padding:11px 16px;border-radius:999px;font-size:14px;font-weight:800;opacity:0;pointer-events:none;transition:opacity .18s;z-index:60;max-width:90vw;text-align:center}
   .toast.on{opacity:1}
+  /* v6.7 공유 유입 */
+  .card.met{padding:18px;margin-top:18px}
+  .met-t{width:100%;border-collapse:collapse;font-size:15px}
+  .met-t td{padding:8px 4px;border-top:1px solid var(--line)}
+  .met-t td.n{text-align:right;font-weight:900;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="admin.js?v=4"></script>
+<script src="admin.js?v=5"></script>
 </body>
 </html>

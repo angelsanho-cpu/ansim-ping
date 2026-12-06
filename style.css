@@ -3362,3 +3362,17 @@ body.dark button.row-line.row-tap{border-top-color:#25344A}
 /* v6.6 보조 글씨 13px → 14px (화면용. 인쇄용 요약서·근무 일지(.rep-*)는 그대로) */
 .footnote,.sr-foot,.lock-foot,.thanks-last,.qfoot,.vitem .vl,.vitem .vt,.vt-sub,.vt-leg,.dg-h span,
 .alarm-line .al-at,.ps-rem,.ps-mid span,.msnum .vsub,.bio-tip .bt-txt span,.bio-btn .bb-txt small{font-size:14px}
+/* v6.7 공유 장치 — 보기 전용 꼬리말(V1) · 요양보호사 '다른 댁에도'(V2). 한 줄, 숨기기 가능 */
+.share-foot{display:flex;align-items:center;gap:6px;margin:14px 0 4px;padding:4px 4px 4px 14px;border-radius:14px;background:#F1F5F9;border:1.5px solid #CBD5E1}
+.share-foot a{flex:1;min-height:48px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:16px;font-weight:800;color:#047857;text-decoration:none}
+.share-foot a small{font-size:14px;font-weight:700;color:var(--muted)}
+.share-foot .sf-x{flex:0 0 auto;min-width:44px;min-height:44px;border:0;background:transparent;font-size:16px;color:var(--muted);border-radius:12px}
+.share-card .sc-txt{margin:0 0 10px;font-size:15px;line-height:1.55;color:var(--muted)}
+.share-card .sc-btns{display:flex;gap:8px}
+.share-card .sc-btns .btn-primary{flex:1;min-height:52px}
+.share-card .sc-btns .btn-ghost{flex:0 0 auto;min-height:52px;padding:0 16px}
+body.dark .share-foot{background:#131C2B;border-color:#25344A}
+body.dark .share-foot a{color:#34D399}
+/* v6.7 복구 코드가 360px 화면에서 한 줄에 들어가게 (큰 글씨 모드는 그룹 단위로 줄바꿈) */
+.rc-code{font-size:17px;letter-spacing:.4px}
+.rc-code .rc-g{white-space:nowrap}
