@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.5.4';
+  var BUILD = 'v6.6';
   var BUILD_AT = '2026-12-06';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -675,6 +675,10 @@
        v4.5: schedule(📅 일정·병원 예약) 추가 — 켜면 어르신이 일정을 보고 직접 넣고 고칩니다.
        at: 사용자가 이 설정을 처음 켜고 끈 시각 — 0이면 v4.3 이전 방(아직 손대지 않음) */
     selfcare: { bp: false, glu: false, pouch: false, schedule: false, at: 0 },
+    /* v6.6 대표님 질문 — 요양보호사 없이 어르신이 혼자(또는 가족과만) 쓰는 방.
+       켜면 어르신 화면 기능을 모두 켜고, 요양보호사 전용 메뉴(인수인계·한마디)와 링크를 숨기고,
+       알림은 요양보호사를 건너 가족에게 바로 갑니다. 역할을 지우지 않아 언제든 다시 끌 수 있어요. */
+    solo: false,
     /* v5.9 돌봄 세부 설정 — 복약 안전·알림·리필. 모두 방(config)에 저장됩니다 */
     care: {
       mealAsk: true,          /* 식후약을 체크하기 전에 "식사하셨어요?" 한 번 확인 */
@@ -2359,6 +2363,8 @@
     pushOne: async function (op, depth) {
       if (!op || !op.id) return false;
       this.lastErr = null;
+      /* v6.6 서버가 이미 '보기 전용'이라고 알려 준 열쇠는 보내 보지도 않습니다 (매번 거절 응답만 받던 요청 제거) */
+      if (this.serverMode === 'view' || (App && App.mode === 'view')) { this.lastVerdict = 'reject'; this.lastErr = { code: 'viewreadonly', at: Date.now() }; return false; }
       if (this.apiMode === 'rpc') {
         var keys = tokensOf(App && App.st ? App.st : { cfg: DEFAULT_CONFIG });
         var hasKeys = keys.s && keys.c && keys.f;
@@ -3591,8 +3597,10 @@
     var f = phForm();
     var name = String(f.name || '').trim();
     var elder = String(f.elder || '').trim();
-    if (!name) { toast('약국 이름을 적어 주세요', 2600); return; }
-    if (!elder) { toast('어르신 성함을 적어 주세요', 2600); return; }
+    /* v6.6 빈 칸으로 바로 옮겨 주기 (긴 폼에서 어디가 비었는지 찾던 문제) */
+    var phFocus = function (id) { try { var el = document.getElementById(id); if (el) { el.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' }); el.focus({ preventScroll: true }); } } catch (e) {} };
+    if (!name) { toast('약국 이름을 적어 주세요', 2600); phFocus('phgName'); return; }
+    if (!elder) { toast('어르신 성함을 적어 주세요', 2600); phFocus('phgElder'); return; }
     if (!(f.slots.am || f.slots.lunch || f.slots.dinner || f.slots.bed)) { toast('약 드실 시간을 하나 이상 켜 주세요', 2600); return; }
     var room = randToken(8);
     var tk = { s: randToken(10), c: randToken(10), f: randToken(10), v: randToken(10) };
@@ -5277,8 +5285,13 @@
     html += rxSoonCallout(st);
     html += rxAskBanner(st, 'care');
     html += quietDigestCard(st);
-    html += todayStrip(st, day);
-    html += pouchFixRow(st);
+    /* v6.6 작심 1차 6 — 맨 위 복약 버튼·약포지 카드와 같은 숫자를 세 번 보이지 않게, 오늘은 접어 둡니다(혈압·일정은 펼치면) */
+    html += isToday
+      ? '<details class="tsum-fold"><summary>📋 오늘 상태 자세히 · 최근 혈압·다음 일정</summary>' + todayStrip(st, day) + '</details>'
+      : todayStrip(st, day);
+    /* v6.6 작심 1차 9 — 아직 안 드신 칸이 있으면 '🔢 약포지 번호가 안 맞나요?' 안에 [직접 번호를 맞출게요]가 있어 따로 버튼을 두지 않음 */
+    var cgPend = isToday && activeSlots(cfg, day).some(function (s) { return !d.slots[s.id]; });
+    if (!cgPend) html += pouchFixRow(st);
     /* v3.6 오늘의 인수인계 — 화면 위쪽에서 한 줄로 남깁니다 */
     html += handoverCard(st, day, true);
     /* v5.9 센터 제출용 근무 일지 */
@@ -6042,9 +6055,22 @@
 
   /* v4.7 방을 막 만든 기기 — 가족 링크 보관 카드 (한 번만)
      v4.9 카톡 '나에게 보내기' 공유 + 종이 보관용 복구 코드를 함께 보여 줍니다 */
+  /* v6.6 트래블콘솔 3 — 이 폰에서 막 만든 방이 아직 서버에 없을 때 */
+  function roomNotOnServer() {
+    return Sync.room !== DEMO_ROOM && Sync.adapter === 'supabase' && !Sync.roomExists &&
+      ['local', 'offline', 'pending'].indexOf(Sync.status) >= 0;
+  }
   function newRoomCard(st) {
     if (Sync.room === DEMO_ROOM || roomNewTip() === '') return '';
     if (roleNow(st) !== 'family') return '';
+    /* v6.6 등록 전에는 '유일한 열쇠'·복구 코드를 보여 주지 않습니다(서버에 없는 코드는 쓸 수 없음) */
+    if (roomNotOnServer()) {
+      return '<div class="card famlink-card reg-fail" role="alert">' +
+        '<h3>⚠️ 아직 서버에 방이 등록되지 않았어요</h3>' +
+        '<div class="fl-sub">지금은 <b>이 폰에만</b> 저장돼 있어요. 등록되기 전에는 링크를 보내도 다른 폰에서 열리지 않아요.<br>인터넷 연결을 확인한 뒤 아래 버튼을 눌러 주세요. 연결되면 자동으로도 다시 시도해요.</div>' +
+        '<div class="btn-row"><button type="button" class="btn-primary" data-a="room-retry">🔄 다시 등록하기</button></div>' +
+      '</div>';
+    }
     /* v6.5.3 작심 실사용 3 — 한 번 닫은 뒤에는 코드 없이 한 줄만 */
     if (roomNewTip() === 'min' && !(App.nrTipArm && Date.now() - App.nrTipArm < 8000)) {
       return '<div class="card famlink-min"><span>🔑 가족 링크·복구 코드를 보관하셨나요?</span>' +
@@ -6144,12 +6170,15 @@
     html += rxSoonCallout(st);
     html += rxAskBanner(st, 'family');
     html += quietDigestCard(st);
+    html += vitalsAskCard(st);
     html += nudgeCard(st);
     html += eveningDigestCard(st);
     html += quietDayCard(st);
     html += weekAdherenceCard(st);
-    html += handoverCard(st, day, false);
-    html += thanksCard(st);
+    /* v6.6 요양보호사 없이 쓰는 방이면 인수인계·한마디 카드를 숨김 (적힌 인수인계가 있으면 그대로 보여 줌) */
+    var soloF = soloOn(cfg);
+    if (!soloF || (d.handover && d.handover.v)) html += handoverCard(st, day, false);
+    if (!soloF) html += thanksCard(st);
     /* v5.9 형제·자매 초대 안내 + 이번 주 요약 이미지 */
     html += familyShareCard(st);
     if (cfg.caution) {
@@ -6159,7 +6188,7 @@
     html += '<div class="card"><h3>💊 ' + (isToday ? '오늘 정규 복약' : fmtShort(day) + ' 정규 복약') +
       '<span class="side">' + (isToday ? fmtDay(day) : relDay(day)) + '</span></h3>';
     /* v6.5.2 작심 체험 14 — 자녀가 칸을 먼저 눌러 보고 당황하지 않게, 안내를 칸 위로 */
-    if (slots.length && isToday) html += '<div class="fam-slot-note">👀 여기서는 <b>확인만</b> 해요 · 체크는 요양보호사·어르신 화면에서</div>';
+    if (slots.length && isToday) html += '<div class="fam-slot-note">👀 여기서는 <b>확인만</b> 해요 · 체크는 ' + (soloF ? '어르신' : '요양보호사·어르신') + ' 화면에서</div>';
     if (!slots.length) html += '<div class="empty">' + (rxStopOf(st.cfg)
       ? '복약을 중단한 방이에요. [⚙️ 설정 → 📅 처방 기간]에서 <b>다시 시작</b>을 누르면 알림도 함께 돌아와요.'
       : '[⚙️ 설정]에서 복약 시간을 켜 주세요.') + '</div>';
@@ -8051,12 +8080,40 @@
     return html + '</div>';
   }
 
+  /* v6.6 새 방 혈압·혈당 — 기본은 꺼 두되(가장 단순한 화면), 만든 지 7일 안에는 한 줄로 물어봅니다.
+     설정 깊숙이 있어 고혈압·당뇨 어르신 가족이 켜는 줄 몰랐던 문제(작심·트래블콘솔 공통) */
+  function vitalsAskCard(st) {
+    if (Sync.room === DEMO_ROOM || viewOnly(st) || roleNow(st) !== 'family') return '';
+    var v = Object.assign({}, DEFAULT_CONFIG.vitals, st.cfg.vitals || {});
+    if (v.on || lsGet('ansim:vask:' + Sync.room)) return '';
+    var born = roomBornAt();
+    if (!born || Date.now() - born > 7 * 86400000) return '';
+    return '<div class="card vask"><div class="vask-t">🩺 어르신이 <b>혈압약·당뇨약</b>을 드시나요?</div>' +
+      '<div class="vask-s">켜면 혈압·혈당을 적어 두고 진료 요약서에 함께 넣어요.</div>' +
+      '<div class="vask-b"><button type="button" class="btn-ghost primary" data-a="vask-on">네, 일지 켜기</button>' +
+      '<button type="button" class="btn-ghost" data-a="vask-off">아니요</button></div></div>';
+  }
+  /* v6.6 '👤 혼자 써요' — 요양보호사 없이 쓰는 방 */
+  function soloOn(cfg) { return !!(cfg && cfg.solo); }
+  function soloCard(cfg) {
+    var on = soloOn(cfg);
+    return '<div class="card solo-card' + (on ? ' on' : '') + '"><h3>👤 요양보호사 없이 써요<span class="side">' + (on ? '켜짐' : '꺼짐') + '</span></h3>' +
+      '<button type="button" class="row-line row-tap" data-a="solo-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<span class="r-lab">어르신이 혼자(또는 가족과만) 관리</span>' +
+        '<span class="switch' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' +
+      '<div class="footnote" style="text-align:left">' + (on
+        ? '어르신 화면에 혈압·혈당·일정·약 번호가 모두 켜져 있고, 인수인계·한마디 같은 요양보호사 메뉴는 숨겼어요. 약을 놓치면 <b>가족에게 바로</b> 알려요.'
+        : '켜면 어르신 화면에서 혈압·혈당·일정·약 번호를 모두 직접 관리하고, 요양보호사 메뉴는 숨겨요. 나중에 요양보호사가 생기면 다시 끄면 돼요.') +
+      '</div></div>';
+  }
+
   /* v4.4 어르신 화면 — 스스로 관리 (자녀·요양보호사 설정 탭에서도 같은 항목) */
   function settingsSelfcare(st) {
     var cfg = App.cfgDraft || st.cfg;
     var sc = selfcareCfg(cfg);
     var onN = (sc.bp ? 1 : 0) + (sc.glu ? 1 : 0) + (sc.pouch ? 1 : 0) + (sc.schedule ? 1 : 0) + (cfg.medPhoto ? 1 : 0);
-    var html = '<div class="card"><h3>👴 어르신 화면 — 스스로 관리<span class="side">' + (onN ? onN + '개 켜짐' : '모두 꺼짐') + '</span></h3>' +
+    var html = soloCard(cfg);
+    html += '<div class="card"><h3>👴 어르신 화면 — 스스로 관리<span class="side">' + (onN ? onN + '개 켜짐' : '모두 꺼짐') + '</span></h3>' +
       '<div class="footnote" style="text-align:left;margin:0 0 8px">필요한 기능만 어르신 화면에 보여 줍니다. 모두 끄면 가장 단순한 화면이 돼요.</div>';
     SELFCARE_ROWS.forEach(function (r) {
       /* v5.7 먹은 약 사진은 방 전체 설정(cfg.medPhoto)입니다 — selfcare-toggle 로 보내면
@@ -8444,7 +8501,9 @@
     var tabs = rn === 'family' ? ['senior', 'caregiver', 'family']
       : rn === 'senior' ? ['senior']
       : ['senior', 'caregiver'];
-    var tab = App.shareTab || 'caregiver';
+    /* v6.6 요양보호사 없이 쓰는 방은 요양보호사 링크 칸을 숨김 */
+    if (soloOn(st.cfg) && rn === 'family') tabs = ['senior', 'family'];
+    var tab = App.shareTab || (soloOn(st.cfg) ? 'senior' : 'caregiver');
     if (tabs.indexOf(tab) < 0) tab = tabs.indexOf('caregiver') >= 0 ? 'caregiver' : tabs[0];
     var info = shareRole(tab);
     var link = linkFor(tab, st);
@@ -8713,6 +8772,44 @@
 
   /* ---- 혈압·혈당 저장 위치: v4.3부터는 시트(saveVitalSheet)에서만 저장합니다 ---- */
 
+  /* v6.6 작심 실사용 6 — 브라우저 기본 confirm() 대신 앱 안 확인창.
+     카톡 인앱 브라우저에서 confirm()이 막히거나 앱과 모양이 달라 헷갈리던 문제.
+     askConfirm(문구, 확인 글자, 확인 시 할 일, { danger: true, cancel: '취소' }) */
+  function askConfirm(msg, okLabel, onOk, opts) {
+    opts = opts || {};
+    var old = document.getElementById('askbox');
+    if (old) old.remove();
+    var prevFocus = document.activeElement;
+    var box = document.createElement('div');
+    box.id = 'askbox';
+    box.className = 'askbox';
+    box.innerHTML = '<div class="ask-in" role="alertdialog" aria-modal="true" aria-labelledby="askMsg">' +
+      '<div class="ask-msg" id="askMsg">' + esc(msg).replace(/\n/g, '<br>') + '</div>' +
+      '<div class="ask-btns">' +
+        '<button type="button" class="btn-ghost ask-no">' + esc(opts.cancel || '취소') + '</button>' +
+        '<button type="button" class="' + (opts.danger ? 'btn-danger' : 'btn-primary') + ' ask-ok">' + esc(okLabel || '확인') + '</button>' +
+      '</div></div>';
+    function close() {
+      box.remove();
+      document.removeEventListener('keydown', onKey, true);
+      try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) {}
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === 'Tab') {   /* 확인창 안에서만 돌게 */
+        var bs = box.querySelectorAll('button');
+        if (e.shiftKey && document.activeElement === bs[0]) { e.preventDefault(); bs[bs.length - 1].focus(); }
+        else if (!e.shiftKey && document.activeElement === bs[bs.length - 1]) { e.preventDefault(); bs[0].focus(); }
+      }
+    }
+    box.querySelector('.ask-no').addEventListener('click', function (e) { e.stopPropagation(); close(); });
+    box.querySelector('.ask-ok').addEventListener('click', function (e) { e.stopPropagation(); close(); try { onOk(); } catch (err) {} });
+    box.addEventListener('click', function (e) { if (e.target === box) close(); });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(box);
+    /* 지우는 일은 실수로 확인되지 않게 [취소]에 먼저 초점 */
+    try { box.querySelector(opts.danger ? '.ask-no' : '.ask-ok').focus(); } catch (e) {}
+  }
   /* v6.5.3 트래블콘솔 4 — 어르신 설정 시트가 열려 있으면 스위치 모양도 바로 다시 그림 */
   function refreshSrSheet() {
     try { if (document.querySelector('#sheet:not([hidden]) .sc-dev')) renderSelfcareSheet(); } catch (e) {}
@@ -8867,10 +8964,11 @@
       return;
     }
     if (a === 'failed-clear') {
-      if (!window.confirm('보내지 못한 기록 ' + Sync.failedCount() + '건을 목록에서 지울까요? 지우면 가족 화면에는 끝내 보이지 않아요.')) return;
-      Sync.dropFailed();
-      toast('목록에서 지웠어요 — 기록은 이 폰에 남아 있어요');
-      render();
+      askConfirm('보내지 못한 기록 ' + Sync.failedCount() + '건을 목록에서 지울까요?\n지우면 가족 화면에는 끝내 보이지 않아요.', '목록에서 지우기', function () {
+        Sync.dropFailed();
+        toast('목록에서 지웠어요 — 기록은 이 폰에 남아 있어요');
+        render();
+      }, { danger: true });
       return;
     }
     if (a === 'pause-why') {
@@ -8954,8 +9052,11 @@
         try { var aq = JSON.parse(lsGet(kq) || '[]'); if (Array.isArray(aq)) unsent += aq.length; } catch (eq) {}
       });
       if (v === Sync.room) unsent = Math.max(unsent, Sync.pendingCount() + Sync.failedCount());
-      if (!window.confirm('이 기기 목록에서 "' + (fwd && fwd.elder ? fwd.elder + ' 어르신' : v) + '" 방을 지울까요? (서버 기록은 남고, 다시 링크로 열 수 있어요)' +
-        (unsent ? '\n\n⚠️ 아직 가족에게 보내지 못한 기록 ' + unsent + '건도 함께 사라져요.' : ''))) return;
+      askConfirm('이 기기 목록에서 "' + (fwd && fwd.elder ? fwd.elder + ' 어르신' : v) + '" 방을 지울까요?\n서버 기록은 남고, 다시 링크로 열 수 있어요.' +
+        (unsent ? '\n\n⚠️ 아직 가족에게 보내지 못한 기록 ' + unsent + '건도 함께 사라져요.' : ''), '이 기기에서 지우기', function () { roomForgetDo(v); }, { danger: true });
+      return;
+    }
+    function roomForgetDo(v) {
       ['ansimping:' + v, 'ansim:queue:' + v, 'ansim:failed:' + v, 'ansim:cursor:' + v, 'ansim:ktoken:' + v, 'ansim:bio:' + v, 'ansim:unlocked:' + v, 'ansim:consent:room:' + v, 'ansim:big:' + v, 'ansim:ob:' + v, 'ansim:phissued:' + v, 'ansim:phnote:' + v, 'ansim:viewonly:' + v].forEach(lsDel);   /* v6.1 보기 전용 표시도 함께 지워 다시 열면 새로 시작 */
       var lr = lsGet(LAST_ROOM) || '';
       if (lr.indexOf(v) >= 0) lsDel(LAST_ROOM);
@@ -9180,6 +9281,22 @@
       App.nrTipArm = 0;
       lsDel('ansim:newroom:' + Sync.room); render(); return;
     }
+    if (a === 'room-retry') {
+      if (App.roomRetrying) return;
+      App.roomRetrying = true;
+      toast('서버에 등록하는 중이에요…', 2000);
+      (async function () {
+        try {
+          if (Sync.apiMode !== 'rpc' || !Sync.roomExists) await Sync.probeSupa();
+          if (Sync.apiMode === 'rpc' && !Sync.roomExists) await Sync.bootstrap();
+        } catch (eR) {}
+        App.roomRetrying = false;
+        if (Sync.roomExists) { if (Sync.status !== 'pending') Sync.setStatus('live'); toast('✅ 서버에 등록됐어요 — 이제 링크를 보내도 돼요', 3500); }
+        else toast(navigator.onLine ? '아직 등록하지 못했어요. 잠시 뒤 다시 눌러 주세요' : '인터넷이 끊겨 있어요. 연결되면 다시 눌러 주세요', 4000);
+        render();
+      })();
+      return;
+    }
     if (a === 'newroom-tip-show') { App.nrTipArm = 0; lsSet('ansim:newroom:' + Sync.room, '1'); render(); return; }
     if (a === 'newroom-tip-done') { App.nrTipArm = 0; lsDel('ansim:newroom:' + Sync.room); toast('보관하셨군요. 설정 → 링크·보안에서 언제든 다시 볼 수 있어요'); render(); return; }
     if (a === 'cs-ok') {
@@ -9214,16 +9331,18 @@
     }
     if (a === 'consent-withdraw') {
       /* v4.7 동의 철회 — 기록을 지우고 철회 기록을 남깁니다 */
-      if (!window.confirm('동의를 철회하고 이 방의 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
-      if (!window.confirm('정말 철회합니다. 먼저 [내 기록 백업]으로 내려받으셨나요?')) return;
       var wRole = roleNow(st);
-      Sync.purge().then(function () {
-        if (Sync.room !== DEMO_ROOM) Sync.send(consentOp(wRole, { withdrawn: true }));
-        lsDel(CONSENT_KEY);
-        lsDel(CONSENT_ROOM + Sync.room);
-        toast('동의를 철회했어요 — 이 방의 기록을 지웠습니다');
-        render();
-      });
+      askConfirm('동의를 철회하고 이 방의 기록을 모두 지울까요?\n되돌릴 수 없어요.', '다음', function () {
+        askConfirm('정말 철회합니다.\n먼저 [내 기록 백업]으로 내려받으셨나요?', '철회하고 지우기', function () {
+          Sync.purge().then(function () {
+            if (Sync.room !== DEMO_ROOM) Sync.send(consentOp(wRole, { withdrawn: true }));
+            lsDel(CONSENT_KEY);
+            lsDel(CONSENT_ROOM + Sync.room);
+            toast('동의를 철회했어요 — 이 방의 기록을 지웠습니다');
+            render();
+          });
+        }, { danger: true });
+      }, { danger: true });
       return;
     }
     if (a === 'share') { openSheet(); return; }
@@ -9438,21 +9557,23 @@
     }
     if (a === 'tab') {
       /* v5.5 설정에서 저장하지 않고 다른 탭으로 가면 한 번 묻습니다 */
+      var goTab = function () {
+        if (App.tab !== v) App.cfgInputs = {};
+        App.tab = v;
+        if (v === 'settings') {
+          App.cfgDraft = clone(st.cfg);
+          App.cfgSig = JSON.stringify(st.cfg || {});
+          App.cfgInputs = {};
+          pwRefresh(false);
+        }
+        render();
+        window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
+      };
       if (App.tab === 'settings' && v !== 'settings' && settingsDirty()) {
-        var goAway = true;
-        try { goAway = window.confirm('저장하지 않은 설정 변경이 있어요.\n저장하지 않고 이동할까요?\n(취소를 누르면 그대로 남아 [설정 저장]을 누를 수 있어요)'); } catch (e) {}
-        if (!goAway) return;
+        askConfirm('저장하지 않은 설정 변경이 있어요.\n저장하지 않고 이동할까요?', '저장 안 하고 이동', goTab, { cancel: '머물러서 저장' });
+        return;
       }
-      if (App.tab !== v) App.cfgInputs = {};
-      App.tab = v;
-      if (v === 'settings') {
-        App.cfgDraft = clone(st.cfg);
-        App.cfgSig = JSON.stringify(st.cfg || {});
-        App.cfgInputs = {};
-        pwRefresh(false);
-      }
-      render();
-      window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
+      goTab();
       return;
     }
     if (a === 'vtrend-mode') {
@@ -9769,30 +9890,33 @@
     }
     if (a === 'room-purge') {
       if (roleNow(st) !== 'family') { toast('방 초기화는 방 주인(자녀) 링크에서만 할 수 있어요'); return; }
-      if (!window.confirm('이 방의 복약·건강 기록을 모든 기기 화면에서 지울까요? (서버에는 초기화 기록만 남습니다) 되돌릴 수 없어요.')) return;
-      if (!window.confirm('정말 지웁니다. 먼저 [내 기록 백업]으로 내려받으셨나요?')) return;
-      Sync.purge().then(function (res) {
-        toast(!res
-          ? '방 기록을 초기화했어요'
-          : res.server ? '모든 기기에서 기록을 지웠어요 — 서버에는 초기화 기록만 남아요'
-          : navigator.onLine ? '이 기기에서 초기화했어요 — 서버 반영을 다시 시도할게요'
-          : '오프라인이라 이 기기에서만 초기화했어요 — 연결되면 서버에도 보내요');
-        render();
-      });
+      askConfirm('이 방의 복약·건강 기록을 모든 기기 화면에서 지울까요?\n서버에는 초기화 기록만 남고, 되돌릴 수 없어요.', '다음', function () {
+        askConfirm('정말 지웁니다.\n먼저 [내 기록 백업]으로 내려받으셨나요?', '모두 지우기', function () {
+          Sync.purge().then(function (res) {
+            toast(!res
+              ? '방 기록을 초기화했어요'
+              : res.server ? '모든 기기에서 기록을 지웠어요 — 서버에는 초기화 기록만 남아요'
+              : navigator.onLine ? '이 기기에서 초기화했어요 — 서버 반영을 다시 시도할게요'
+              : '오프라인이라 이 기기에서만 초기화했어요 — 연결되면 서버에도 보내요');
+            render();
+          });
+        }, { danger: true });
+      }, { danger: true });
       return;
     }
     if (a === 'room-leave') {
       /* v6.5 자녀 4-16 가족(방 주인)이면 복구 코드를 보여 주고, 보관했는지 확인한 뒤 나갑니다 */
       var rcLeave = (roleNow(st) === 'family' && Sync.room !== DEMO_ROOM) ? recoveryCode(st) : '';
       var leaveMsg = rcLeave
-        ? '이 기기에서 방을 나갈까요?\n\n다시 들어오려면 가족 링크나 아래 복구 코드가 꼭 있어야 해요.\n복구 코드: ' + rcLeave + '\n\n보관하셨으면 [확인]을 눌러 주세요. (서버 기록은 남습니다)'
-        : '이 기기에서 방을 나갈까요? (서버 기록은 남습니다)';
-      if (!window.confirm(leaveMsg)) return;
-      var rmR = Sync.room;
-      ['ansimping:' + rmR, 'ansim:queue:' + rmR, 'ansim:failed:' + rmR, 'ansim:cursor:' + rmR, 'ansim:ktoken:' + rmR,
-        'ansim:bio:' + rmR, PIN_SESSION + rmR, CONSENT_ROOM + rmR].forEach(lsDel);
-      if (lsGet(LAST_ROOM) && lsGet(LAST_ROOM).indexOf(rmR) >= 0) lsDel(LAST_ROOM);
-      location.href = location.pathname;
+        ? '이 기기에서 방을 나갈까요?\n\n다시 들어오려면 가족 링크나 아래 복구 코드가 꼭 있어야 해요.\n복구 코드: ' + rcLeave + '\n\n보관하셨으면 [나가기]를 눌러 주세요. (서버 기록은 남습니다)'
+        : '이 기기에서 방을 나갈까요?\n서버 기록은 남습니다.';
+      askConfirm(leaveMsg, '나가기', function () {
+        var rmR = Sync.room;
+        ['ansimping:' + rmR, 'ansim:queue:' + rmR, 'ansim:failed:' + rmR, 'ansim:cursor:' + rmR, 'ansim:ktoken:' + rmR,
+          'ansim:bio:' + rmR, PIN_SESSION + rmR, CONSENT_ROOM + rmR].forEach(lsDel);
+        if (lsGet(LAST_ROOM) && lsGet(LAST_ROOM).indexOf(rmR) >= 0) lsDel(LAST_ROOM);
+        location.href = location.pathname;
+      }, { danger: true });
       return;
     }
 
@@ -9877,12 +10001,12 @@
     if (a === 'med-save') { saveMed(); return; }
     if (a === 'med-del') {
       var md = findMed(st, v);
-      if (md && window.confirm('"' + md.label + '" 약 사진을 지울까요? (지금까지의 복용 기록은 남습니다)')) {
+      if (md) askConfirm('"' + md.label + '" 약 사진을 지울까요?\n지금까지의 복용 기록은 남습니다.', '사진 지우기', function () {
         Sync.send({ k: 'med', mid: v, v: null });
         App.medForm = null;
         closeSheet();
         toast('약 사진을 지웠어요');
-      }
+      }, { danger: true });
       return;
     }
     if (a === 'med-take') {
@@ -10032,6 +10156,42 @@
       App.photoView = null;
       App.photoDelArm = false;
       toast('사진을 지웠어요 — 복약 체크 기록은 그대로예요');
+      render();
+      return;
+    }
+    if (a === 'vask-off') { lsSet('ansim:vask:' + Sync.room, '1'); toast('알겠어요 — 나중에 [⚙️ 설정 → 🩺 기록 기능]에서 켤 수 있어요'); render(); return; }
+    if (a === 'vask-on') {
+      lsSet('ansim:vask:' + Sync.room, '1');
+      Sync.send({ k: 'config', v: { vitals: { on: true } } });
+      if (App.cfgDraft) { App.cfgDraft.vitals = Object.assign({}, DEFAULT_CONFIG.vitals, App.cfgDraft.vitals || {}, { on: true }); sigPatch('vitals', { on: true }); }
+      toast('혈압·혈당 일지를 켰어요 — 어르신 화면에도 보이게 하려면 [⚙️ 설정 → 어르신 화면]에서 켜 주세요', 5000);
+      render();
+      return;
+    }
+    /* v6.6 '👤 요양보호사 없이 써요' — 가족(방 주인) 설정에서 켜고 끕니다 */
+    if (a === 'solo-toggle') {
+      if (roleNow(st) === 'caregiver') { toast('이 설정은 자녀(방 주인) 화면에서 바꿀 수 있어요'); return; }
+      var soNext = !soloOn(st.cfg);
+      var sop = { solo: soNext };
+      if (soNext) {
+        sop.selfcare = { bp: true, glu: true, pouch: true, schedule: true, at: Date.now() };
+        sop.vitals = { on: true };
+        sop.pouch = { on: true };
+        sop.care = { toCare: false };   /* 미복용 리마인드를 요양보호사 폰으로 보내지 않음 */
+      }
+      if (App.cfgDraft) {
+        App.cfgDraft.solo = soNext;
+        ['selfcare', 'vitals', 'pouch', 'care'].forEach(function (kk) {
+          if (!sop[kk]) return;
+          App.cfgDraft[kk] = Object.assign({}, DEFAULT_CONFIG[kk], App.cfgDraft[kk] || {}, sop[kk]);
+          sigPatch(kk, sop[kk]);
+        });
+        try { var soSg = JSON.parse(App.cfgSig || '{}'); soSg.solo = soNext; App.cfgSig = JSON.stringify(soSg); } catch (e) {}
+      }
+      Sync.send({ k: 'config', v: sop });
+      toast(soNext
+        ? '켰어요 — 어르신 화면에 혈압·혈당·일정·약 번호가 생기고, 놓친 약은 가족에게 바로 알려요. 가족 한 분께 [보기 전용 링크]를 보내 두면 더 안심이에요'
+        : '껐어요 — 요양보호사 메뉴가 다시 보여요 (어르신 화면 기능은 그대로예요)', 6000);
       render();
       return;
     }
@@ -11184,6 +11344,12 @@
   /* v5.5 긴 안내(토스트)는 눌러서 바로 닫을 수 있게 */
   document.addEventListener('click', function (e) {
     if (e.target && e.target.id === 'toast') { e.target.classList.remove('show'); clearTimeout(e.target._t); }
+    /* v6.6 설정 스위치(60×34)가 작아 손가락이 빗나가던 문제 — 스위치 하나만 있는 줄은 줄 전체를 눌러도 켜고 끔 */
+    var rl = e.target && e.target.closest && e.target.closest('.row-line');
+    if (rl && !e.target.closest('button, input, select, textarea, a, label, [data-a]')) {
+      var sws = rl.querySelectorAll('button.switch');
+      if (sws.length === 1 && rl.querySelectorAll('button, input, select, textarea').length === 1) sws[0].click();
+    }
   });
 
   document.addEventListener('input', function (e) {

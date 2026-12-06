@@ -3324,3 +3324,41 @@ body.dark .sr-proud:not(.on){border-color:#2F6F57}
 .sc-row.arm{border-style:dashed!important;border-color:#047857!important;background:#ECFDF5}
 .sc-row.arm small{color:#065F46;font-weight:800}
 body.dark .sheet-inner .sc-row.arm{background:#ECFDF5}
+
+/* ===== v6.6 ===== */
+.famlink-card.reg-fail{border:2px solid #B45309;background:#FFFBEB}
+.famlink-card.reg-fail h3{color:#92400E}
+body.dark .famlink-card.reg-fail{background:#2A1F0A;border-color:#F59E0B}
+body.dark .famlink-card.reg-fail h3{color:#FCD34D}
+.tsum-fold{margin:0 0 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.tsum-fold > summary{min-height:48px;display:flex;align-items:center;padding:0 14px;font-weight:800;font-size:15px;cursor:pointer;color:var(--ink)}
+.tsum-fold[open] > summary{border-bottom:1px solid var(--line)}
+.tsum-fold > .card{margin:0;border:0;box-shadow:none}
+
+/* v6.6 앱 안 확인창 (브라우저 confirm 대신) */
+.askbox{position:fixed;inset:0;z-index:95;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.ask-in{width:100%;max-width:420px;background:var(--surface,#fff);color:var(--ink);border-radius:18px;padding:22px 18px 16px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.ask-msg{font-size:18px;font-weight:700;line-height:1.55;word-break:keep-all;overflow-wrap:break-word;margin-bottom:18px}
+.ask-btns{display:flex;gap:10px}
+.ask-btns button{flex:1;min-height:56px;margin:0;font-size:17px}
+.ask-btns .btn-primary{width:auto;box-shadow:none}
+.ask-btns .btn-danger{background:#DC2626;color:#fff;border-color:#DC2626}
+body.dark .ask-in{background:#131C2B;color:#E8EEF7}
+body.dark .ask-btns .btn-danger{background:#B91C1C;border-color:#B91C1C;color:#fff}
+
+/* v6.6 설정 — 스위치 하나뿐인 줄은 줄 전체가 눌림 (손가락 빗나감 방지) */
+.row-line:has(> .switch:only-of-type){cursor:pointer}
+.switch{touch-action:manipulation}
+button.row-line.row-tap{width:100%;background:none;border:0;border-top:1px solid #EDF1F6;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.solo-card .row-tap{border-top:0}
+.solo-card.on{border:2px solid var(--green)}
+body.dark button.row-line.row-tap{border-top-color:#25344A}
+/* v6.6 새 방 혈압·혈당 한 줄 질문 */
+.vask .vask-t{font-size:17px;font-weight:800;line-height:1.45}
+.vask .vask-s{font-size:15px;color:var(--muted);margin:4px 0 10px;line-height:1.45}
+.vask .vask-b{display:flex;gap:8px}
+.vask .vask-b .btn-ghost{flex:1}
+.vask .vask-b .btn-ghost:last-child{flex:0 0 auto}
+/* v6.6 보조 글씨 13px → 14px (화면용. 인쇄용 요약서·근무 일지(.rep-*)는 그대로) */
+.footnote,.sr-foot,.lock-foot,.thanks-last,.qfoot,.vitem .vl,.vitem .vt,.vt-sub,.vt-leg,.dg-h span,
+.alarm-line .al-at,.ps-rem,.ps-mid span,.msnum .vsub,.bio-tip .bt-txt span,.bio-btn .bb-txt small{font-size:14px}

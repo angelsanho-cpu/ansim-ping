@@ -82,7 +82,7 @@ has('9. 한국어 음성 확인·안내', app, 'function koVoiceOk', '한국어 
 has('10. 스위치 44px 터치 영역', css, '.switch::before{content:"";position:absolute;inset:-6px -4px}')
 has('11. 다크 모드 보정 블록', css, 'v6.3 다크 모드', 'body.dark .tabs{background:#182335}', 'body.dark .chipbtn.on')
 has('12. 인쇄 키트 오프라인 안내', 'print-kit.html', '인터넷이 끊겨도 인쇄할 수 있어요')
-has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=91'")
+has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=92'")
 has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지는')
 has('15. 보기 열쇠 만들기 버튼', app, 'view-key-make')
 has('15. 보기 화면 서버 차단 안내', app, '서버에서도 바꿀 수 없게 막혀 있어요')
@@ -92,12 +92,12 @@ has('18. 꺼짐 표시 다크 대응(app)', app, 'class="v-off"')
 has('18. 꺼짐 표시 다크 대응(css)', css, '.v-off{color:var(--muted)')
 
 # ---------- 버전·캐시 ----------
-has('버전 v6.5.4', app, "var BUILD = 'v6.5.4';", "var BUILD_AT = '2026-12-06';")
+has('버전 v6.6', app, "var BUILD = 'v6.6';", "var BUILD_AT = '2026-12-06';")
 has('정책 판 갱신', app, "var POLICY_VER = '2026-12-06';")
 for f in ['index.html', 'sw.js', 'print-kit.html']:
-    has(f'{f}: 정적 자원 v=91', f, '?v=91')
+    has(f'{f}: 정적 자원 v=92', f, '?v=92')
 hasnot('남은 v=84 없음', 'index.html', '?v=84')
-has('서비스 워커 캐시 v654', 'sw.js', "var CACHE = 'ansim-v654-1';")
+has('서비스 워커 캐시 v66', 'sw.js', "var CACHE = 'ansim-v66-1';")
 has('인쇄 키트 v6.5.1 표기', 'print-kit.html', 'v6.5.1')
 
 # ---------- v6.5.1 출시 마감 (화면 감사에서 찾은 것) ----------
@@ -108,6 +108,10 @@ has('v6.5.2 다크 시간 지남 글씨', css, 'body.dark .dose.late .dose-st{co
 has('v6.5.3 작심 체험 반영', css, '.sr-skip-hint{', '.fam-slot-note{', '.sr-nw{white-space:nowrap}')
 has('v6.5.4 방 만든 날 기준 통일', app, 'function slotBeforeRoomOn(st, sid, k)', 'if (slotBeforeRoomOn(st, o.id, k) && !d.slots[o.id]) return;', "lsSet('ansim:newroom:' + Sync.room, 'min')")
 has('v6.5.4 시간 전 칸 확인·스위치 즉시 반영', app, 'App.slotEarlyArm = { slot: v, day: vday, t: Date.now() };', 'function refreshSrSheet()', "'일정 이름을 적어 주세요 (예: 내과 방문)'")
+has('v6.6 앱 안 확인창 (confirm 0)', app, 'function askConfirm(msg, okLabel, onOk, opts)', "role=\"alertdialog\"")
+checks.append(('v6.6 window.confirm 0곳', 'window.confirm(' not in read(app), ''))
+has('v6.6 방 등록 실패·혼자 써요·혈압 질문', app, 'function roomNotOnServer()', "if (a === 'room-retry')", "if (a === 'solo-toggle')", 'function vitalsAskCard(st)', "this.serverMode === 'view' || (App && App.mode === 'view')")
+has('v6.6 스타일', css, '.askbox{', '.famlink-card.reg-fail', '.solo-card.on', '.vask .vask-t')
 has('v6.5.1 처리방침 판 표기', 'privacy.html', 'v6.5.1', '2026-12-06 시행')
 
 # ---------- 조사·오타 전수 (리터럴 문장) ----------
