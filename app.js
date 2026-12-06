@@ -5960,12 +5960,14 @@
             '</div></div>' +
         '</div>' +
         '<div class="sc-dev-h sc-room-h">👨‍👩‍👧 가족과 같이 쓰는 기능</div>' +
-        '<div class="sheet-sub">켠 것만 화면에 나와요. 가족 화면도 같이 바뀌어요.</div>';
+        '<div class="sheet-sub">켠 것만 이 화면에 나와요. 이 방의 설정이라 다른 폰에도 같이 적용돼요.</div>';   /* v6.5.3 트래블콘솔 5 문구 */
     SELFCARE_ROWS.forEach(function (r) {
       var on = r.top ? !!st.cfg.medPhoto : !!sc[r.k];
-      html += '<button type="button" class="sc-row' + (on ? ' on' : '') + '" data-a="' + (r.top ? 'medphoto-toggle' : 'selfcare-toggle') + '" data-v="' + r.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      /* v6.5.3 트래블콘솔 5 — 첫 탭(확인 대기)이 눈에 보이게 */
+      var armed = !r.top && !on && App.scArm && App.scArm.k === r.k && Date.now() - App.scArm.t < 5000;
+      html += '<button type="button" class="sc-row' + (on ? ' on' : '') + (armed ? ' arm' : '') + '" data-a="' + (r.top ? 'medphoto-toggle' : 'selfcare-toggle') + '" data-v="' + r.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
         '<span class="sc-ico">' + r.ico + '</span>' +
-        '<span class="sc-txt"><b>' + r.t + '</b><small>' + r.s + '</small></span>' +
+        '<span class="sc-txt"><b>' + r.t + '</b><small>' + (armed ? '👆 한 번 더 누르면 켜져요' : r.s) + '</small></span>' +
         '<span class="sc-switch' + (on ? ' on' : '') + '" aria-hidden="true"><span></span></span>' +
       '</button>';
     });
@@ -6420,7 +6422,9 @@
     var swapOk = false;
     if (f.kind === 'bp') {
       var sn = parseInt(f.sys, 10), dn = parseInt(f.dia, 10);
-      if (!(sn >= 60 && sn <= 260) || !(dn >= 30 && dn <= 160)) { toast('수축기·이완기를 두 칸 다 적어 주세요 (예: 128 / 82)'); return; }
+      /* v6.5.3 트래블콘솔 6 — 빈 칸과 범위 밖을 나눠서 안내 */
+      if (!isFinite(sn) || !isFinite(dn)) { toast('수축기·이완기를 두 칸 다 적어 주세요 (예: 128 / 82)'); return; }
+      if (!(sn >= 60 && sn <= 260) || !(dn >= 30 && dn <= 160)) { toast('숫자를 확인해 주세요 — 수축기 60~260, 이완기 30~160 사이로 적어요', 4500); return; }
       rec.sys = sn;
       rec.dia = dn;
       if (String(f.pulse || '').length) {
@@ -8362,6 +8366,12 @@
     var time = String(f.time || '');
     var memo = String(f.memo || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!date) { toast('날짜를 골라 주세요'); return; }
+    /* v6.5.3 트래블콘솔 7 — 종류도 이름도 없으면 '📌 일정'만 남아 무엇인지 알 수 없어 이름을 받습니다 */
+    if (!title && type === 'etc') {
+      toast('일정 이름을 적어 주세요 (예: 내과 방문)');
+      try { var seT = document.getElementById('seTitle'); if (seT) seT.focus(); } catch (eF) {}
+      return;
+    }
     /* 종류를 직접 고르지 않은(기타) 경우에만 이름으로 종류를 맞춥니다 */
     if (type === 'etc' && title) {
       if (/병원|의원|치과|내과|외과|한의원|검진|진료|재입원/.test(title)) type = 'hospital';
@@ -8703,6 +8713,10 @@
 
   /* ---- 혈압·혈당 저장 위치: v4.3부터는 시트(saveVitalSheet)에서만 저장합니다 ---- */
 
+  /* v6.5.3 트래블콘솔 4 — 어르신 설정 시트가 열려 있으면 스위치 모양도 바로 다시 그림 */
+  function refreshSrSheet() {
+    try { if (document.querySelector('#sheet:not([hidden]) .sc-dev')) renderSelfcareSheet(); } catch (e) {}
+  }
   function toast(msg, ms) {
     var el = document.getElementById('toast');
     el.textContent = msg;
@@ -9001,7 +9015,7 @@
       lsSet('ansim:fx', fxNow ? '1' : '0');
       fx(true);
       render();
-      if (!document.getElementById('sheet').hidden) { try { renderSelfcareSheet(); } catch (e) {} }
+      refreshSrSheet();
       toast(fxNow ? '진동·소리로 알려 드려요' : '진동·소리를 껐어요');
       return;
     }
@@ -10032,7 +10046,8 @@
         var scA = App.scArm;
         if (!(scA && scA.k === sk && Date.now() - scA.t < 5000)) {
           App.scArm = { k: sk, t: Date.now() };
-          toast('한 번 더 누르면 켜져요 — 가족 화면도 같이 바뀌어요', 4000);
+          refreshSrSheet();
+          toast('한 번 더 누르면 켜져요 — 이 방의 다른 폰에도 같이 적용돼요', 4000);
           return;
         }
         App.scArm = null;
@@ -10154,12 +10169,30 @@
         });
         return;
       }
+      /* v6.5.3 트래블콘솔 1 — 약 시간 30분 전보다 이른 칸은 한 번 더 확인 (어르신 화면과 같은 30분 기준).
+         저녁 칸을 잘못 눌러 점심 약포지 번호가 저녁에 붙던 일을 막습니다 */
+      var pendBefore = vis ? activeSlots(st.cfg, vday).filter(function (s) {
+        return s.id !== v && !d.slots[s.id] && slotStartMin(st.cfg, s.id) < slotStartMin(st.cfg, v) && slotStartMin(st.cfg, s.id) <= nowMins() && !slotBeforeRoom(st, s.id);
+      }) : [];
+      if (vis && slotStartMin(st.cfg, v) - 30 > nowMins()) {
+        var ea = App.slotEarlyArm;
+        if (!(ea && ea.slot === v && ea.day === vday && Date.now() - ea.t < 5000)) {
+          App.slotEarlyArm = { slot: v, day: vday, t: Date.now() };
+          toast('아직 ' + slotLabel(v) + ' 시간(' + slotClock(st.cfg, v) + ') 전이에요' +
+            (pendBefore.length ? ' — ' + pendBefore[pendBefore.length - 1].label + '약 아닌가요?' : '') +
+            ' 맞으면 한 번 더 눌러 주세요', 5000);
+          return;
+        }
+        App.slotEarlyArm = null;
+      }
       var pc0 = pouchCfg(st);
       var tr0 = pouchTrack(st);
       var pn = (vis && pc0.on && !tr0.empty) ? tr0.next : null;
       Sync.send({ k: 'slot', date: vday, slot: v, v: true, p: pn, pt: pn ? pc0.total : null, t: opStamp(vday, v), bf: !vis, by: byRole });
       fx(true);
-      toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : '') + (vis ? '' : ' (보완)'));
+      /* v6.5.3 작심 실사용 12 — 앞 칸이 비어 있으면 함께 알려 줌 */
+      toast((vis ? '' : fmtShort(vday) + ' ') + slotLabel(v) + ' 복용 체크' + (pn ? ' · ' + pouchShort(pn, pc0.total) : '') + (vis ? '' : ' (보완)') +
+        (pendBefore.length ? ' · ' + pendBefore.map(function (s) { return s.label; }).join('·') + '약은 아직 기록이 없어요' : ''), pendBefore.length ? 4500 : undefined);
       /* v3.4 폰 푸시 — 실패해도 체크는 그대로 저장됩니다 */
       if (vis) pushWebNotify(st, 'take', { slot: v, label: slotLabel(v), who: pushWho(st) });
       return;
@@ -10302,12 +10335,14 @@
     if (a === 'dark-toggle') {
       lsSet('ansim:dark', darkOn() ? '0' : '1');
       render();
+      refreshSrSheet();
       toast(darkOn() ? '🌙 밤에 보기 좋은 어두운 화면으로 바꿨어요' : '밝은 화면으로 돌아갔어요');
       return;
     }
     if (a === 'tts-toggle') {
       lsSet(devKey('tts'), ttsOn() ? '0' : '1');
       render();
+      refreshSrSheet();
       if (ttsOn()) {
         if (koVoiceOk() === false) toast('이 폰에는 한국어 음성이 없어 소리 안내가 나오지 않아요 — 폰 설정에서 한국어 음성을 받아 주세요', 5200);
         else say('이제 약을 드시면 소리로도 알려 드릴게요.');
@@ -10319,6 +10354,7 @@
       lsSet(devKey('wake'), wakeOn() ? '0' : '1');
       if (!wakeOn()) wakeKeep(false);
       render();
+      refreshSrSheet();
       toast(wakeOn() ? '💡 약 시간에 화면이 꺼지지 않아요' : '화면 꺼짐 방지를 껐어요');
       return;
     }
@@ -10912,7 +10948,7 @@
       Sync.send({ k: 'config', v: clone(cfg), by: roleNow(st) });
       App.cfgSig = JSON.stringify(cfg);
       updateSaveBar();
-      toast('✅ 설정을 저장했어요 — 모든 화면에 바로 반영돼요', 2600);
+      toast(Sync.room === DEMO_ROOM ? '✅ 설정을 저장했어요 — 체험이라 이 폰에서만 바뀌어요' : '✅ 설정을 저장했어요 — 모든 화면에 바로 반영돼요', 2600);   /* v6.5.3 트래블콘솔 15 */
       return;
     }
     /* v5.5 '아직 안 드신 약' 카드 → 설정의 알림 묶음으로 바로 이동 */

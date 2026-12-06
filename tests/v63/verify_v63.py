@@ -107,6 +107,7 @@ has('v6.5.1 큰 글씨 배지 잘림 없음', css, 'body.bigtext2 .elder-head .b
 has('v6.5.2 다크 시간 지남 글씨', css, 'body.dark .dose.late .dose-st{color:#FCD34D}', 'body.dark .dose-sticky .ds-late{color:#FBBF24}')
 has('v6.5.3 작심 체험 반영', css, '.sr-skip-hint{', '.fam-slot-note{', '.sr-nw{white-space:nowrap}')
 has('v6.5.4 방 만든 날 기준 통일', app, 'function slotBeforeRoomOn(st, sid, k)', 'if (slotBeforeRoomOn(st, o.id, k) && !d.slots[o.id]) return;', "lsSet('ansim:newroom:' + Sync.room, 'min')")
+has('v6.5.4 시간 전 칸 확인·스위치 즉시 반영', app, 'App.slotEarlyArm = { slot: v, day: vday, t: Date.now() };', 'function refreshSrSheet()', "'일정 이름을 적어 주세요 (예: 내과 방문)'")
 has('v6.5.1 처리방침 판 표기', 'privacy.html', 'v6.5.1', '2026-12-06 시행')
 
 # ---------- 조사·오타 전수 (리터럴 문장) ----------

@@ -3320,3 +3320,7 @@ body.dark .sr-proud:not(.on){border-color:#2F6F57}
 .senior .sr-name{overflow-wrap:break-word;word-break:keep-all}
 .famlink-min{display:flex;flex-direction:column;gap:8px}
 .famlink-min > span{font-weight:800;font-size:15.5px}
+/* v6.5.3 트래블콘솔 5 — 어르신 설정: 한 번 더 누르면 켜지는 대기 상태 */
+.sc-row.arm{border-style:dashed!important;border-color:#047857!important;background:#ECFDF5}
+.sc-row.arm small{color:#065F46;font-weight:800}
+body.dark .sheet-inner .sc-row.arm{background:#ECFDF5}
