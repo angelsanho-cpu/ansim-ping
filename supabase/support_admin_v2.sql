@@ -246,7 +246,8 @@ begin
   end if;
   update public.support_admin_cfg set v = crypt(p_new, gen_salt('bf', 10)) where k = 'admin_bcrypt';
   -- 다른 기기의 입장권은 모두 끊습니다 (지금 기기는 다시 로그인)
-  delete from public.support_admin_session;
+  -- where true: WHERE 없는 DELETE는 pg_safeupdate가 400으로 막습니다
+  delete from public.support_admin_session where true;
   return true;
 end;
 $$;
