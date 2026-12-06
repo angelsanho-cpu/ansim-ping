@@ -196,13 +196,14 @@
   function filterBar() {
     var apps = [['all', '전체'], ['ansim', '안심핑'], ['jaksim', '작심삼공일']];
     var sts = [['open', '미답변'], ['answered', '답변완료'], ['closed', '종료'], ['all', '전체']];
+    /* v6.5.1 360px 폰에서 '상태' 이름만 윗줄 끝에 떨어지던 것 — 이름과 단추를 한 덩어리로 묶어 함께 줄바꿈 */
     return '<div class="bar">' +
-      '<span class="seg-lab">앱</span><div class="seg" role="group" aria-label="앱">' + apps.map(function (a) {
+      '<span class="bar-g"><span class="seg-lab">앱</span><div class="seg" role="group" aria-label="앱">' + apps.map(function (a) {
         return '<button type="button" data-app="' + a[0] + '" aria-pressed="' + (S.app === a[0] ? 'true' : 'false') + '">' + a[1] + '</button>';
-      }).join('') + '</div>' +
-      '<span class="seg-lab">상태</span><div class="seg" role="group" aria-label="상태">' + sts.map(function (a) {
+      }).join('') + '</div></span>' +
+      '<span class="bar-g"><span class="seg-lab">상태</span><div class="seg" role="group" aria-label="상태">' + sts.map(function (a) {
         return '<button type="button" data-st="' + a[0] + '" aria-pressed="' + (S.st === a[0] ? 'true' : 'false') + '">' + a[1] + '</button>';
-      }).join('') + '</div>' +
+      }).join('') + '</div></span>' +
       '<span class="count">' + (S.loading ? '불러오는 중…' : (S.list.length ? S.list.length + '건' + (S.list.length >= 100 ? ' · 최신 100건까지' : '') : '0건')) + '</span>' +
       '<button type="button" class="btn ghost sm" id="reload">🔄 새로고침</button>' +
     '</div>';

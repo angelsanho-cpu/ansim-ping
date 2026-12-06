@@ -49,6 +49,8 @@
   .btn:disabled{opacity:.55;cursor:default}
   .row{display:flex;gap:8px;flex-wrap:wrap}
   .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0}
+  .bar-g{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;max-width:100%}
+  .bar-g .seg{min-width:0}
   .seg{display:inline-flex;background:#EDF1F6;border-radius:12px;padding:3px;gap:2px}
   .seg button{border:0;background:none;border-radius:9px;min-height:44px;padding:0 13px;font-weight:800;font-size:14.5px;color:#516176;cursor:pointer}
   .seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,23,42,.14)}
@@ -97,6 +99,6 @@
 <body>
 <div class="wrap" id="app"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="admin.js?v=3"></script>
+<script src="admin.js?v=4"></script>
 </body>
 </html>

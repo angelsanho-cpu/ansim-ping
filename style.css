@@ -55,9 +55,10 @@ body{
   text-rendering:optimizeLegibility;
 }
 #app{
+  --gutter:16px;   /* v6.5.1 좌우 여백 — 화면 가장자리까지 미는 줄(일정 배지)이 이 값을 따라갑니다 */
   max-width:480px;
   margin:0 auto;
-  padding:16px 16px 52px;
+  padding:16px var(--gutter) 52px;
 }
 @media (min-width:520px){
   #app{padding-top:26px}
@@ -1469,7 +1470,9 @@ body.rep-open{overflow:hidden}
 .land-who .lw span:last-child{color:var(--muted);font-weight:600}
 .land-trust{margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--green-soft);color:var(--green-deep);font-size:15px;line-height:1.55;text-align:left;font-weight:600}
 .land-note{margin-top:10px;font-size:13px;color:var(--muted);font-weight:600}
-@media (max-width:360px){.land-who .lw{grid-template-columns:30px 1fr}.land-who .lw span:last-child{grid-column:2}}
+/* v6.5.1 360px 이하에서 소개 카드 설명이 한 글자씩 세로로 쌓이던 것 —
+   마지막 자식이 '체험 ›'(em)로 바뀐 뒤 span:last-child가 설명과 맞지 않았습니다. */
+@media (max-width:360px){.land-who .lw{grid-template-columns:30px 1fr}.land-who .lw > span:not(.lw-i){grid-column:2}}
 
 /* =========================================================
    v4.7 — 30대 디테일 (새벽 오판·2초 컷·오터치·지난 약·약사 한마디)
@@ -1958,7 +1961,8 @@ body{
 .dose .meal{font-size:13.5px;font-weight:800;background:#EFF3F8;color:#41516A;border-radius:8px;padding:3px 9px}
 .dose .dose-st{font-size:15.5px;font-weight:700;color:var(--muted);letter-spacing:-.01em}
 .dose.done{
-  background:linear-gradient(160deg,var(--green-bright) 0%,var(--green) 62%,#04705A 100%);
+  /* v6.5.1 흰 글씨(13~15px)가 밝은 초록 위 3.77:1 이던 것 → 5.9:1 이상 */
+  background:linear-gradient(160deg,#047857 0%,#04705A 62%,#065F46 100%);
   border-color:#046A50;color:#fff;
   box-shadow:0 8px 20px rgba(4,120,87,.22),inset 0 1px 0 rgba(255,255,255,.18);
 }
@@ -2019,13 +2023,13 @@ body{
   border-radius:22px;padding:16px 18px 18px;
   background:
     radial-gradient(130% 90% at 50% -20%, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 58%),
-    linear-gradient(160deg,#0B8A6E 0%,var(--green) 52%,#045D4B 100%);
+    linear-gradient(160deg,#0A7F65 0%,var(--green) 52%,#045D4B 100%);   /* v6.5.1 흰 글씨 4.9:1 */
   box-shadow:0 14px 30px rgba(4,120,87,.22),inset 0 1px 0 rgba(255,255,255,.18);
 }
-.pouch-hero .ph-lab{font-size:15px;font-weight:800;color:#D7F5E4;letter-spacing:0}
+.pouch-hero .ph-lab{font-size:15px;font-weight:800;color:#fff;letter-spacing:0}
 .pouch-hero .ph-num{font-size:60px;font-weight:800;letter-spacing:-.05em}
 .pouch-hero .ph-num .ph-sl{color:#C7F0DD}
-.pouch-hero .ph-sub{font-size:14.5px;color:#D7F5E4}
+.pouch-hero .ph-sub{font-size:14.5px;color:#F2FBF6}
 .pouch-hero.empty{
   background:
     radial-gradient(130% 90% at 50% -20%, rgba(255,255,255,.2) 0%, rgba(255,255,255,0) 58%),
@@ -2062,7 +2066,7 @@ body{
 .sheet-head h2{font-size:21px;font-weight:800;letter-spacing:-.035em}
 .sheet-sub{color:var(--muted)}
 .link-row input{background:var(--surface-2);border:1.5px solid #CBD5E1}
-.link-row button{background:linear-gradient(180deg,var(--green-bright),var(--green));border-radius:12px}
+.link-row button{background:linear-gradient(180deg,#047857,#065F46);border-radius:12px}   /* v6.5.1 흰 17px 글씨 대비 5.9:1 */
 
 /* ---------- 시작 화면 ---------- */
 .landing .logo{
@@ -2265,7 +2269,7 @@ button.badge{font:inherit;cursor:pointer;text-align:left}
 .pouch-hero:not(.empty) .ph-pack{grid-column:1;justify-self:start;margin-top:6px}
 .pouch-hero:not(.empty) .ph-memo{grid-column:2;justify-self:end;margin-top:6px}
 /* 머리의 일정 배지 — 여러 개여도 한 줄(가로로 밀기)로, 첫 화면 공간을 약 버튼에 */
-.elder-head .badges{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-right:-16px;padding-right:16px;padding-bottom:2px}
+.elder-head .badges{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-right:calc(-1 * (var(--gutter) + 2px));padding-right:calc(var(--gutter) + 2px);padding-bottom:2px}
 .elder-head .badges::-webkit-scrollbar{display:none}
 .elder-head .badge{flex:0 0 auto;white-space:nowrap;min-height:40px}
 /* 지난 일정은 흐리게만 — 줄을 그으면 '취소된 일정'으로 오해 */
@@ -2349,7 +2353,7 @@ input.timeinp,.timeinp{font-size:16px}
   color:#7F1D1D;font-size:18px;font-weight:700;line-height:1.5;text-align:left;word-break:keep-all}
 .sr-safety b{font-weight:900}
 /* 다른 약 [+ 먹었어요] — 혼자 파란색이던 것을 앱 기본 에메랄드로 */
-.med-take{background:linear-gradient(180deg,var(--green-bright,#059669),var(--green,#047857));border-color:#046A50;color:#fff}
+.med-take{background:linear-gradient(180deg,#047857,#065F46);border-color:#046A50;color:#fff}   /* v6.5.1 흰 16px 글씨 대비 5.9:1 이상 */
 .med-take:active{background:var(--green-deep,#065F46)}
 /* 요양보호사 상단 미니 바 — 놓친 약 개수 강조 */
 .dose-sticky .ds-late{font-style:normal;font-weight:900;color:#B45309}
@@ -2369,7 +2373,7 @@ body{font-display:swap}
 
 /* #41 글씨 2단계 */
 body.bigtext2{font-size:21px}
-body.bigtext2 #app{padding-left:12px;padding-right:12px}
+body.bigtext2 #app{padding-left:12px;padding-right:12px;--gutter:12px}
 body.bigtext2 .sr-badge{font-size:26px}
 body.bigtext2 .sr-btn{min-height:164px;font-size:48px;border-radius:32px}
 body.bigtext2 .sr-pouch-num{font-size:88px}
@@ -2511,7 +2515,7 @@ body.dark .landing .sub,body.dark .footnote{color:#9FB0C4}
 
 /* #64 320px 대응 (갤럭시 폴드 접힘·작은 폰) */
 @media (max-width:340px){
-  #app{padding:12px 11px 44px}
+  #app{padding:12px 11px 44px;--gutter:11px}
   body{font-size:17px}
   .elder-name{font-size:27px}
   .elder-name small{font-size:15px}
@@ -3251,3 +3255,49 @@ details.set-fold>summary::after{flex:0 0 auto}
 /* v6.5 다크 모드 — 일정 ✏️ 버튼이 흰 바탕에 흰 글자(1.00:1)로 보이던 문제 */
 body.dark .si-edit, body.dark .ssi-edit{background:#1E293B;border-color:#475569;color:#F1F5F9}
 body.dark .si-edit:active, body.dark .ssi-edit:active{background:#334155}
+
+/* =========================================================
+   v6.5.1 출시 마감 — 다크 모드에서도 시트·요약서는 '흰 종이'
+   (v6.5 화면 감사에서 다크 모드일 때 시트 안 글씨가 흰 바탕에
+    흰색·연회색으로 나와 1.23:1 ~ 2.21:1 로 읽히지 않던 것을 고칩니다)
+   ========================================================= */
+body.dark .sheet-inner .footnote,
+body.dark .rep-wrap .footnote{color:#55637A}
+body.dark .sheet-inner .sh-guide{background:#F0FDF6;border-color:#CDEBDD}
+body.dark .sheet-inner .sh-g-h,
+body.dark .sheet-inner .sh-g-row b{color:#065F46}
+body.dark .sheet-inner .sh-g-row{background:transparent;color:#2F4A3E}
+body.dark .sheet-inner.recover-sheet .rec-steps{color:#334155}
+body.dark .sheet-inner.recover-sheet .rec-steps b{color:#0F172A}
+body.dark .sheet-inner .ps-now,
+body.dark .sheet-inner .pt-lab,
+body.dark .sheet-inner .vt-badge,
+body.dark .sheet-inner .push-sub,
+body.dark .sheet-inner .pl-cur{background:#F6F8FB;border-color:#E8EDF4;color:#55637A}
+body.dark .sheet-inner .ps-now b{color:#065F46}
+body.dark .sheet-inner.enc-sheet .enc-done{background:#ECFDF5;border-color:#A7F3D0;color:#065F46}
+body.dark .sheet-inner .wk-note{color:#475569}
+body.dark .sheet-inner .wk-bar{background:#E8EEF4}
+
+/* v6.5.1 '아주 크게'에서 일정 배지가 …로 잘리던 것 — 줄은 그대로 가로로 밀되 글자는 끝까지 */
+body.bigtext .elder-head .badges .badge,
+body.bigtext2 .elder-head .badges .badge{max-width:none}
+
+/* v6.5.1 다크 모드 — 흰 글씨가 올라가는 초록 버튼은 더 진한 초록으로
+   (다크 팔레트의 --green-bright #34D399 위 흰 글씨가 1.92:1 이었습니다.
+    v6.5 감사 스크립트는 그라데이션 배경을 건너뛰어 이 부분을 놓쳤습니다) */
+body.dark .btn-primary,
+body.dark .sr-btn,
+body.dark .sr-badge.done,
+body.dark .bio-btn,
+body.dark .link-row button,
+body.dark .task.done,
+body.dark .mood.on[data-v="good"],
+body.dark .dose.done{background:linear-gradient(180deg,#047857 0%,#065F46 100%)}
+body.dark .mood.on[data-v="good"]{color:#fff;border-color:#065F46}
+/* v6.5.1 다크 모드 약포지 카드 — 가운데가 밝은 초록(--green #10B981)이라 흰 글씨가 2.54:1 이던 것 */
+body.dark .pouch-hero:not(.empty){
+  background:
+    radial-gradient(130% 90% at 50% -20%, rgba(255,255,255,.18) 0%, rgba(255,255,255,0) 58%),
+    linear-gradient(160deg,#0A7F65 0%,#047857 52%,#045D4B 100%);
+}

@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.5';
-  var BUILD_AT = '2026-12-05';
+  var BUILD = 'v6.5.1';
+  var BUILD_AT = '2026-12-06';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -2803,7 +2803,7 @@
     } catch (e) {}
   }
   /* v4.6 서버에 남기는 동의 기록 — 이름·기기 정보 없이 시각·역할·처리방침 판만 */
-  var POLICY_VER = '2026-12-05';
+  var POLICY_VER = '2026-12-06';   /* v6.5.1 처리방침 판 — 동의 기록에 남는 값 */
   function consentOp(role, extra) {
     var t = Date.now();
     var v = { at: t, role: String(role || ''), ver: POLICY_VER, items: ['share', 'cloud', 'proxy'] };
