@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.5.3';
+  var BUILD = 'v6.5.4';
   var BUILD_AT = '2026-12-06';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1460,7 +1460,16 @@
   function eventLabel(op, st) {
     if (op.k === 'slot') {
       if (op.v === 'skip') return slotLabel(op.slot) + ' 약 못 먹음' + (op.reason ? ' (' + op.reason + ')' : '');
-      return slotLabel(op.slot) + ' 약 ' + (op.v ? '복용 완료' + (op.p ? ' (' + pouchShort(op.p, op.pt || pouchCfg(st).total) + ')' : '') : '체크 취소');
+      /* v6.5.3 작심 실사용 10 — 예정보다 2시간 넘게 늦은 기록은 그렇게 남김 */
+      var lateTxt = '';
+      try {
+        if (op.v && op.t && !op.bf && st.cfg.slots[op.slot]) {
+          var lt = new Date(op.t), lm = lt.getHours() * 60 + lt.getMinutes();
+          var sameDay = !op.date || dayKey(lt) === op.date;
+          if (!sameDay || lm - slotStartMin(st.cfg, op.slot) >= 120) lateTxt = ' · 늦게 기록 (예정 ' + slotClock(st.cfg, op.slot) + ')';
+        }
+      } catch (e) { lateTxt = ''; }
+      return slotLabel(op.slot) + ' 약 ' + (op.v ? '복용 완료' + (op.p ? ' (' + pouchShort(op.p, op.pt || pouchCfg(st).total) + ')' : '') + lateTxt : '체크 취소');
     }
     if (op.k === 'prn') {
       var nm = '필요시 약';
@@ -4314,6 +4323,7 @@
       perSlot.forEach(function (o) {
         if (!slotApplies(st.cfg, o.id, k)) return;          /* 격일·주 1회: 그날이 아니면 분모 제외 */
         if (isToday && slotStartMin(st.cfg, o.id) > nowMin) return; /* 오늘 아직 안 온 시간대는 누락이 아님 */
+        if (slotBeforeRoomOn(st, o.id, k) && !d.slots[o.id]) return; /* v6.5.3 작심 실사용 1 — 방을 만들기 전 시각의 약은 통계 카드와 똑같이 분모에서 뺌 */
         o.expect++;
         expected++;
         var rec = d.slots[o.id];
@@ -5734,8 +5744,8 @@
       var leftS = Math.ceil((30000 - (Date.now() - App.srUndo.t)) / 1000);
       html += '<button class="sr-cancel" data-a="sr-cancel" aria-describedby="srUndoDesc">' +
         (App.srUndo.skip ? '‘못 먹음’ 잘못 눌렀어요' : '잘못 눌렀어요') +
-        '<small id="srUndoCd" aria-hidden="true">' + leftS + '초 안에 누르면 지워져요</small>' +
-        '<span id="srUndoDesc" class="sr-only">30초 안에 누르면 방금 기록을 지워요</span></button>';
+        '<small id="srUndoCd" aria-hidden="true">' + leftS + '초 안에 누르면 지워져요</small></button>' +
+        '<span id="srUndoDesc" class="sr-only">30초 안에 누르면 방금 기록을 지워요</span>';   /* v6.5.3 작심 실사용 5 — 버튼 안에 두면 두 번 읽혀 밖으로 */
     }
     html += srLower;
 
@@ -6033,6 +6043,12 @@
   function newRoomCard(st) {
     if (Sync.room === DEMO_ROOM || roomNewTip() === '') return '';
     if (roleNow(st) !== 'family') return '';
+    /* v6.5.3 작심 실사용 3 — 한 번 닫은 뒤에는 코드 없이 한 줄만 */
+    if (roomNewTip() === 'min' && !(App.nrTipArm && Date.now() - App.nrTipArm < 8000)) {
+      return '<div class="card famlink-min"><span>🔑 가족 링크·복구 코드를 보관하셨나요?</span>' +
+        '<div class="btn-row"><button type="button" class="btn-ghost" data-a="newroom-tip-show">다시 보기</button>' +
+        '<button type="button" class="btn-ghost" data-a="newroom-tip-done">✅ 보관했어요</button></div></div>';
+    }
     var rc = recoveryCode(st);
     return '<div class="card famlink-card">' +
       '<h3>🔑 가족 링크를 보관해 두세요</h3>' +
@@ -6148,11 +6164,12 @@
     slots.forEach(function (s) {
       var rec = d.slots[s.id];
       var meal = cfg.slots[s.id].meal;
-      var stq = (!rec && isToday) ? slotState(cfg, s.id) : null;
+      var preRoom = !rec && isToday && slotBeforeRoom(st, s.id);   /* v6.5.3 작심 실사용 2 — 방 만들기 전 시각은 '지남'으로 겁주지 않음 */
+      var stq = (!rec && isToday && !preRoom) ? slotState(cfg, s.id) : null;
       var tag = rec
         ? (rec.skip ? '못 먹음' + (rec.reason ? ' (' + rec.reason + ')' : '')
           : (rec.bf ? '보완 기록' : (rec.p ? pouchShort(rec.p, rec.pt || pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료' + (rec.by ? ' · ' + roleName(rec.by) : '') + svNote(rec)))
-        : (isToday ? '예정 ' + slotClock(cfg, s.id) : '눌러서 보완');
+        : (preRoom ? '방 만들기 전 시각' : isToday ? '예정 ' + slotClock(cfg, s.id) : '눌러서 보완');
       html += '<div class="slot-line' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (isToday ? '' : ' tap') + '"' +
         (isToday ? '' : ' data-a="slot" data-v="' + s.id + '" role="button" tabindex="0"') + '>' +
         '<span class="s-ico">' + s.ico + '</span>' +
@@ -8290,7 +8307,7 @@
       '<div class="sheet-inner sched-sheet">' +
         '<div class="sheet-head"><h2>' + (f.isNew ? '➕ 일정 추가' : '✏️ 일정 수정') + '</h2>' +
           '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
-        '<div class="sheet-sub">고친 뒤 [저장]을 누르면 바로 반영돼요.</div>' +
+        '<div class="sheet-sub">' + (f.isNew ? '적은 뒤 [일정 추가]를 누르면 바로 반영돼요.' : '고친 뒤 [수정 저장]을 누르면 바로 반영돼요.') + '</div>' +   /* v6.5.3 작심 실사용 7 버튼 이름과 맞춤 */
         '<div class="field"><span class="lab">종류</span>' +
           '<div class="chips sched-types">' +
             SCHED_TYPES.map(function (t) {
@@ -9144,10 +9161,13 @@
     }
     if (a === 'newroom-tip-off') {
       /* v6.5 자녀 1-14 첫 번은 '보관하셨나요?' 확인, 두 번째에 닫힘 */
-      if (!(App.nrTipArm && Date.now() - App.nrTipArm < 8000)) { App.nrTipArm = Date.now(); render(); return; }
+      /* v6.5.3 작심 실사용 3 — [닫기] 한 번이면 접힌 한 줄로 (새로고침마다 복구 코드가 크게 다시 뜨지 않게) */
+      if (!(App.nrTipArm && Date.now() - App.nrTipArm < 8000)) { App.nrTipArm = Date.now(); lsSet('ansim:newroom:' + Sync.room, 'min'); render(); return; }
       App.nrTipArm = 0;
       lsDel('ansim:newroom:' + Sync.room); render(); return;
     }
+    if (a === 'newroom-tip-show') { App.nrTipArm = 0; lsSet('ansim:newroom:' + Sync.room, '1'); render(); return; }
+    if (a === 'newroom-tip-done') { App.nrTipArm = 0; lsDel('ansim:newroom:' + Sync.room); toast('보관하셨군요. 설정 → 링크·보안에서 언제든 다시 볼 수 있어요'); render(); return; }
     if (a === 'cs-ok') {
       if (!(App.consentChk.a && App.consentChk.b)) return;
       if (!App.room) { App.consentOpen = false; createRoom(); return; }
@@ -11324,6 +11344,8 @@
     var any = slots.some(function (s) { return d.slots[s.id]; }) || d.mood || (d.chips && d.chips.length) || d.memo;
     if (any) return '';
     if (nowMins() < hmMins(c.nudgeAt)) return '';
+    /* v6.5.3 작심 실사용 2 — 방을 만든 뒤 아직 약 시간이 한 번도 오지 않았으면 '소식 없음'이 아님 */
+    if (!slots.some(function (s) { return slotStartMin(st.cfg, s.id) <= nowMins() && !slotBeforeRoom(st, s.id); })) return '';
     return '<div class="card nudge"><h3>🫶 오늘 아직 소식이 없어요</h3>' +
       '<div class="nd-s">' + esc(c.nudgeAt) + '이 지나도록 복약 기록이 하나도 없어요. 안부를 한 번 여쭤봐 주세요.</div>' +
       '<div class="btn-row">' +
@@ -12441,7 +12463,7 @@
       var d = st.days[k] || emptyDay();
       sl.forEach(function (s) {
         if (k === dayKey() && slotStartMin(st.cfg, s.id) > nowMins()) return;
-        if (k === dayKey() && slotBeforeRoom(st, s.id) && !d.slots[s.id]) return;   /* v6.5 자녀 T42 방을 만들기 전 시각의 약 */
+        if (slotBeforeRoomOn(st, s.id, k) && !d.slots[s.id]) return;   /* v6.5 자녀 T42 방을 만들기 전 시각의 약 (v6.5.3 만든 날 전체) */
         exp++;
         var r = d.slots[s.id];
         if (r && !r.skip) done++;
@@ -12466,18 +12488,25 @@
     '</div>';
   }
   /* v6.5 자녀 T42 오늘 만든 방이면, 방을 만들기 전 시각의 약은 '놓침'으로 세지 않습니다 */
-  function roomBornMin() {
-    if (Sync.room === DEMO_ROOM) return -1;
+  function roomBornAt() {
+    if (Sync.room === DEMO_ROOM) return 0;
     var first = 0;
     Sync.ops.forEach(function (o) { if (o && o.k === 'config' && o.v && o.v.slots && o.t && (!first || o.t < first)) first = o.t; });
+    return first;
+  }
+  /* v6.5.3 작심 실사용 1 — 오늘뿐 아니라 '방을 만든 날'이면 언제든 같은 기준(요약서·통계 숫자 일치) */
+  function roomBornMinOn(k) {
+    var first = roomBornAt();
     if (!first) return -1;
     var d = new Date(first);
-    return dayKey(d) === dayKey() ? d.getHours() * 60 + d.getMinutes() : -1;
+    return dayKey(d) === k ? d.getHours() * 60 + d.getMinutes() : -1;
   }
-  function slotBeforeRoom(st, sid) {
-    var b = roomBornMin();
+  function roomBornMin() { return roomBornMinOn(dayKey()); }
+  function slotBeforeRoomOn(st, sid, k) {
+    var b = roomBornMinOn(k);
     return b >= 0 && slotStartMin(st.cfg, sid) < b;
   }
+  function slotBeforeRoom(st, sid) { return slotBeforeRoomOn(st, sid, dayKey()); }
 
   /* ---- v5.9 화면 켜짐 유지 (약 시간대에만) ---- */
   var WAKE = { lock: null };

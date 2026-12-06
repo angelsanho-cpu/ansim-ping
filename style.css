@@ -3316,3 +3316,7 @@ body.bigtext2 .sr-skip-hint{font-size:18px}
 .sr-proud:not(.on){min-height:52px;border-width:1.5px;border-color:#A7F3D0;font-size:17px;font-weight:800}
 body.dark .sr-proud:not(.on){border-color:#2F6F57}
 .fam-slot-note{font-size:14.5px;line-height:1.45;color:var(--muted);background:var(--surface-2);border-radius:10px;padding:8px 10px;margin:2px 0 8px}
+/* v6.5.3 작심 실사용 4 — '테스트할머 / 니'처럼 이름 가운데서 끊기지 않게 (아주 길 때만 끊김) */
+.senior .sr-name{overflow-wrap:break-word;word-break:keep-all}
+.famlink-min{display:flex;flex-direction:column;gap:8px}
+.famlink-min > span{font-weight:800;font-size:15.5px}
