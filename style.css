@@ -3306,3 +3306,13 @@ body.dark .pouch-hero:not(.empty){
 body.dark .dose.late{border-color:#F59E0B}
 body.dark .dose.late .dose-st{color:#FCD34D}
 body.dark .dose-sticky .ds-late{color:#FBBF24}
+
+/* v6.5.2 작심 체험 피드백 */
+.sr-nw{white-space:nowrap}
+.sr-skip-hint{font-size:15px;line-height:1.45;color:var(--muted);text-align:center;margin-top:6px;word-break:keep-all}
+body.bigtext .sr-skip-hint{font-size:16.5px}
+body.bigtext2 .sr-skip-hint{font-size:18px}
+/* 다 챙기기 전 '자녀에게 보내기'는 주 버튼(먹었어요)보다 한 단계 약하게 */
+.sr-proud:not(.on){min-height:52px;border-width:1.5px;border-color:#A7F3D0;font-size:17px;font-weight:800}
+body.dark .sr-proud:not(.on){border-color:#2F6F57}
+.fam-slot-note{font-size:14.5px;line-height:1.45;color:var(--muted);background:var(--surface-2);border-radius:10px;padding:8px 10px;margin:2px 0 8px}

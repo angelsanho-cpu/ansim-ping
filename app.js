@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.5.2';
+  var BUILD = 'v6.5.3';
   var BUILD_AT = '2026-12-06';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -5641,7 +5641,7 @@
       html += '<h2 class="sr-badge' + (v.missed || v.yday ? ' late' : '') + '" tabindex="-1">' + s.ico + ' ' +
         (v.yday ? '어제 ' + s.label + '약 아직 안 드셨어요'
           : v.missed ? s.label + '약 아직 안 드셨어요'
-          : '지금 드실 ' + s.label + '약 · ' + esc(slotClock(st.cfg, s.id))) +
+          : '지금 드실 <span class="sr-nw">' + s.label + '약 · ' + esc(slotClock(st.cfg, s.id)) + '</span>') +   /* v6.5.2 작심 체험 1 — 360px에서 시각만 다음 줄로 떨어지지 않게 */
         (cyc ? ' · ' + esc(cyc) : '') + '</h2>';
       /* v5.8 복약 안전 — 놓친 약은 다음 약과 몰아 드시지 않게
          (v6.5 어르신 4-03 — 약포지 번호를 안 쓰는 방에도, 3시간 조건 없이 놓친 약이면 늘 · 2-02 짧게) */
@@ -5673,7 +5673,9 @@
       html += '</div>';
       /* v6.5 어르신 1-05 어떤 약인지 버튼에 · 4-05 놓친 약이면 주황 버튼(누르면 한 번 더 묻기) */
       html += '<button class="sr-btn' + (v.missed ? ' late' : '') + '" data-a="sr-take">' + (v.yday ? '어제 ' : '') + esc(s.label) + '약 먹었어요</button>';
-      html += '<button class="sr-skip" data-a="sr-skip">지금은 못 먹었어요</button>';
+      html += '<button class="sr-skip" data-a="sr-skip" aria-describedby="sr-skip-hint">지금은 못 먹었어요</button>';
+      /* v6.5.2 작심 체험 4 — 누르면 무엇이 되는지 미리 */
+      html += '<div class="sr-skip-hint" id="sr-skip-hint">누르면 이유를 고르고, 가족 화면에 바로 보여요</div>';
       /* v5.1 먹은 약 사진 — 체크 전에 미리 찍어 둘 수도 있습니다 (선택) */
       if (medPhotoOn(st)) {
         var spTake = dayPhoto(d, s.id);
@@ -6117,6 +6119,8 @@
     var prns = (cfg.prn || []).filter(function (p) { return p.on; });
 
     var html = namePrompt(st) + pharmOrigin(st) + todayStrip(st, day);
+    /* v6.5.2 작심 체험 12 — '아직 안 드신 약'은 자녀에게 가장 중요한 알림이라 오늘 상태 바로 아래로 */
+    html += missCallout(st, day, slots, d);
     html += pouchFixRow(st);
     html += refillCallout(st);
     html += rxSoonCallout(st);
@@ -6126,7 +6130,6 @@
     html += eveningDigestCard(st);
     html += quietDayCard(st);
     html += weekAdherenceCard(st);
-    html += missCallout(st, day, slots, d);
     html += handoverCard(st, day, false);
     html += thanksCard(st);
     /* v5.9 형제·자매 초대 안내 + 이번 주 요약 이미지 */
@@ -6137,6 +6140,8 @@
     /* 정규 복약 — 확인 (지난 날짜는 눌러서 보완) */
     html += '<div class="card"><h3>💊 ' + (isToday ? '오늘 정규 복약' : fmtShort(day) + ' 정규 복약') +
       '<span class="side">' + (isToday ? fmtDay(day) : relDay(day)) + '</span></h3>';
+    /* v6.5.2 작심 체험 14 — 자녀가 칸을 먼저 눌러 보고 당황하지 않게, 안내를 칸 위로 */
+    if (slots.length && isToday) html += '<div class="fam-slot-note">👀 여기서는 <b>확인만</b> 해요 · 체크는 요양보호사·어르신 화면에서</div>';
     if (!slots.length) html += '<div class="empty">' + (rxStopOf(st.cfg)
       ? '복약을 중단한 방이에요. [⚙️ 설정 → 📅 처방 기간]에서 <b>다시 시작</b>을 누르면 알림도 함께 돌아와요.'
       : '[⚙️ 설정]에서 복약 시간을 켜 주세요.') + '</div>';
@@ -6162,7 +6167,7 @@
       '</div>';
     });
     if (slots.length) html += '<div class="footnote" style="text-align:left">' + (isToday
-      ? '정규 약 체크는 요양보호사·어르신 화면에서 해요. 혈압·혈당·사진 약은 여기서도 적을 수 있어요.'   /* v6.5 자녀 1-8·T25 */
+      ? '혈압·혈당·사진 약은 여기서도 적을 수 있어요.'   /* v6.5 자녀 1-8·T25 · v6.5.2 체크 안내는 칸 위로 옮김 */
       : '지난 날짜는 여기서 눌러 보완 체크할 수 있어요.') +
       (function () { var pc2 = pouchCfg(st), tr2 = pouchTrack(st); return (pc2.on && !tr2.empty) ? '<br>지금 드실 약포지는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>번이에요 (약포지에 인쇄된 번호와 같아요).'   /* v6.5 자녀 T84 조사 */ : ''; })() + '</div>';
     html += '</div>';
@@ -12452,7 +12457,8 @@
     if (!w.exp) return '';
     /* v6.5 자녀 4-9·4-10·[77] 기간을 제목에 적고, 첫날(기록 4회 미만)은 '놓친 약'을 말하지 않습니다 */
     var few = w.days < 2 && w.exp < 4;
-    return '<div class="card wk-card"><h3>📈 복약 순응도<span class="side">' + (w.days >= 7 ? '최근 7일' : '시작한 지 ' + w.days + '일') + '</span></h3>' +
+    /* v6.5.2 작심 체험 11 — '순응도'(의료 용어) 대신 쉬운 말. 의사용 요약서는 그대로 '복약 순응도' */
+    return '<div class="card wk-card"><h3>📈 약 챙긴 비율<span class="side">' + (w.days >= 7 ? '최근 7일' : '시작한 지 ' + w.days + '일') + '</span></h3>' +
       '<div class="wk-top"><b>' + w.pct + '<small>%</small></b><span>먹은 약 ' + w.done + ' / 먹을 약 ' + w.exp + '회</span></div>' +
       '<div class="wk-bar"><i style="width:' + w.pct + '%"></i></div>' +
       (few ? '<div class="wk-note">아직 기록이 적어요 — 며칠 지나면 더 정확해져요</div>'
