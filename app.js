@@ -1991,6 +1991,7 @@
     rpcReady: null,            /* null 모름 · true RPC 있음 · false SQL 미실행 */
     cursor: 0,                 /* ansim_pull 증분 위치(seq) */
     roomExists: false,
+    lastCreate: null,   /* v6.7.1 마지막 방 등록 시도 결과 {ok, status, at} */
     rowExists: false,
     serverIds: null,
     serverMode: '',
@@ -2210,6 +2211,13 @@
           this.roomExists = !!info.exists;
           this.serverMode = String(info.mode || '');
           this.tokenMismatch = false;
+          /* v6.7.5 서버가 이 열쇠를 모르면( mode 없음) pull 을 부르지 않고 바로 '링크 만료' 안내로
+             갑니다 — 잘못된 열쇠로 401 을 받는 요청을 줄입니다. */
+          if (this.roomExists && !this.serverMode) {
+            if (tok) this.tokenMismatch = true;
+            this.touch();
+            return true;
+          }
           if (this.roomExists) await this.pullSupa();
           this.touch();
           return true;
@@ -2272,8 +2280,13 @@
           if (this.roomExists) return;
           var keys = tokensOf(App && App.st ? App.st : { cfg: DEFAULT_CONFIG });
           if (!(keys.s && keys.c && keys.f)) return;
-          await this.callRpc('ansim_create_room', { p_room: this.room, p_keys: keys });
-          this.roomExists = true;
+          /* v6.7.1 등록 결과를 확인한 뒤에만 '서버에 방이 있다'로 표시합니다.
+             실패했는데 roomExists=true 로 남으면 빨간 경고·[다시 등록하기]가 뜨지 않고
+             QR·가족 링크가 그대로 보여, 보낸 링크가 다른 폰에서 안 열리는 일이 생겼습니다. */
+          var cr = await this.callRpc('ansim_create_room', { p_room: this.room, p_keys: keys });
+          this.roomExists = !!cr.ok;
+          this.lastCreate = { ok: !!cr.ok, status: cr.status, at: Date.now() };
+          if (!this.roomExists) return;   /* 등록 실패 — 화면은 '이 폰에만 저장' 경고로 */
           var all = Array.from(this.ops.values()).slice(0, 200);
           var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: all });
           /* v5.8 새 방: 방이 생기기 전 조회가 401 이라 다음 동기화(15초)까지 '이 기기만 저장'으로 보이던 것 —
@@ -2293,6 +2306,10 @@
     /* 증분 동기화 — 마지막으로 받은 seq 이후 것만 */
     pullSupa: async function () {
       if (this.apiMode !== 'rpc') return false;
+      /* v6.7.7 서버가 이 열쇠를 거절한 것으로 확인됐으면 다시 부르지 않습니다 (401 반복 방지) */
+      if (this.tokenMismatch) return true;
+      /* v6.7.2 아직 서버에 등록되지 않은 새 방 — 등록 전 pull 은 401 이 정상이라 부르지 않습니다 */
+      if (!this.roomExists) return true;
       var rr = await this.callRpc('ansim_pull', {
         p_room: this.room, p_token: this.tokenNow() || null,
         p_after: this.cursor || 0, p_limit: 300
@@ -2372,9 +2389,13 @@
       if (this.apiMode === 'rpc') {
         var keys = tokensOf(App && App.st ? App.st : { cfg: DEFAULT_CONFIG });
         var hasKeys = keys.s && keys.c && keys.f;
+        /* v6.7.3 지워졌거나 주소가 틀린 방 — 열쇠도 없는데 보내면 401 만 받습니다 */
+        if (!this.roomExists && !hasKeys) { this.lastVerdict = 'retry'; return false; }
         if (!this.roomExists && hasKeys && (depth || 0) < 1) {
-          await this.callRpc('ansim_create_room', { p_room: this.room, p_keys: keys });
-          this.roomExists = true;
+          /* v6.7.1 등록 실패를 성공으로 세지 않습니다 (bootstrap 과 같은 이유) */
+          var cr2 = await this.callRpc('ansim_create_room', { p_room: this.room, p_keys: keys });
+          this.roomExists = !!cr2.ok;
+          this.lastCreate = { ok: !!cr2.ok, status: cr2.status, at: Date.now() };
         }
         var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: [op] });
         if (rr.ok) { this.tokenMismatch = false; this.lastVerdict = 'ok'; return true; }
@@ -2431,6 +2452,9 @@
     push: async function (op) {
       if (!op || !op.id) return true;
       if (this.adapter === 'demo') return true;   /* 체험 모드 — 이 기기에만 저장 */
+      /* v6.7.2 보기 전용 열쇠 — 서버가 'read-only'로 거절하는 것이 정상이라, 보낼 수 없는
+         동의·열람 기록을 '가족에게 전달 안 된 기록'으로 쌓지 않습니다 (새 기기 오해 방지). */
+      if (this.serverMode === 'view' || (App && App.mode === 'view')) return false;
       if (this.adapter === 'supabase') {
         try {
           if (await this.pushOne(op)) {
@@ -2562,6 +2586,13 @@
         if (self.ops.size) return;
         /* 링크(?k=)로 들어왔는데 방이 비어 있으면 = 삭제됐거나 잘못된 링크 → 새 방을 만들지 않습니다 */
         if (App.k) return;
+        /* v6.7.3 열쇠 없는 방 주소인데 서버에 그 방이 없을 때 — 이 기기에 새 방을 만들어
+           '부모님 방'처럼 보이게 하지 않고, '방을 찾지 못했어요' 안내를 보여 줍니다.
+           (새로 시작하기는 기록을 먼저 만든 뒤 이동하므로 여기에 오지 않습니다) */
+        if (self.adapter === 'supabase' && self.settled && self.probeState === '' && self.roomExists === false) {
+          self.changed();
+          return;
+        }
         var t = Date.now();
         var cfg = clone(DEFAULT_CONFIG);
         cfg.tokens = { s: randToken(10), c: randToken(10), f: randToken(10), v: randToken(10) };
@@ -2979,6 +3010,7 @@
   function serverInviteCheck() {
     if (App.invChecked || Sync.room === DEMO_ROOM || !App.k) return;
     if (Sync.adapter !== 'supabase') return;
+    if (!Sync.roomExists) return;   /* v6.7.2 등록 전에는 401 이 정상 — 서버를 부르지 않습니다 */
     App.invChecked = true;
     Sync.callRpc('ansim_invite_state', { p_room: Sync.room, p_token: Sync.tokenNow() || null })
       .then(function (r) {
@@ -3072,7 +3104,10 @@
         if (!isDemo) { App.gateKind = 'bad'; return renderTokenBad(); }
       } else if (!isDemo) {
         if (!Sync.settled) { App.gateKind = 'wait'; return renderTokenWait(); }
-        if (!Sync.ops.size) {
+        /* v6.7.6 서버가 '그 방 없다'고 확인한 열쇠 없는 주소는, 동의·열람 기록이 이 기기에
+           쌓여 있어도(ops>0) 빈 방 화면 대신 안내를 보여 줍니다. */
+        var srvGone = !App.k && Sync.adapter === 'supabase' && Sync.probeState === '' && Sync.roomExists === false;
+        if (!Sync.ops.size || srvGone) {
           if (Sync.probeState === 'neterr') { App.gateKind = 'net'; return renderNetSlow(); }
           App.gateKind = 'missing'; return renderTokenMissing();
         }
@@ -3081,6 +3116,11 @@
     }
     /* v4.1 열쇠는 주소에서 지웠으므로(v=56부터), 이 기기에 남은 방 토큰으로 역할을 이어 갑니다.
        ?mode= 로 들어온 예전 링크·미리보기는 화면만 그 모드로 보여 줍니다(권한은 열쇠가 결정). */
+    /* v6.7.6 열쇠 없는 방 주소인데 서버가 '그 방 없다'고 확인하면, 동의·열람 기록(ops)이
+       쌓여 있어도 빈 방 화면 대신 안내를 보여 줍니다. */
+    if (!isDemo && !has && Sync.settled && Sync.adapter === 'supabase' && Sync.probeState === '' && Sync.roomExists === false) {
+      App.gateKind = 'missing'; return renderTokenMissing();
+    }
     if (!isDemo && has) {
       var stk = storedToken();
       var sm = stk ? modeOfToken(st, stk) : '';
@@ -5238,7 +5278,9 @@
   /* v6.5 거절된 기록이 있으면 오늘 화면 맨 위에 — 설정 맨 아래까지 내려가야 보이던 문제 */
   function failBand(st) {
     var fn = Sync.failedCount();
-    if (!fn) return '';
+    /* v6.7.2 보기 전용 화면 — 서버가 원래 받지 않는 동의·열람 기록이 '전달 안 된 기록'으로
+       보이면 새로 링크를 받은 형제·자매가 자기 기록이 안 갔다고 오해합니다. */
+    if (!fn || viewOnly(st)) return '';
     var why = {}, expired = false;
     Sync.failed.forEach(function (o) { why[failReason(o._code)] = 1; if (String(o._code) === '42501') expired = true; });
     return '<div class="fail-band" role="alert">' +
@@ -6087,8 +6129,11 @@
      v4.9 카톡 '나에게 보내기' 공유 + 종이 보관용 복구 코드를 함께 보여 줍니다 */
   /* v6.6 트래블콘솔 3 — 이 폰에서 막 만든 방이 아직 서버에 없을 때 */
   function roomNotOnServer() {
-    return Sync.room !== DEMO_ROOM && Sync.adapter === 'supabase' && !Sync.roomExists &&
-      ['local', 'offline', 'pending'].indexOf(Sync.status) >= 0;
+    if (Sync.room === DEMO_ROOM || Sync.adapter !== 'supabase' || Sync.roomExists) return false;
+    /* v6.7.1 등록을 실제로 시도했는데 실패했으면 화면 상태(live)와 상관없이 경고합니다.
+       시도 전(새 방을 막 연 순간)에는 경고를 띄우지 않아 깜빡이지 않습니다. */
+    if (Sync.lastCreate && !Sync.lastCreate.ok) return true;
+    return ['local', 'offline', 'pending'].indexOf(Sync.status) >= 0;
   }
   function newRoomCard(st) {
     if (Sync.room === DEMO_ROOM || roomNewTip() === '') return '';
@@ -6101,8 +6146,8 @@
         '<div class="btn-row"><button type="button" class="btn-primary" data-a="room-retry">🔄 다시 등록하기</button></div>' +
       '</div>';
     }
-    /* v6.5.3 작심 실사용 3 — 한 번 닫은 뒤에는 코드 없이 한 줄만 */
-    if (roomNewTip() === 'min' && !(App.nrTipArm && Date.now() - App.nrTipArm < 8000)) {
+    /* v6.5.3 작심 실사용 3 — 한 번 닫은 뒤에는 코드 없이 한 줄만 (v6.7.1 첫 닫기 탭에 바로) */
+    if (roomNewTip() === 'min') {
       return '<div class="card famlink-min"><span>🔑 가족 링크·복구 코드를 보관하셨나요?</span>' +
         '<div class="btn-row"><button type="button" class="btn-ghost" data-a="newroom-tip-show">다시 보기</button>' +
         '<button type="button" class="btn-ghost" data-a="newroom-tip-done">✅ 보관했어요</button></div></div>';
@@ -6117,10 +6162,8 @@
       (rc ? '<div class="rc-box"><div class="rc-lab">종이에 적어 둘 복구 코드</div><div class="rc-code">' + rcCodeHtml(rc) + '</div>' +
         '<div class="rc-sub">링크를 잃어도 이 코드로 다시 열어요.<br><b>가족만</b> 보관하세요.</div>' +
         '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="rc-copy">복구 코드 복사</button></div></div>' : '') +   /* v6.5 자녀 1-14 */
-      /* v6.5 자녀 1-14 닫을 때 보관했는지 한 번 묻습니다 */
-      '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="newroom-tip-off">' +
-        (App.nrTipArm && Date.now() - App.nrTipArm < 8000 ? '✅ 보관했어요 — 닫기' : '닫기') + '</button></div>' +
-      (App.nrTipArm && Date.now() - App.nrTipArm < 8000 ? '<div class="fl-sub" style="margin:8px 0 0">링크나 복구 코드를 보관하셨나요? 잃으면 이 방을 다시 열 수 없어요.</div>' : '') +
+      /* v6.5 자녀 1-14 닫을 때 보관했는지 한 번 묻습니다 — v6.7.1 부터는 접힌 한 줄에서 묻습니다 */
+      '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="newroom-tip-off">닫기</button></div>' +
     '</div>';
   }
   function roomNewTip() { return lsGet('ansim:newroom:' + Sync.room) || ''; }
@@ -8128,14 +8171,39 @@
   function soloOn(cfg) { return !!(cfg && cfg.solo); }
   function soloCard(cfg) {
     var on = soloOn(cfg);
+    /* v6.7.1 혼자 켤 때 예전 요양보호사 링크를 자동으로 끊지 않습니다.
+       필요할 때만 아래 버튼으로 끊습니다(사용자 결정 "버튼으로 두는게 좋지않을까?"). */
     return '<div class="card solo-card' + (on ? ' on' : '') + '"><h3>👤 요양보호사 없이 써요<span class="side">' + (on ? '켜짐' : '꺼짐') + '</span></h3>' +
       '<button type="button" class="row-line row-tap" data-a="solo-toggle" aria-pressed="' + (on ? 'true' : 'false') + '">' +
         '<span class="r-lab">어르신이 혼자(또는 가족과만) 관리</span>' +
         '<span class="switch' + (on ? ' on' : '') + '" aria-hidden="true"></span></button>' +
       '<div class="footnote" style="text-align:left">' + (on
-        ? '어르신 화면에 혈압·혈당·일정이 켜져 있고, 요양보호사 메뉴는 숨겼어요.<br>약을 놓치면 <b>가족에게 바로</b> 알려요.'
-        : '켜면 어르신 화면에서 혈압·혈당·일정을 직접 관리하고 요양보호사 메뉴는 숨겨요.<br>요양보호사가 생기면 다시 끄면 돼요.') +
-      '</div></div>';
+        ? '어르신 화면에 혈압·혈당·일정이 켜져 있고, 요양보호사 메뉴는 숨겼어요.<br>약을 놓치면 <b>가족에게 바로</b> 알려요. <b>이미 보낸 요양보호사 링크는 그대로 열려 있으니</b>, 필요하면 아래에서 끊으세요.'
+        : '켜면 어르신 화면에서 혈압·혈당·일정을 직접 관리하고 요양보호사 메뉴는 숨겨요.<br>요양보호사가 생기면 다시 끄면 돼요. 이미 보낸 요양보호사 링크는 <b>끊지 않고 그대로</b> 둡니다.') +
+      '</div>' +
+      (on ? '<div class="btn-row" style="margin-top:4px"><button type="button" class="btn-ghost" data-a="solo-cutcare">🔗 기존 요양보호사 링크 끊기</button></div>' +
+        '<div class="footnote" style="text-align:left;margin-top:4px">요양보호사가 그만두었거나 링크를 잘못 보냈을 때만 누르세요. 끊으면 예전 링크로는 열리지 않아요.</div>' : '') +
+      '</div>';
+  }
+
+  /* v6.7.1 요양보호사 'c' 열쇠를 새로 만들어 예전 링크를 무효화합니다.
+     서버 반영을 확인하고, 안 바뀌었으면 예전 열쇠로 되돌립니다(화면만 바뀌는 것을 막음). */
+  async function cutCareLink(st) {
+    var tkOld = tokensOf(st);
+    var tkOldC = tkOld.c;
+    var tkNew = { s: tkOld.s || randToken(10), c: randToken(10), f: tkOld.f || randToken(10), v: tkOld.v || randToken(10) };
+    var sentC = Sync.send({ k: 'config', v: { tokens: tkNew } });
+    if (App.st && App.st.cfg) App.st.cfg.tokens = tkNew;
+    if (App.k && App.k === tkOldC) { App.k = tkNew.c; storeToken(tkNew.c); }
+    Promise.resolve(sentC).then(async function (pushedC) {
+      if (!pushedC || Sync.apiMode !== 'rpc') return;
+      var mC = await serverRoleOf(tkNew.c);
+      if (mC === null || mC === 'caregiver') return;
+      await restoreTokens(tkOld);
+      if (App.k === tkNew.c) { App.k = tkOldC; storeToken(tkOldC); }
+      render();
+      toast('서버에서 링크가 바뀌지 않았어요 — 폰 날짜·시각을 확인하고 다시 눌러 주세요 (예전 링크는 그대로예요)', 6000);
+    });
   }
 
   /* v4.4 어르신 화면 — 스스로 관리 (자녀·요양보호사 설정 탭에서도 같은 항목) */
@@ -9328,11 +9396,10 @@
       return;
     }
     if (a === 'newroom-tip-off') {
-      /* v6.5 자녀 1-14 첫 번은 '보관하셨나요?' 확인, 두 번째에 닫힘 */
-      /* v6.5.3 작심 실사용 3 — [닫기] 한 번이면 접힌 한 줄로 (새로고침마다 복구 코드가 크게 다시 뜨지 않게) */
-      if (!(App.nrTipArm && Date.now() - App.nrTipArm < 8000)) { App.nrTipArm = Date.now(); lsSet('ansim:newroom:' + Sync.room, 'min'); render(); return; }
+      /* v6.7.1 [닫기] 한 번이면 바로 접힌 한 줄로 — 예전엔 첫 탭이 '보관하셨나요?' 되묻기로만 쓰여
+         두 번 눌러야 접혔습니다(안내문·리포트와 어긋남). 되묻기는 접힌 한 줄에서 합니다. */
       App.nrTipArm = 0;
-      lsDel('ansim:newroom:' + Sync.room); render(); return;
+      lsSet('ansim:newroom:' + Sync.room, 'min'); render(); return;
     }
     if (a === 'room-retry') {
       if (App.roomRetrying) return;
@@ -10085,6 +10152,7 @@
       if (App.cfgDraft) {
         App.cfgDraft.vitals = Object.assign({}, DEFAULT_CONFIG.vitals, App.cfgDraft.vitals || {});
         App.cfgDraft.vitals[vkey] = cv.vitals[vkey];
+        sigPatch('vitals', cv.vitals);   /* v6.7.3 바로 저장되는 스위치 — '저장 안 한 변경'으로 남기지 않음 */
       }
       Sync.send({ k: 'config', v: cv });
       toast(vkey === 'on'
@@ -10246,6 +10314,22 @@
         ? '켰어요 — 어르신 화면에 혈압·혈당·일정·약 번호가 생기고, 놓친 약은 가족에게 바로 알려요. 가족 한 분께 [보기 전용 링크]를 보내 두면 더 안심이에요'
         : '껐어요 — 요양보호사 메뉴가 다시 보여요 (어르신 화면 기능은 그대로예요)', 6000);
       render();
+      return;
+    }
+    /* v6.7.1 [기존 요양보호사 링크 끊기] — 확인창을 거친 뒤 'c' 열쇠를 새로 발급 */
+    if (a === 'solo-cutcare') {
+      if (roleNow(st) !== 'family' || viewOnly(st)) { toast('자녀(방 주인) 화면에서만 바꿀 수 있어요'); return; }
+      if (Sync.adapter !== 'supabase' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        toast('인터넷에 연결된 뒤 다시 눌러 주세요 — 지금 요양보호사 링크는 그대로 열려요', 4500);
+        return;
+      }
+      askConfirm('기존 요양보호사 링크를 끊을까요?\n' +
+        '지금까지 보낸 요양보호사 링크로는 더 이상 열리지 않아요. 새 요양보호사가 오면 [공유]에서 새 링크를 보내면 돼요.', '링크 끊기', function () {
+        cutCareLink(st).then(function () {
+          toast('기존 요양보호사 링크를 끊었어요 — 새 요양보호사가 오면 [공유]에서 새 링크를 보내 주세요', 5500);
+          render();
+        }).catch(function () { toast('끊지 못했어요 — 잠시 뒤 다시 눌러 주세요', 4000); });
+      }, { danger: true });
       return;
     }
     if (a === 'selfcare-toggle') {
@@ -12268,6 +12352,7 @@
   /* 서버에 남은 리마인드 발송 기록(v59 SQL의 ansim_push_history) — SQL 실행 전이면 null */
   function fetchPushHistory() {
     if (Sync.adapter !== 'supabase' || Sync.rpcReady !== true || Sync.room === DEMO_ROOM) return Promise.resolve(null);
+    if (!Sync.roomExists) return Promise.resolve(null);   /* v6.7.6 없는 방에서 401 을 받지 않음 */
     return Sync.callRpc('ansim_push_history', { p_room: Sync.room, p_token: Sync.tokenNow() || null })
       .then(function (r) { return r.ok && Array.isArray(r.data) ? r.data : null; })
       .catch(function () { return null; });
