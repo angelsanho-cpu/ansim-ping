@@ -8669,6 +8669,7 @@
               '<div class="sh-g-h">' + (tab === 'senior' ? '📲 어르신 폰에 앱 아이콘으로 넣기 (10초)' : tab === 'caregiver' ? '📲 요양보호사 폰에 앱 아이콘으로 넣기 (10초)' : '📲 내 폰 홈 화면에 앱 아이콘 넣기 (10초)') + '</div>' +   /* v6.5 자녀 9-18 */
           '<div class="sh-g-row"><b>아이폰 · 사파리</b><span>아래 공유 버튼 → <b>홈 화면에 추가</b> → 추가</span></div>' +
           '<div class="sh-g-row"><b>안드로이드 · 크롬</b><span>오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> → 추가</span></div>' +
+          '<div class="sh-g-row"><b>삼성 인터넷</b><span>주소창 오른쪽 <b>설치 아이콘(⬇)</b> → 설치</span></div>' +
           '<div class="sh-g-tip">홈 화면 아이콘을 누르면 주소창 없이 열리고, <b>마지막으로 열었던 방</b>이 그대로 뜹니다. (방을 바꿨다면 그 방을 한 번 열어 두세요)</div>' +
         '</div>' +
         (tab === 'family' && !isDemo
@@ -9367,7 +9368,10 @@
         return;
       }
       if (App.ios) { openPushGuide(); return; }
-      toast('크롬: 오른쪽 위 ⋮ → 홈 화면에 추가 · 삼성 인터넷: 아래 ≡ → 현재 페이지 추가', 7000);
+      /* v6.8.2 실기기(갤럭시·삼성 인터넷) 확인: 주소창 오른쪽 설치 아이콘이 가장 빠르고, 메뉴는 오른쪽 아래 ⋮ */
+      toast(/SamsungBrowser/i.test(navigator.userAgent || '')
+        ? '주소창 오른쪽 설치 아이콘(⬇)을 누르세요 · 없으면 아래 ⋮ → 현재 페이지 추가 → 홈 화면'
+        : '오른쪽 위 ⋮ → 홈 화면에 추가 (또는 앱 설치)', 7000);
       return;
     }
     if (a === 'skew-off') { App.skewOff = true; render(); return; }
