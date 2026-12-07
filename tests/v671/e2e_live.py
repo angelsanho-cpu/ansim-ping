@@ -26,6 +26,9 @@ def check(name, ok, detail=''):
     print(('  OK   ' if ok else '  FAIL ') + name + ('' if ok else ' · ' + str(detail)[:400]))
 
 
+norm = lambda x: re.sub(r'[^A-Z0-9]', '', (x or '').upper())
+
+
 def note(msg):
     RES['notes'].append(msg)
     print('  NOTE ' + msg)
@@ -131,6 +134,15 @@ def main():
     t0 = time.time()
     with sync_playwright() as p:
         b = p.chromium.launch()
+        # 이전 실행이 중간에 멈춰 남긴 테스트 방이 있으면 먼저 정리합니다
+        try:
+            old_info = json.load(open(ST + '/room_live.json'))
+            oc = b.new_context()
+            st, dd = rpc(oc, 'ansim_delete_room', {'p_room': old_info['room'], 'p_token': old_info['tokens']['f']})
+            print('이전 테스트 방 정리:', old_info['room'], st, dd)
+            oc.close()
+        except Exception as e:
+            pass
         c, pg, info, errs = create_room(b)
         room, tok = info['room'], info['tokens']
         json.dump(info, open(ST + '/room_live.json', 'w'), ensure_ascii=False)
@@ -140,17 +152,17 @@ def main():
         # ---------- 1. 첫 화면·리소스 ----------
         print('\n[1] 첫 화면·리소스')
         check('라이브 첫 화면 제목', '안심핑' in pg.title(), pg.title())
-        check('라이브 빌드 표기 최신(v6.7.2)', 'v6.7.2' in pg.inner_text('body'), body(pg)[-80:])
+        check('라이브 빌드 표기 최신(v6.7.3)', 'v6.7.3' in pg.inner_text('body'), body(pg)[-80:])
         for path in ['/', '/index.html', '/app.js', '/style.css', '/sw.js', '/admin.html', '/privacy.html',
                      '/help.html', '/print-kit.html', '/manifest.webmanifest', '/fonts/pretendard/pretendard.css']:
             r = c.request.get(LIVE.rsplit('/ansim-ping', 1)[0] + '/ansim-ping' + path)
             check('리소스 200 ' + path, r.status == 200, r.status)
         home = c.request.get(LIVE + '/').text()
-        check('index 캐시 버전 v=95 일치', 'app.js?v=95' in home and 'style.css?v=95' in home and 'boot.js?v=95' in home)
+        check('index 캐시 버전 v=96 일치', 'app.js?v=96' in home and 'style.css?v=96' in home and 'boot.js?v=96' in home)
         sw = c.request.get(LIVE + '/sw.js').text()
-        check('서비스워커 캐시 ansim-v672-1', "ansim-v672-1" in sw)
+        check('서비스워커 캐시 ansim-v673-1', "ansim-v673-1" in sw)
         js = c.request.get(LIVE + '/app.js').text()
-        check('라이브 app.js BUILD 최신(v6.7.2)', "var BUILD = 'v6.7.2'" in js)
+        check('라이브 app.js BUILD 최신(v6.7.3)', "var BUILD = 'v6.7.3'" in js)
 
         # ---------- 2. 복구 코드 카드 ----------
         print('\n[2] 복구 코드 카드')
@@ -162,7 +174,6 @@ def main():
         pg.click('[data-a="rc-copy"]')
         pg.wait_for_timeout(400)
         clip = pg.evaluate("()=>navigator.clipboard.readText()")
-        norm = lambda x: re.sub(r'[^A-Z0-9]', '', (x or '').upper())
         check('복구 코드 복사', norm(clip) == norm(code), {'clip': clip[:60], 'code': code})
         pg.click('[data-a="newroom-tip-off"]')
         pg.wait_for_timeout(500)
@@ -406,7 +417,7 @@ def main():
         check('privacy 200', pr.status == 200)
         check('privacy — 운영 연락처 이메일', 'angelsanho@gmail.com' in ptxt)
         check('privacy — 사업자등록번호·주소 빈칸 없음', not re.search(r'사업자[^<]{0,20}(등록번호)?[^\w]{0,20}(<td>\s*</td>|-|미정|없음)', ptxt), re.findall(r'사업자[^<]{0,40}', ptxt)[:3])
-        check('privacy — 버전 표기 최신(v6.7.2)', 'v6.7.2' in ptxt, re.findall(r'안심핑 v[0-9.]+', ptxt)[:3])
+        check('privacy — 버전 표기 최신(v6.7.3)', 'v6.7.3' in ptxt, re.findall(r'안심핑 v[0-9.]+', ptxt)[:3])
         vtxt = ((pr.request if False else None))
         pv = pg
         pv.goto(LIVE + '/privacy.html', wait_until='networkidle')

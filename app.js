@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.7.2';
+  var BUILD = 'v6.7.3';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2378,6 +2378,8 @@
       if (this.apiMode === 'rpc') {
         var keys = tokensOf(App && App.st ? App.st : { cfg: DEFAULT_CONFIG });
         var hasKeys = keys.s && keys.c && keys.f;
+        /* v6.7.3 지워졌거나 주소가 틀린 방 — 열쇠도 없는데 보내면 401 만 받습니다 */
+        if (!this.roomExists && !hasKeys) { this.lastVerdict = 'retry'; return false; }
         if (!this.roomExists && hasKeys && (depth || 0) < 1) {
           /* v6.7.1 등록 실패를 성공으로 세지 않습니다 (bootstrap 과 같은 이유) */
           var cr2 = await this.callRpc('ansim_create_room', { p_room: this.room, p_keys: keys });
@@ -10078,6 +10080,7 @@
       if (App.cfgDraft) {
         App.cfgDraft.vitals = Object.assign({}, DEFAULT_CONFIG.vitals, App.cfgDraft.vitals || {});
         App.cfgDraft.vitals[vkey] = cv.vitals[vkey];
+        sigPatch('vitals', cv.vitals);   /* v6.7.3 바로 저장되는 스위치 — '저장 안 한 변경'으로 남기지 않음 */
       }
       Sync.send({ k: 'config', v: cv });
       toast(vkey === 'on'
