@@ -82,7 +82,7 @@ has('9. 한국어 음성 확인·안내', app, 'function koVoiceOk', '한국어 
 has('10. 스위치 44px 터치 영역', css, '.switch::before{content:"";position:absolute;inset:-6px -4px}')
 has('11. 다크 모드 보정 블록', css, 'v6.3 다크 모드', 'body.dark .tabs{background:#182335}', 'body.dark .chipbtn.on')
 has('12. 인쇄 키트 오프라인 안내', 'print-kit.html', '인터넷이 끊겨도 인쇄할 수 있어요')
-has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=104'")
+has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=105'")
 has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지는')
 has('15. 보기 열쇠 만들기 버튼', app, 'view-key-make')
 has('15. 보기 화면 서버 차단 안내', app, '서버에서도 바꿀 수 없게 막혀 있어요')
@@ -92,12 +92,12 @@ has('18. 꺼짐 표시 다크 대응(app)', app, 'class="v-off"')
 has('18. 꺼짐 표시 다크 대응(css)', css, '.v-off{color:var(--muted)')
 
 # ---------- 버전·캐시 ----------
-has('버전 v6.8.3', app, "var BUILD = 'v6.8.3';", "var BUILD_AT = '2026-12-07';")
+has('버전 v6.9.0', app, "var BUILD = 'v6.9.0';", "var BUILD_AT = '2026-12-07';")
 has('정책 판 갱신', app, "var POLICY_VER = '2026-12-06';")
 for f in ['index.html', 'sw.js', 'print-kit.html']:
-    has(f'{f}: 정적 자원 v=104', f, '?v=104')
-hasnot('남은 v=103 없음', 'index.html', '?v=103')
-has('서비스 워커 캐시 v683', 'sw.js', "var CACHE = 'ansim-v683-1';")
+    has(f'{f}: 정적 자원 v=105', f, '?v=105')
+hasnot('남은 v=104 없음', 'index.html', '?v=104')
+has('서비스 워커 캐시 v690', 'sw.js', "var CACHE = 'ansim-v690-1';")
 has('인쇄 키트 v6.7.7 표기', 'print-kit.html', 'v6.7.7')
 
 # ---------- v6.5.1 출시 마감 (화면 감사에서 찾은 것) ----------
@@ -130,6 +130,12 @@ has('v6.7 글꼴 라이선스 OFL', 'fonts/pretendard/LICENSE.txt', 'SIL Open Fo
 has('v6.8 홈 화면 추가 띠', app, 'function a2hsBar()', "if (a === 'a2hs-go')", "if (a === 'a2hs-off')", "'beforeinstallprompt'", "'a2hs-go': 1, 'a2hs-off': 1")
 has('v6.8.1 설정 홈 화면 추가 줄', app, 'function a2hsRow()', 'a2hsRow() +')
 has('v6.8.2 온보딩 홈 화면 체크는 실제 설치로만', app, "function obHomeDone() { return !!App.standalone || lsGet('ansim:a2hs:done') === '1'; }")
+has('v6.9 약 목록 기록', app, "if (k === 'drug') {")
+has('v6.9 진료 질문', app, 'function drugQuestions(st)')
+has('v6.9 다제약물 안내', app, '1577-1000')
+has('v6.9 바뀐 약 띠', app, 'drugChangeBand(st) + dayNav()')
+has('v6.9 요약서 병원별', app, 'rep-drugs')
+has('v6.9 스타일', 'style.css', '.dg-band{')
 has('v6.8.3 등록 전 공유 막기', app, 'if (regGuard()) return;')
 has('v6.8.3 링크 화면 자동 재확인', app, 'function gateAutoRetry()')
 has('v6.8.3 등록 실패 방에 보내지 않음(잠김 방지)', app, "this.lastErr = { code: 'unreg', at: Date.now() }; return false; }")

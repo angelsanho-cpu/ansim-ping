@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.8.3';
+  var BUILD = 'v6.9.0';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1000,7 +1000,7 @@
   }
 
   function freshState() {
-    return { cfg: clone(DEFAULT_CONFIG), days: {}, sched: [], events: [], meds: [], medTakes: {}, vitals: [], thanks: null, pouchLog: [], access: [], rxLog: [] };
+    return { cfg: clone(DEFAULT_CONFIG), days: {}, sched: [], events: [], meds: [], medTakes: {}, vitals: [], thanks: null, pouchLog: [], access: [], rxLog: [], drugs: [], drugLog: [] };
   }
 
   function dayOf(st, k) {
@@ -1058,6 +1058,29 @@
       } else if (mx >= 0) {
         st.meds.splice(mx, 1);
       }
+      return;
+    }
+    /* v6.9 부모님 약 목록: 추가/수정/삭제 (did 유지) + 바뀐 내역 */
+    if (k === 'drug') {
+      if (!st.drugs) st.drugs = [];
+      if (!st.drugLog) st.drugLog = [];
+      var dgx = -1;
+      for (var dgi = 0; dgi < st.drugs.length; dgi++) if (st.drugs[dgi].did === op.did) dgx = dgi;
+      var prevDg = dgx >= 0 ? st.drugs[dgx] : null;
+      var dgBy = String(op.by || ''), dgDv = String(op.dv || ''), dgT = op.t || 0;
+      if (op.v && typeof op.v === 'object') {
+        var drec = drugClean(op.v);
+        if (!drec.name || !op.did) return;
+        drec.did = String(op.did);
+        drec.t = dgT;
+        if (dgx >= 0) st.drugs[dgx] = drec; else st.drugs.push(drec);
+        var dgDiff = prevDg ? drugDiff(prevDg, drec) : '';
+        if (!prevDg || dgDiff) st.drugLog.push({ act: prevDg ? 'edit' : 'add', name: drec.name, hosp: drec.hosp, diff: dgDiff, t: dgT, by: dgBy, dv: dgDv });
+      } else if (prevDg) {
+        st.drugs.splice(dgx, 1);
+        st.drugLog.push({ act: 'del', name: prevDg.name, hosp: prevDg.hosp, diff: '', t: dgT, by: dgBy, dv: dgDv });
+      }
+      if (st.drugLog.length > 60) st.drugLog = st.drugLog.slice(-60);
       return;
     }
     /* 사진 약 복용 기록: delta +1 쌓기 / -1 되돌리기 */
@@ -1502,6 +1525,9 @@
     }
     if (op.k === 'chips') return '메모 표시: ' + (op.v || []).join(', ');
     if (op.k === 'memo') return '메모: ' + (op.v || '');
+    if (op.k === 'drug') {
+      return '약 목록 ' + (op.v ? '저장: ' + String((op.v && op.v.name) || '') : '에서 지움') + (op.by ? ' (' + roleName(op.by) + ')' : '');
+    }
     if (op.k === 'medtake') {
       var mv = findMed(st, op.mid);
       return (mv ? mv.label : '약') + (mv && mv.prn ? ' (필요시)' : '') + (op.delta > 0 ? ' 복용 기록' : ' 복용 기록 취소');
@@ -4551,7 +4577,8 @@
         n: glu.length, avg: Math.round(repAvg(glu, function (x) { return x.val; })),
         hi: hiOf(glu, function (x) { return x.val; }), lo: loOf(glu, function (x) { return x.val; })
       },
-      prn: prnList, prnTotal: prnTotal, warnDays: warnDays, chips: chipList, meds: medList, memos: memos
+      prn: prnList, prnTotal: prnTotal, warnDays: warnDays, chips: chipList, meds: medList, memos: memos,
+      drugGroups: drugGroups(st), drugQs: drugQuestions(st), drugN: drugRegularN(st)   /* v6.9 */
     };
   }
 
@@ -4607,8 +4634,20 @@
       html += '</tbody></table>';
       html += '<div class="rep-none">정규 ' + rep.slotN + '종' + (rep.prnN ? ' + 필요시 ' + rep.prnN + '종' : '') +
         ' · 중복 성분은 앱이 판단하지 않습니다 — 약사·의사와 상담해 주세요.</div>';
-    } else {
+    } else if (!rep.drugGroups.length) {
       html += '<div class="rep-none">설정에 등록된 약이 없어요.</div>';
+    }
+    /* v6.9 병원별 복용 약 — 가족이 약 봉투를 보고 적은 목록 */
+    if (rep.drugGroups.length) {
+      html += '<table class="rep-table rep-meds rep-drugs"><thead><tr><th>받은 곳</th><th>약 · 먹는 때</th></tr></thead><tbody>';
+      rep.drugGroups.forEach(function (g) {
+        html += '<tr><td>' + esc(g.title.replace(/^\S+\s/, '')) + '</td><td class="left">' + g.list.map(function (d) {
+          var sub = [drugWhenTxt(d.when), d.note].filter(Boolean).join(' · ');
+          return '<div>' + esc(d.name) + (sub ? ' <span class="rep-cy">' + esc(sub) + '</span>' : '') + '</div>';
+        }).join('') + '</td></tr>';
+      });
+      html += '</tbody></table>';
+      html += '<div class="rep-none">가족이 약 봉투를 보고 적은 목록이에요 · 꾸준히 먹는 약 ' + rep.drugN + '가지 (이름 기준)</div>';
     }
     if (rep.caution) html += '<div class="rep-kv"><span class="k">복약 메모</span><span class="v">' + esc(rep.caution) + '</span></div>';
     html += '</section>';
@@ -4670,6 +4709,10 @@
       });
       html += '</section>';
     }
+    if (rep.drugQs.length) {
+      html += '<section class="rep-sec"><h2>' + (rep.memos.length ? '6' : '5') + '. 진료 때 여쭤볼 것</h2><ol class="rep-qs">' +
+        rep.drugQs.map(function (x) { return '<li>' + esc(x.q) + '</li>'; }).join('') + '</ol></section>';
+    }
 
     html += '<div class="rep-sign"><span>담당 의료진 확인</span><i></i></div>' +
       '<div class="rep-foot">이 요약은 가족·돌봄 인력이 남긴 복약·건강 기록을 정리한 것으로, 의학적 진단·처방을 대신하지 않습니다.' +
@@ -4689,7 +4732,10 @@
     L.push('');
     L.push('2) 복용 약 목록');
     if (rep.medTable.length) rep.medTable.forEach(function (r) { L.push('   · ' + r.when + ' — ' + r.what); });
-    else L.push('   · 없음');
+    else if (!rep.drugGroups.length) L.push('   · 없음');
+    rep.drugGroups.forEach(function (g) {   /* v6.9 병원별 */
+      L.push('   [' + g.title.replace(/^\S+\s/, '') + '] ' + g.list.map(function (d) { var w = drugWhenTxt(d.when); return d.name + (w ? '(' + w + ')' : ''); }).join(', '));
+    });
     if (rep.caution) L.push('   · 복약 메모: ' + rep.caution);
     if (rep.careNote) L.push('   · 약사 상담 기록: ' + rep.careNote);
     L.push('');
@@ -4711,6 +4757,10 @@
     L.push('4) 특이사항: ' + (etc.length ? etc.join(' / ') : '없음'));
     if (rep.memos.length) {
       L.push('5) 메모: ' + rep.memos.map(function (x) { return repDayShort(x.k) + ' ' + x.m; }).join(' / '));
+    }
+    if (rep.drugQs.length) {
+      L.push((rep.memos.length ? '6' : '5') + ') 진료 때 여쭤볼 것');
+      rep.drugQs.forEach(function (x, i) { L.push('   ' + (i + 1) + '. ' + x.q); });
     }
     L.push('');
     L.push('※ 가족·돌봄 인력이 남긴 기록을 정리한 것으로 의학적 진단·처방을 대신하지 않습니다.');
@@ -6156,7 +6206,7 @@
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
-    else html += failBand(st) + dayNav() + familyToday(st);
+    else html += failBand(st) + drugChangeBand(st) + dayNav() + familyToday(st);
     if (App.tab === 'settings') html += '<div class="disclaimer">' + DISCLAIMER + '</div>';   /* v6.5 자녀 2-14·T85 면책 문구는 설정에만 */
     html += pharmFoot(st);
     html += viewShareFoot(st);   /* v6.7 V1 보기 전용 화면 맨 아래 한 줄 */
@@ -7975,6 +8025,9 @@
       '<label class="field" style="margin:10px 0 0"><span class="lab">요양보호사 이름 (선택 — 감사 문구에 쓰여요)</span>' +
       '<input id="careName" type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="예: 이정희" value="' + esc(cfg.caregiverName || '') + '"></label>' +
       '</div>';
+    /* v6.9 약 목록은 기록·통계 탭에 — 설정에서도 바로 갈 수 있게 */
+    html += '<div class="card dg-jump"><span>💊 <b>부모님 약 목록</b> ' + (drugsOf(st).length ? drugsOf(st).length + '개 · 병원별 정리' : '— 약 봉투 보고 적어 두기') + '</span>' +
+      '<button type="button" class="btn-ghost" data-a="drug-seen">열기</button></div>';
 
     /* 정규 복약 */
     html += '<div class="card"><h3>⏰ 정규 복약<span class="side">켜면 화면에 나와요</span></h3>';
@@ -8290,6 +8343,289 @@
     return html + '</div>';
   }
 
+  /* ---- v6.9 부모님 약 목록 — 병원별 정리 · 일반약 · 바뀐 약 알림 · 냉장고 시간표 · 진료 때 물어볼 질문 ----
+     원칙: 앱은 약을 판단하지 않습니다. 가족이 적은 내용(받은 곳·일반약·분류)으로 '질문'만 골라 드립니다. */
+  var DRUG_WHEN = [['am', '🌅 아침'], ['noon', '☀️ 점심'], ['pm', '🌙 저녁'], ['bed', '🛏 자기 전'], ['prn', '🕒 필요할 때']];
+  var DRUG_CATS = [['', '고르지 않음'], ['cold', '감기약·콧물약'], ['sleep', '수면제·수면유도제'], ['pain', '진통제·소염제'], ['stomach', '위장약'], ['etc', '그 밖의 약']];
+  var HIRA_URL = 'https://www.hira.or.kr/';
+  function drugWhenIds() { return DRUG_WHEN.map(function (w) { return w[0]; }); }
+  function drugClean(v) {
+    v = v || {};
+    var ids = drugWhenIds(), cats = DRUG_CATS.map(function (c) { return c[0]; });
+    var when = Array.isArray(v.when) ? v.when.filter(function (w, i, a) { return ids.indexOf(w) >= 0 && a.indexOf(w) === i; }) : [];
+    when.sort(function (a, b) { return ids.indexOf(a) - ids.indexOf(b); });
+    return {
+      name: String(v.name || '').trim().slice(0, 40),
+      hosp: String(v.hosp || '').trim().slice(0, 30),
+      otc: !!v.otc,
+      cat: cats.indexOf(String(v.cat || '')) >= 0 ? String(v.cat || '') : '',
+      when: when,
+      note: String(v.note || '').trim().slice(0, 60)
+    };
+  }
+  function drugWhenTxt(when) {
+    var m = {};
+    DRUG_WHEN.forEach(function (w) { m[w[0]] = w[1].replace(/^\S+\s/, ''); });
+    return (when || []).map(function (w) { return m[w] || ''; }).filter(Boolean).join('·');
+  }
+  function drugCatTxt(c) { var t = ''; DRUG_CATS.forEach(function (x) { if (x[0] === c && c) t = x[1]; }); return t; }
+  function drugDiff(a, b) {
+    var out = [];
+    if (a.name !== b.name) out.push('이름 ' + a.name + ' → ' + b.name);
+    if (drugWhenTxt(a.when) !== drugWhenTxt(b.when)) out.push('먹는 때 ' + (drugWhenTxt(a.when) || '없음') + ' → ' + (drugWhenTxt(b.when) || '없음'));
+    if (a.hosp !== b.hosp) out.push('받은 곳 ' + (a.hosp || '없음') + ' → ' + (b.hosp || '없음'));
+    if (a.otc !== b.otc) out.push(b.otc ? '일반약으로 바꿈' : '처방약으로 바꿈');
+    if (a.cat !== b.cat) out.push('분류 ' + (drugCatTxt(b.cat) || '없음'));
+    if (a.note !== b.note) out.push('메모 ' + (b.note || '지움'));
+    return out.join(' · ');
+  }
+  function myDev() {
+    var d = lsGet('ansim:devid');
+    if (!d) { d = 'd' + uid(); lsSet('ansim:devid', d); }
+    return d;
+  }
+  function drugsOf(st) { return (st && st.drugs) || []; }
+  /* 병원별 묶음 — 처방약은 받은 곳별, 일반약은 따로 맨 아래 */
+  function drugGroups(st) {
+    var map = {}, order = [], otc = [];
+    drugsOf(st).forEach(function (d) {
+      if (d.otc) { otc.push(d); return; }
+      var h = d.hosp || '';
+      if (!map[h]) { map[h] = []; order.push(h); }
+      map[h].push(d);
+    });
+    order.sort(function (a, b) { return a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, 'ko'); });
+    var g = order.map(function (h) { return { key: h, title: h ? '🏥 ' + h : '🏥 받은 곳 미입력', list: map[h], otc: false }; });
+    if (otc.length) g.push({ key: '__otc', title: '🛒 약국에서 산 약 (일반약)', list: otc, otc: true });
+    return g;
+  }
+  function drugHosps(st) {
+    var seen = {}, out = [];
+    drugsOf(st).forEach(function (d) { if (!d.otc && d.hosp && !seen[d.hosp]) { seen[d.hosp] = 1; out.push(d.hosp); } });
+    return out;
+  }
+  /* 꾸준히 먹는 약 수 — '필요할 때'만 체크한 약은 뺍니다 */
+  function drugRegularN(st) {
+    return drugsOf(st).filter(function (d) { return !(d.when.length === 1 && d.when[0] === 'prn'); }).length;
+  }
+  /* 진료 때 물어볼 질문 — 판정이 아니라 가족이 적은 사실에 맞춘 질문만 */
+  function drugQuestions(st) {
+    var q = [], ds = drugsOf(st);
+    if (!ds.length) return q;
+    var hs = drugHosps(st);
+    var otcCold = ds.filter(function (d) { return d.otc && d.cat === 'cold'; });
+    var sleep = ds.filter(function (d) { return d.cat === 'sleep'; });
+    var otcPain = ds.filter(function (d) { return d.otc && d.cat === 'pain'; });
+    var otcAny = ds.filter(function (d) { return d.otc; });
+    var n = drugRegularN(st);
+    if (hs.length >= 2) q.push({ q: '다른 병원에서 받은 약도 함께 보여 드릴게요. 겹치거나 같이 먹으면 안 되는 약이 있을까요?', why: '처방받은 곳이 ' + hs.length + '곳이에요 (' + hs.slice(0, 3).join(' · ') + (hs.length > 3 ? ' 외' : '') + ')' });
+    if (otcCold.length) q.push({ q: '약국에서 산 감기약(' + otcCold.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')을 지금 약과 같이 드셔도 될까요?', why: '처방 없이 산 일반약은 병원·심평원 조제 내역에 나오지 않을 수 있어요' });
+    if (sleep.length) q.push({ q: '자기 전에 드시는 수면제·수면유도제(' + sleep.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')가 어르신께 맞는지, 넘어질 걱정은 없는지 여쭤봐도 될까요?', why: '수면을 돕는 약은 어르신 낙상과 관련이 있어 의료진과 함께 확인하는 게 좋아요' });
+    if (otcPain.length) q.push({ q: '따로 사서 드시는 진통제(' + otcPain.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')를 하루 몇 번까지 드셔도 될까요?', why: '일반약 진통제도 지금 드시는 약과 함께 확인해 두면 좋아요' });
+    if (otcAny.length && !otcCold.length && !otcPain.length) q.push({ q: '약국에서 산 약(' + otcAny.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')도 같이 드셔도 될까요?', why: '처방 없이 산 일반약은 의료진이 모를 수 있어요' });
+    if (n >= 5) q.push({ q: '지금 드시는 약이 ' + n + '가지예요. 모두 계속 필요한 약인지, 줄여도 되는 약이 있는지 여쭤봐도 될까요?', why: '약 이름 기준 ' + n + '가지 (필요할 때만 먹는 약 제외)' });
+    return q;
+  }
+  function drugCanEdit(st) { return roleNow(st) === 'family' && !viewOnly(st); }
+  function drugRowHtml(d, canEdit) {
+    var sub = [drugWhenTxt(d.when), drugCatTxt(d.cat), d.note].filter(Boolean).join(' · ');
+    var inner = '<span class="dg-n">' + esc(d.name) + '</span>' + (sub ? '<span class="dg-s">' + esc(sub) + '</span>' : '');
+    return canEdit
+      ? '<button type="button" class="dg-row" data-a="drug-edit" data-v="' + esc(d.did) + '" aria-label="' + esc(d.name) + ' 고치기">' + inner + '<span class="dg-e" aria-hidden="true">✏️</span></button>'
+      : '<div class="dg-row ro">' + inner + '</div>';
+  }
+  function drugLogLine(x) {
+    var verb = x.act === 'add' ? '추가' : x.act === 'del' ? '뺌' : '바뀜';
+    return esc(x.name) + ' ' + verb + (x.diff ? ' (' + esc(x.diff) + ')' : '');
+  }
+  function polyCard(st) {
+    var n = drugRegularN(st);
+    if (n < 10) return '';
+    return '<div class="dq poly" role="note"><b>📞 건강보험공단 ‘다제약물 관리사업’ 무료 상담을 알아보세요</b>' +
+      '<span>만성질환이 있고 서로 다른 성분의 약을 10가지 넘게 꾸준히(6개월 중 60일 이상) 드시면 약사·의사가 집이나 병원에서 약을 함께 점검해 주는 사업의 대상일 수 있어요.</span>' +
+      '<span>대상인지·사는 곳에서 되는지는 <a href="tel:15771000">국민건강보험공단 1577-1000</a>에 물어보세요.</span>' +
+      '<small>여기 숫자는 약 이름 기준 ' + n + '가지라 성분 수와 다를 수 있어요.</small></div>';
+  }
+  function drugCard(st) {
+    var ds = drugsOf(st), canEdit = drugCanEdit(st);
+    var hs = drugHosps(st);
+    var html = '<div class="card drug-card" id="drugCard"><h3>💊 부모님 약 목록<span class="side">' + ds.length + '개' + (hs.length ? ' · 병원 ' + hs.length + '곳' : '') + '</span></h3>';
+    if (!ds.length) {
+      html += '<div class="empty">약 봉투를 보면서 <b>약 이름</b>과 <b>받은 병원</b>을 적어 두세요.<br>진료 요약서에 병원별로 정리되고, 가족 모두 같은 목록을 봐요.</div>';
+    } else {
+      drugGroups(st).forEach(function (g) {
+        html += '<div class="dg"><div class="dg-h">' + esc(g.title) + '<span>' + g.list.length + '개</span></div>' +
+          g.list.map(function (d) { return drugRowHtml(d, canEdit); }).join('') + '</div>';
+      });
+    }
+    if (canEdit) html += '<button type="button" class="btn-primary" data-a="drug-add">＋ 약 추가</button>';
+    if (ds.length) {
+      html += '<div class="btn-row" style="margin-top:8px">' +
+        '<button type="button" class="btn-ghost" data-a="drug-fridge">🧲 냉장고 시간표 인쇄</button>' +
+        '<button type="button" class="btn-ghost" data-a="drug-copy">📋 목록 복사</button></div>';
+    }
+    var log = (st.drugLog || []).slice(-3).reverse();
+    if (log.length) {
+      html += '<div class="dg-log"><b>최근 바뀐 약</b>' + log.map(function (x) {
+        return '<div>' + (x.t ? fmtShort(dayKey(kd(x.t))) + ' ' + fmtHM(x.t) + ' · ' : '') + drugLogLine(x) + (x.by ? ' <small>(' + esc(roleName(x.by)) + ')</small>' : '') + '</div>';
+      }).join('') + '</div>';
+    }
+    var qs = drugQuestions(st);
+    if (qs.length) {
+      html += '<div class="dq"><b>🩺 다음 진료 때 이렇게 물어보세요</b><ol>' + qs.map(function (x) {
+        return '<li>' + esc(x.q) + '<small>' + esc(x.why) + '</small></li>';
+      }).join('') + '</ol><small class="dq-f">앱은 약을 판단하지 않아요. 적어 주신 내용에 맞춰 질문만 골라 드려요.</small></div>';
+    }
+    html += polyCard(st);
+    html += '<div class="footnote" style="text-align:left;margin-top:8px">처방받아 조제한 약은 건강보험심사평가원 <b>‘내가 먹는 약! 한눈에’</b>에서 최근 1년 내역을 볼 수 있어요 (본인 인증). ' +
+      '<a href="' + HIRA_URL + '" target="_blank" rel="noopener">심평원 열기</a></div>';
+    return html + '</div>';
+  }
+  /* 다른 가족 폰에서 약 목록이 바뀌면 오늘 화면 위에 한 줄 */
+  function drugChangeBand(st) {
+    if (Sync.room === DEMO_ROOM) return '';
+    var sk = devKey('drugseen');
+    var raw = lsGet(sk);
+    if (!raw) { lsSet(sk, String(Date.now())); return ''; }
+    var seen = +raw || 0, me = myDev();
+    var news = (st.drugLog || []).filter(function (x) { return x.t > seen && x.dv !== me; });
+    if (!news.length) return '';
+    var last = news[news.length - 1];
+    return '<div class="dg-band" role="status"><span>💊 <b>약 목록이 바뀌었어요</b> · ' + drugLogLine(last) + (news.length > 1 ? ' 외 ' + (news.length - 1) + '건' : '') + '</span>' +
+      '<button type="button" class="btn-ghost" data-a="drug-seen">확인</button></div>';
+  }
+  function drugListText(st) {
+    var L = ['[안심핑] ' + whoOf(st) + ' 복용 약 목록 (' + fmtShort(dayKey()) + ')'];
+    drugGroups(st).forEach(function (g) {
+      L.push('');
+      L.push(g.title.replace(/^\S+\s/, '■ '));
+      g.list.forEach(function (d) {
+        var sub = [drugWhenTxt(d.when), d.note].filter(Boolean).join(' · ');
+        L.push('· ' + d.name + (sub ? ' — ' + sub : ''));
+      });
+    });
+    var qs = drugQuestions(st);
+    if (qs.length) {
+      L.push('');
+      L.push('■ 진료 때 여쭤볼 것');
+      qs.forEach(function (x, i) { L.push((i + 1) + '. ' + x.q); });
+    }
+    L.push('');
+    L.push('※ 가족이 적은 목록이에요. 약 변경은 꼭 의사·약사와 상의해 주세요.');
+    return L.join('\n');
+  }
+  /* 냉장고에 붙이는 시간표 — 먹는 때별로 약 이름을 크게 */
+  function fridgeHtml(st) {
+    var ds = drugsOf(st);
+    var html = '<div class="rep-doc fridge">' +
+      '<div class="rep-head"><div class="rep-kicker">안심핑 · 냉장고에 붙여 두세요</div>' +
+      '<h1 class="rep-title">' + esc(whoOf(st)) + ' 약 먹는 시간표</h1>' +
+      '<div class="rep-made">' + fmtLong(dayKey()) + ' 기준</div></div>' +
+      '<table class="rep-table fr-table"><tbody>';
+    DRUG_WHEN.forEach(function (w) {
+      var list = ds.filter(function (d) { return d.when.indexOf(w[0]) >= 0; });
+      if (!list.length) return;
+      html += '<tr><th>' + w[1] + '</th><td class="left">' + list.map(function (d) {
+        return '<div class="fr-d">☐ <b>' + esc(d.name) + '</b>' + (d.note ? ' <span>' + esc(d.note) + '</span>' : '') + '</div>';
+      }).join('') + '</td></tr>';
+    });
+    var none = ds.filter(function (d) { return !d.when.length; });
+    if (none.length) html += '<tr><th>먹는 때 미정</th><td class="left">' + none.map(function (d) { return '<div class="fr-d">' + esc(d.name) + '</div>'; }).join('') + '</td></tr>';
+    html += '</tbody></table>' +
+      '<div class="rep-foot">약이 바뀌면 안심핑에서 다시 인쇄해 주세요. 약을 끊거나 바꾸는 건 꼭 의사·약사와 상의해 주세요.</div></div>';
+    return html;
+  }
+  function openFridge(st) {
+    var el = document.getElementById('report');
+    if (!el) return;
+    el.innerHTML = '<div class="rep-bar">' +
+        '<button type="button" class="rep-x" data-a="report-close" aria-label="닫기">✕</button>' +
+        '<div class="rep-bar-t">냉장고 약 시간표</div>' +
+        '<button type="button" class="rep-b primary" data-a="report-print" aria-label="인쇄 또는 PDF로 저장">🖨<span> 인쇄·PDF</span></button>' +
+      '</div><div class="rep-wrap">' + fridgeHtml(st) + '</div>';
+    el.hidden = false;
+    el.scrollTop = 0;
+    document.body.classList.add('rep-open');
+  }
+  /* 약 추가·수정 시트 */
+  function openDrugSheet(did) {
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    var d = null;
+    drugsOf(st).forEach(function (x) { if (x.did === did) d = x; });
+    App.drugForm = d
+      ? { did: d.did, name: d.name, hosp: d.hosp, otc: d.otc, cat: d.cat, when: d.when.slice(), note: d.note, isEdit: true }
+      : { did: 'g_' + uid(), name: '', hosp: '', otc: false, cat: '', when: [], note: '', isEdit: false };
+    renderDrugSheet();
+    document.getElementById('sheet').hidden = false;
+    setTimeout(function () { var n = document.getElementById('drugName'); if (n && !App.drugForm.isEdit) try { n.focus(); } catch (e) {} }, 60);
+  }
+  function collectDrugForm() {
+    var f = App.drugForm;
+    if (!f) return;
+    ['name', 'hosp', 'note'].forEach(function (k) {
+      var el = document.getElementById('drug' + k.charAt(0).toUpperCase() + k.slice(1));
+      if (el) f[k] = el.value;
+    });
+  }
+  function renderDrugSheet() {
+    var f = App.drugForm;
+    if (!f) return;
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    var hs = drugHosps(st);
+    var sheet = document.getElementById('sheet');
+    sheet.innerHTML = '' +
+      '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner">' +
+        '<div class="sheet-head"><h2>' + (f.isEdit ? '✏️ 약 고치기' : '💊 약 추가') + '</h2>' +
+          '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+        '<div class="sheet-sub">약 봉투에 적힌 대로 적어 주세요. 가족 모두 같은 목록을 봐요.</div>' +
+        '<label class="field"><span class="lab">약 이름 (필수)</span>' +
+          '<input id="drugName" type="text" maxlength="40" autocomplete="off" enterkeyhint="next" placeholder="예: 아모디핀정 5mg" value="' + esc(f.name) + '"></label>' +
+        '<div class="field"><span class="lab">약 종류</span><div class="ps-packs">' +
+          [['0', '🏥 처방약'], ['1', '🛒 일반약 (약국에서 산 약)']].map(function (o) {
+            var on = (o[0] === '1') === !!f.otc;
+            return '<button type="button" class="' + (on ? 'on' : '') + '" data-a="drug-otc" data-v="' + o[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + o[1] + '</button>';
+          }).join('') + '</div></div>' +
+        (f.otc ? '' :
+          '<label class="field"><span class="lab">받은 병원 (선택)</span>' +
+            '<input id="drugHosp" type="text" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="예: 서울내과" value="' + esc(f.hosp) + '"></label>' +
+          (hs.length ? '<div class="chips">' + hs.map(function (h) {
+            return '<button type="button" class="chipbtn' + (f.hosp === h ? ' on' : '') + '" data-a="drug-hosp" data-v="' + esc(h) + '" aria-pressed="' + (f.hosp === h ? 'true' : 'false') + '">' + esc(h) + '</button>';
+          }).join('') + '</div>' : '')) +
+        '<div class="field"><span class="lab">먹는 때 (여러 개 고를 수 있어요)</span><div class="ps-packs dg-when">' +
+          DRUG_WHEN.map(function (w) {
+            var on = f.when.indexOf(w[0]) >= 0;
+            return '<button type="button" class="' + (on ? 'on' : '') + '" data-a="drug-when" data-v="' + w[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + w[1] + '</button>';
+          }).join('') + '</div></div>' +
+        '<div class="field"><span class="lab">어떤 약인가요? (선택 — 진료 때 물어볼 질문에 써요)</span><div class="chips">' +
+          DRUG_CATS.map(function (c) {
+            var on = f.cat === c[0];
+            return '<button type="button" class="chipbtn' + (on ? ' on' : '') + '" data-a="drug-cat" data-v="' + c[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + c[1] + '</button>';
+          }).join('') + '</div></div>' +
+        '<label class="field"><span class="lab">메모 (선택)</span>' +
+          '<input id="drugNote" type="text" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="예: 1알 · 식후 30분" value="' + esc(f.note) + '"></label>' +
+        '<button class="btn-primary" data-a="drug-save">저장</button>' +
+        (f.isEdit ? '<button class="btn-danger" style="width:100%;margin-top:10px;min-height:52px" data-a="drug-del" data-v="' + esc(f.did) + '">목록에서 빼기</button>' : '') +
+        '<div class="footnote">저장하면 다른 가족 폰에 ‘약 목록이 바뀌었어요’로 알려요.</div>' +
+      '</div>';
+  }
+  function saveDrug() {
+    collectDrugForm();
+    var f = App.drugForm;
+    if (!f) return;
+    var v = drugClean(f);
+    if (f.otc) v.hosp = '';
+    if (!v.name) { toast('약 이름을 적어 주세요'); var n = document.getElementById('drugName'); if (n) try { n.focus(); } catch (e) {} return; }
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    var prev = null;
+    drugsOf(st).forEach(function (x) { if (x.did === f.did) prev = x; });
+    if (prev && !drugDiff(prev, Object.assign({ did: prev.did }, v))) { App.drugForm = null; closeSheet(); toast('바뀐 내용이 없어요'); return; }
+    Sync.send({ k: 'drug', did: f.did, v: v, by: roleNow(st), dv: myDev() });
+    App.drugForm = null;
+    closeSheet();
+    toast(prev ? '약 목록을 고쳤어요' : '약을 목록에 넣었어요');
+  }
+
   /* 진료용 한 달 요약서 진입 카드 */
   function reportCta(st) {
     var rep = buildReport(st);
@@ -8315,6 +8651,7 @@
   /* ---- 기록·통계 탭 ---- */
   function statsTab(st) {
     var html = reportCta(st);
+    html += drugCard(st);   /* v6.9 부모님 약 목록 */
     html += weekAdherenceCard(st);
     html += roomStatsCard(st);
     html += vtTrendCard(st);
@@ -10200,6 +10537,51 @@
       return;
     }
     if (a === 'med-save') { saveMed(); return; }
+    /* v6.9 부모님 약 목록 */
+    if (a === 'drug-add') { if (drugCanEdit(st)) openDrugSheet(''); return; }
+    if (a === 'drug-edit') { if (drugCanEdit(st)) openDrugSheet(v); return; }
+    if (a === 'drug-otc' || a === 'drug-when' || a === 'drug-cat' || a === 'drug-hosp') {
+      collectDrugForm();
+      var dfm = App.drugForm;
+      if (!dfm) return;
+      if (a === 'drug-otc') dfm.otc = v === '1';
+      if (a === 'drug-cat') dfm.cat = v;
+      if (a === 'drug-hosp') dfm.hosp = dfm.hosp === v ? '' : v;
+      if (a === 'drug-when') {
+        var wi = dfm.when.indexOf(v);
+        if (wi >= 0) dfm.when.splice(wi, 1); else dfm.when.push(v);
+      }
+      renderDrugSheet();
+      return;
+    }
+    if (a === 'drug-save') { saveDrug(); return; }
+    if (a === 'drug-del') {
+      var ddl = null;
+      drugsOf(st).forEach(function (x) { if (x.did === v) ddl = x; });
+      if (ddl) askConfirm('"' + ddl.name + '"을(를) 약 목록에서 뺄까요?\n다른 가족 폰에도 ‘뺌’으로 알려요.', '목록에서 빼기', function () {
+        Sync.send({ k: 'drug', did: v, v: null, by: roleNow(st), dv: myDev() });
+        App.drugForm = null;
+        closeSheet();
+        toast('약 목록에서 뺐어요');
+      }, { danger: true });
+      return;
+    }
+    if (a === 'drug-fridge') { openFridge(st); return; }
+    if (a === 'drug-copy') {
+      copyText(drugListText(st)).then(function (ok) { toast(ok ? '약 목록을 복사했어요 — 가족 단톡방에 붙여넣으세요' : '복사하지 못했어요'); });
+      return;
+    }
+    if (a === 'drug-seen') {
+      if (App.tab === 'settings' && settingsDirty()) { toast('바꾼 설정을 먼저 저장해 주세요'); return; }
+      lsSet(devKey('drugseen'), String(Date.now()));
+      App.tab = 'stats';
+      render();
+      setTimeout(function () {
+        var dc = document.getElementById('drugCard');
+        if (dc) try { dc.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }); } catch (e) { dc.scrollIntoView(); }
+      }, 30);
+      return;
+    }
     if (a === 'med-del') {
       var md = findMed(st, v);
       if (md) askConfirm('"' + md.label + '" 약 사진을 지울까요?\n지금까지의 복용 기록은 남습니다.', '사진 지우기', function () {
