@@ -464,12 +464,17 @@ def main():
         attach(ap, aerrs)
         ap.goto(LIVE + '/admin.html', wait_until='networkidle'); ap.wait_for_timeout(800)
         check('관리자 페이지 로드·로그인 폼', ap.evaluate("()=>!!document.querySelector('input[type=\"password\"]')"))
-        pw = ap.query_selector('input[type="password"]')
+        check('관리자 — 로그인 버튼', ap.evaluate("()=>!!document.getElementById('loginBtn')"))
+        pw = ap.query_selector('input#pw')
         pw.fill('wrong-password-qa') if pw else None
-        ap.evaluate("()=>{const b=[...document.querySelectorAll('button')].find(e=>e.innerText.includes('들어가기')||e.innerText.includes('로그인')); b&&b.click()}")
-        ap.wait_for_timeout(2500)
+        ap.click('#loginBtn')
+        for _ in range(8):
+            ap.wait_for_timeout(700)
+            if ap.evaluate("()=>!!document.querySelector('.err')"):
+                break
         atxt = ap.inner_text('body')
-        check('관리자 — 틀린 비밀번호 거절', ('틀렸' in atxt) or ('실패' in atxt) or ('다시' in atxt) or ('비밀번호' in atxt and '입력' in atxt), atxt[:300])
+        check('관리자 — 틀린 비밀번호 거절', ap.evaluate("()=>!!document.querySelector('.err')") and ('비밀번호' in atxt or '맞지' in atxt or '틀렸' in atxt), atxt[:300])
+        check('관리자 — 목록은 보이지 않음', '문의 목록' not in atxt and '답변' not in atxt[:200], atxt[:200])
         check('관리자 — 콘솔 오류 없음', not aerrs, aerrs[:4])
         ap.screenshot(path='/workspace/reports/2026-12-07/ansim-qa-2.png')
         ad.close()
