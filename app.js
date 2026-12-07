@@ -196,6 +196,9 @@
       : /Instagram/i.test(ua) ? '인스타그램'
       : /FBAN|FBAV/i.test(ua) ? '페이스북'
       : /Line\//i.test(ua) ? '라인'
+      /* v6.8.2 요양보호사·가족이 많이 쓰는 네이버 밴드·다음 앱 안 브라우저 (홈 화면 추가·알림이 안 됨) */
+      : /\bBAND\//.test(ua) ? '밴드'
+      : /DaumApps/i.test(ua) ? '다음'
       : /; wv\)/i.test(ua) ? '앱 안의 브라우저' : '';
     var ios = /iPhone|iPad|iPod/.test(ua);
     var standalone = false;
@@ -2960,6 +2963,8 @@
     if (App.standalone || App.inApp || App.a2hsPending) return false;
     if (!App.ios && !a2hsAndroid()) return false;
     if (App.room && (App.mode === 'senior' || Sync.room === DEMO_ROOM)) return false;
+    /* v6.8.2 설정 탭에서는 띠를 숨깁니다 — 아래에 붙는 [설정 저장] 바를 가리지 않게 (설정엔 '홈 화면에 추가' 줄이 따로 있음) */
+    if (App.room && App.tab === 'settings') return false;
     if (lsGet('ansim:a2hs:done') === '1') return false;
     var off = Number(lsGet('ansim:a2hs:off') || 0);
     return !(off && Date.now() - off < 14 * 864e5);

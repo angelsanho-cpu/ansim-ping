@@ -3429,10 +3429,10 @@ body.dark .share-foot a{color:#34D399}
 
 .view-only{font-size:14px}
 
-/* v6.8 홈 화면 추가 띠 — 화면 맨 아래 고정 (알림 토스트·스낵바보다 아래 층) */
+/* v6.8 홈 화면 추가 띠 — 화면 맨 아래 고정. v6.8.2 층 40: 공유 창(50)·전체 화면(60~95)·토스트(80)·스낵바(90) 아래 */
 .a2hs-sp{height:calc(84px + env(safe-area-inset-bottom))}
 .a2hs{
-  position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));z-index:70;
+  position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;
   transform:translateX(-50%);width:min(520px,calc(100vw - 24px));
   display:flex;align-items:center;gap:8px;padding:8px 6px 8px 14px;border-radius:16px;
   background:#111C2E;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);
