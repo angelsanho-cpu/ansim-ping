@@ -152,17 +152,17 @@ def main():
         # ---------- 1. 첫 화면·리소스 ----------
         print('\n[1] 첫 화면·리소스')
         check('라이브 첫 화면 제목', '안심핑' in pg.title(), pg.title())
-        check('라이브 빌드 표기 최신(v6.7.4)', 'v6.7.4' in pg.inner_text('body'), body(pg)[-80:])
+        check('라이브 빌드 표기 최신(v6.7.5)', 'v6.7.5' in pg.inner_text('body'), body(pg)[-80:])
         for path in ['/', '/index.html', '/app.js', '/style.css', '/sw.js', '/admin.html', '/privacy.html',
                      '/help.html', '/print-kit.html', '/manifest.webmanifest', '/fonts/pretendard/pretendard.css']:
             r = c.request.get(LIVE.rsplit('/ansim-ping', 1)[0] + '/ansim-ping' + path)
             check('리소스 200 ' + path, r.status == 200, r.status)
         home = c.request.get(LIVE + '/').text()
-        check('index 캐시 버전 v=97 일치', 'app.js?v=97' in home and 'style.css?v=97' in home and 'boot.js?v=97' in home)
+        check('index 캐시 버전 v=98 일치', 'app.js?v=98' in home and 'style.css?v=98' in home and 'boot.js?v=98' in home)
         sw = c.request.get(LIVE + '/sw.js').text()
-        check('서비스워커 캐시 ansim-v674-1', "ansim-v674-1" in sw)
+        check('서비스워커 캐시 ansim-v675-1', "ansim-v675-1" in sw)
         js = c.request.get(LIVE + '/app.js').text()
-        check('라이브 app.js BUILD 최신(v6.7.4)', "var BUILD = 'v6.7.4'" in js)
+        check('라이브 app.js BUILD 최신(v6.7.5)', "var BUILD = 'v6.7.5'" in js)
 
         # ---------- 2. 복구 코드 카드 ----------
         print('\n[2] 복구 코드 카드')
@@ -231,8 +231,9 @@ def main():
             check('일정 수정 창 열림', pg.evaluate("()=>!!document.querySelector('#sheet:not([hidden])')"))
             click_js(pg, 'sched-del')
             click_js(pg, 'sched-del')
-            pg.wait_for_timeout(1200)
-            check('일정 삭제', '병원 방문' not in body(pg), body(pg)[:300])
+            pg.wait_for_timeout(1600)
+            left = pg.evaluate("()=>[...document.querySelectorAll('[data-a=\"sched-edit\"]')].filter(e=>e.offsetParent).length")
+            check('일정 삭제', left == 0 and '일정을 삭제했어요' in pg.inner_text('#toast'), {'left': left, 'toast': pg.inner_text('#toast')})
 
         # ---------- 5. 혈압·혈당 ----------
         print('\n[5] 혈압·혈당')
@@ -423,7 +424,7 @@ def main():
         check('privacy 200', pr.status == 200)
         check('privacy — 운영 연락처 이메일', 'angelsanho@gmail.com' in ptxt)
         check('privacy — 사업자등록번호·주소 빈칸 없음', not re.search(r'사업자[^<]{0,20}(등록번호)?[^\w]{0,20}(<td>\s*</td>|-|미정|없음)', ptxt), re.findall(r'사업자[^<]{0,40}', ptxt)[:3])
-        check('privacy — 버전 표기 최신(v6.7.4)', 'v6.7.4' in ptxt, re.findall(r'안심핑 v[0-9.]+', ptxt)[:3])
+        check('privacy — 버전 표기 최신(v6.7.5)', 'v6.7.5' in ptxt, re.findall(r'안심핑 v[0-9.]+', ptxt)[:3])
         vtxt = ((pr.request if False else None))
         pv = pg
         pv.goto(LIVE + '/privacy.html', wait_until='networkidle')
@@ -460,7 +461,7 @@ def main():
         check('도움말 가로 넘침 없음', hp.evaluate("()=>document.documentElement.scrollWidth-document.documentElement.clientWidth") <= 0)
         hp.goto(LIVE + '/print-kit.html', wait_until='networkidle'); hp.wait_for_timeout(700)
         pk = body(hp)
-        check('약국 인쇄 키트 로드', '약국 인쇄 키트' in pk and 'v6.7.4' in pk, pk[:120])
+        check('약국 인쇄 키트 로드', '약국 인쇄 키트' in pk and 'v6.7.5' in pk, pk[:120])
         check('인쇄 키트 — 폼·QR 미리보기', hp.evaluate("()=>!!document.querySelector('#nm') && !!document.querySelector('.qr-slot svg')"))
         check('도움말·인쇄 키트 콘솔 오류 없음', not herr, herr[:4])
 
@@ -478,7 +479,13 @@ def main():
         ext = sorted(set(h for h in hosts if h and h not in ('angelsanho-cpu.github.io',)))
         check('첫 화면 외부 도메인 요청 없음', not [h for h in ext if 'supabase' not in h], ext)
         check('첫 화면 콘솔 오류 없음', not [e for e in lerr if 'netfail ansim_track' not in e], lerr[:4])
-        lp.goto(LIVE + '/?room=zzzzzzzz', wait_until='networkidle'); lp.wait_for_timeout(1200)
+        import random, string
+        while True:
+            nr = 'qa' + ''.join(random.choice(string.ascii_lowercase + string.digits) for _ in range(6))
+            _, nrd = rpc(c, 'ansim_room', {'p_room': nr, 'p_token': None})
+            if not (nrd and nrd.get('exists')):
+                break
+        lp.goto(LIVE + '/?room=' + nr, wait_until='networkidle'); lp.wait_for_timeout(1200)
         dismiss_consent(lp)
         lp.wait_for_timeout(1800)
         zt = body(lp)

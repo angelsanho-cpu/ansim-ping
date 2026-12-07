@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.7.4';
+  var BUILD = 'v6.7.5';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2209,6 +2209,13 @@
           this.roomExists = !!info.exists;
           this.serverMode = String(info.mode || '');
           this.tokenMismatch = false;
+          /* v6.7.5 서버가 이 열쇠를 모르면( mode 없음) pull 을 부르지 않고 바로 '링크 만료' 안내로
+             갑니다 — 잘못된 열쇠로 401 을 받는 요청을 줄입니다. */
+          if (this.roomExists && !this.serverMode) {
+            if (tok) this.tokenMismatch = true;
+            this.touch();
+            return true;
+          }
           if (this.roomExists) await this.pullSupa();
           this.touch();
           return true;
