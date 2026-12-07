@@ -3451,3 +3451,6 @@ body.dark .share-foot a{color:#34D399}
 .a2hs-b:focus-visible,.a2hs-x:focus-visible{outline:3px solid #34D399;outline-offset:2px}
 body.dark .a2hs{background:#1E293B;border:1px solid #334155}
 @media print{.a2hs,.a2hs-sp{display:none}}
+/* v6.8.3 방 등록 중 안내 (공유 창) · 링크 화면 자동 재확인 */
+.sh-reg{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--warn-bg,#fff4e0);color:var(--warn-ink,#7a4b00);font-size:14px;font-weight:700;text-align:center}
+.gate-auto{font-size:15px;margin-top:6px}

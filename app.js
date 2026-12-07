@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.8.2';
+  var BUILD = 'v6.8.3';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2301,6 +2301,8 @@
             this.setStatus('live');
             this.changed();
             this.schedulePoll(1500);
+            /* v6.8.3 공유 창이 '등록 중'으로 열려 있으면 바로 새로 그림 */
+            try { var shE = document.getElementById('sheet'); if (shE && !shE.hidden && shE.querySelector('.sh-reg')) renderShareSheet(); } catch (e2) {}
           }
           return;
         }
@@ -2402,6 +2404,9 @@
           this.roomExists = !!cr2.ok;
           this.lastCreate = { ok: !!cr2.ok, status: cr2.status, at: Date.now() };
         }
+        /* v6.8.3 실전 매트릭스 — 등록이 또 실패한 방에 보내면 401 을 받아 '링크가 만료되었어요'로 잠기고
+           첫 기록이 '거절'로 버려졌습니다. 등록될 때까지 이 폰에 보관하고 다시 시도합니다. */
+        if (!this.roomExists && hasKeys) { this.lastVerdict = 'retry'; this.lastErr = { code: 'unreg', at: Date.now() }; return false; }
         var rr = await this.callRpc('ansim_push', { p_room: this.room, p_token: this.tokenNow() || null, p_ops: [op] });
         if (rr.ok) { this.tokenMismatch = false; this.lastVerdict = 'ok'; return true; }
         /* v6.3 보기 전용 열쇠 — 서버가 'read-only' 라고 알려 줍니다 (화면뿐 아니라 서버에서도 막힘) */
@@ -2499,7 +2504,7 @@
       else if (code === '22023') { if (!this._errToast) { this._errToast = true; toast('저장 형식 오류가 있었어요 — [설정 → 오류 신고 내용 복사]로 알려 주세요'); } }
       else if (code === 'maint') { if (!this._errToast) { this._errToast = true; toast('서버 점검 중이에요 — 기록은 이 폰에 보관했다가 자동으로 보내요', 4500); } }
       else if (code === '42501') { if (!this._errToast) { this._errToast = true; toast('링크 권한이 만료됐어요 — 가족에게 새 링크를 받아 주세요'); } }
-      if (op && op.id && this.queue.has(op.id)) {
+      if (op && op.id && this.queue.has(op.id) && code !== 'unreg') {   /* v6.8.3 등록 대기 중엔 실패로 세지 않음 */
         op._f = (op._f || 0) + 1;
         if (op._f >= 10) {
           this.queue.delete(op.id);
@@ -3056,9 +3061,45 @@
     return '<div class="gate"><div class="gate-ico">❓</div>' +
       '<div class="gate-t">방을 찾지 못했어요</div>' +
       '<div class="gate-s">링크가 잘려 있거나 방이 삭제되었을 수 있어요.<br>가족에게 링크를 다시 받아 주세요.</div>' +
+      (gateAutoRetry() ? '<div class="gate-s gate-auto">방금 만든 방이면 곧 열려요 — 자동으로 다시 확인하고 있어요</div>' : '') +
       '<div class="gate-room">방 번호 ' + esc(Sync.room) + '</div>' +
       rcGateBlock('링크가 잘렸다면 종이에 적어 둔 <b>가족 복구 코드</b>로 방을 다시 열 수 있어요.') +
       '<button type="button" class="btn-ghost gate-retry" data-a="retry-now">다시 확인</button></div>';
+  }
+  /* v6.8.3 실전 매트릭스 R9 — 느린 폰에서 가족이 방 등록(약 20초) 전에 링크를 보내면
+     받은 폰에 '방을 찾지 못했어요'가 떴습니다. 열쇠(#k)로 들어온 폰은 약 2분 동안 12초마다 다시 확인합니다. */
+  function gateAutoRetry() {
+    if (!App.k || Sync.adapter !== 'supabase') return false;
+    var n = App.gateRetryN || 0;
+    if (n >= 10) return false;
+    if (!App.gateRetryT) {
+      App.gateRetryT = setTimeout(function () {
+        App.gateRetryT = null;
+        App.gateRetryN = (App.gateRetryN || 0) + 1;
+        if (App.gateKind !== 'missing' || !navigator.onLine) { if (App.gateKind === 'missing') render(); return; }
+        Sync.probeState = '';
+        Sync.tokenMismatch = false;
+        Sync.settled = false;
+        Sync.startCloud().then(function () { Sync.settled = true; Sync.changed(); }).catch(function () { Sync.settled = true; render(); });
+      }, 12000);
+    }
+    return true;
+  }
+  /* v6.8.3 아직 서버에 없는 방의 링크는 보내지 않게 — 보내도 다른 폰에서 안 열립니다 */
+  /* 서버엔 붙었는데 이 방이 아직 서버에 없다고 확인된 상태 (새 방 등록 직전·실패) — 오프라인일 땐 해당 없음 */
+  function roomRegistering() {
+    if (!Sync.room || Sync.room === DEMO_ROOM) return false;
+    var rk = 'ansim:reg:' + Sync.room;
+    if (Sync.roomExists) { if (lsGet(rk) !== '1') lsSet(rk, '1'); return false; }
+    if (lsGet(rk) === '1') return false;          /* 한 번 서버 확인된 방은 다시 막지 않음 */
+    return roomNewTip() !== '';                    /* 이 폰에서 막 만든 방만 */
+  }
+  function regGuard() {
+    if (!roomRegistering() && !(Sync.lastCreate && !Sync.lastCreate.ok && !Sync.roomExists)) return false;
+    toast(Sync.lastCreate && !Sync.lastCreate.ok
+      ? '아직 서버에 방이 없어요 — 가족 화면의 [다시 등록하기]를 먼저 눌러 주세요'
+      : '방을 서버에 등록하는 중이에요 — 몇 초 뒤 다시 눌러 주세요', 4200);
+    return true;
   }
   /* v4.9 링크 오류 화면의 복구 코드 입력 — 링크를 통째로 잃은 경우 바로 다시 열 수 있게 */
   function rcGateBlock(msg) {
@@ -3159,6 +3200,7 @@
     if (!navigator.onLine) { cls += ' local'; txt = '● 오프라인 저장'; }
     else if (q) { cls += ' wait'; txt = '◐ 저장 대기 ' + q; }
     else if (Sync.status === 'demo') { cls += ' local'; txt = '● 체험 모드'; }
+    else if (Sync.status === 'live' && roomRegistering()) { cls += ' wait'; txt = '◐ 방 등록 중'; }   /* v6.8.3 */
     else if (Sync.status === 'live') { txt = '● 실시간 공유'; }
     else if (Sync.status === 'pending') { cls += ' wait'; txt = '◐ 저장 대기'; }
     else if (Sync.status === 'local') { cls += ' local'; txt = '● 이 기기만 저장'; }
@@ -8631,6 +8673,7 @@
       '<div class="sheet-inner" role="dialog" aria-modal="true" aria-label="초대 링크 공유">' +   /* v6.2 공유 시트를 대화 상자로 알림 */
         '<div class="sheet-head"><h2>🔗 초대 링크</h2><button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
         '<div class="sheet-sub">링크나 QR 하나면 설치 없이 바로 열립니다.</div>' +
+        (roomRegistering() ? '<div class="sh-reg" role="status">⏳ 방을 서버에 등록하는 중이에요 — 끝나면 보내 주세요</div>' : '') +
         '<div class="sh-tabs" role="tablist">' +
           tabs.map(function (v) {
             var r = shareRole(v);
@@ -9211,6 +9254,7 @@
       return;
     }
     if (a === 'share-link') {
+      if (regGuard()) return;
       var shRole = v === 'senior' ? 'senior' : v === 'family' ? 'family' : 'caregiver';
       var shLink = linkFor(shRole, st);
       var shMsg = '[안심핑] ' + (st.cfg.elder ? whoOf(st) + ' ' : '') + '약 확인 링크예요.\n' + shLink;
@@ -9412,6 +9456,7 @@
     }
     if (a === 'demo-banner-off') { App.demoBannerOff = true; render(); return; }
     if (a === 'copy-family') {
+      if (regGuard()) return;
       var okFam = await copyText(linkFor('family', st));
       toast(okFam ? '가족 링크를 복사했어요 — 카톡 나에게 보내기로 보관하세요' : '복사하지 못했어요');
       return;
@@ -9438,7 +9483,9 @@
           if (Sync.apiMode === 'rpc' && !Sync.roomExists) await Sync.bootstrap();
         } catch (eR) {}
         App.roomRetrying = false;
-        if (Sync.roomExists) { if (Sync.status !== 'pending') Sync.setStatus('live'); toast('✅ 서버에 등록됐어요 — 이제 링크를 보내도 돼요', 3500); }
+        /* v6.8.3 등록 전에 쌓인 '저장 대기'도 바로 보냄 (다음 동기화까지 '저장 대기'로 남던 것) */
+        if (Sync.roomExists && Sync.queue && Sync.queue.size) { try { await Sync.flush(); } catch (eF) {} }
+        if (Sync.roomExists) { if (!Sync.queue.size) Sync.setStatus('live'); toast('✅ 서버에 등록됐어요 — 이제 링크를 보내도 돼요', 3500); }
         else toast(navigator.onLine ? '아직 등록하지 못했어요. 잠시 뒤 다시 눌러 주세요' : '인터넷이 끊겨 있어요. 연결되면 다시 눌러 주세요', 4000);
         render();
       })();
@@ -9693,6 +9740,7 @@
       return;
     }
     if (a === 'copy') {
+      if (regGuard()) return;
       var cInp = document.getElementById('shLink');
       var ok = await copyText(cInp ? cInp.value : linkFor(v, st));
       t.textContent = ok ? '복사됨' : '실패';
