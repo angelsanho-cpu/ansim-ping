@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.7.1';
+  var BUILD = 'v6.7.2';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2297,6 +2297,8 @@
     /* 증분 동기화 — 마지막으로 받은 seq 이후 것만 */
     pullSupa: async function () {
       if (this.apiMode !== 'rpc') return false;
+      /* v6.7.2 아직 서버에 등록되지 않은 새 방 — 등록 전 pull 은 401 이 정상이라 부르지 않습니다 */
+      if (!this.roomExists) return true;
       var rr = await this.callRpc('ansim_pull', {
         p_room: this.room, p_token: this.tokenNow() || null,
         p_after: this.cursor || 0, p_limit: 300
@@ -2437,6 +2439,9 @@
     push: async function (op) {
       if (!op || !op.id) return true;
       if (this.adapter === 'demo') return true;   /* 체험 모드 — 이 기기에만 저장 */
+      /* v6.7.2 보기 전용 열쇠 — 서버가 'read-only'로 거절하는 것이 정상이라, 보낼 수 없는
+         동의·열람 기록을 '가족에게 전달 안 된 기록'으로 쌓지 않습니다 (새 기기 오해 방지). */
+      if (this.serverMode === 'view' || (App && App.mode === 'view')) return false;
       if (this.adapter === 'supabase') {
         try {
           if (await this.pushOne(op)) {
@@ -2961,6 +2966,7 @@
   function serverInviteCheck() {
     if (App.invChecked || Sync.room === DEMO_ROOM || !App.k) return;
     if (Sync.adapter !== 'supabase') return;
+    if (!Sync.roomExists) return;   /* v6.7.2 등록 전에는 401 이 정상 — 서버를 부르지 않습니다 */
     App.invChecked = true;
     Sync.callRpc('ansim_invite_state', { p_room: Sync.room, p_token: Sync.tokenNow() || null })
       .then(function (r) {
@@ -5220,7 +5226,9 @@
   /* v6.5 거절된 기록이 있으면 오늘 화면 맨 위에 — 설정 맨 아래까지 내려가야 보이던 문제 */
   function failBand(st) {
     var fn = Sync.failedCount();
-    if (!fn) return '';
+    /* v6.7.2 보기 전용 화면 — 서버가 원래 받지 않는 동의·열람 기록이 '전달 안 된 기록'으로
+       보이면 새로 링크를 받은 형제·자매가 자기 기록이 안 갔다고 오해합니다. */
+    if (!fn || viewOnly(st)) return '';
     var why = {}, expired = false;
     Sync.failed.forEach(function (o) { why[failReason(o._code)] = 1; if (String(o._code) === '42501') expired = true; });
     return '<div class="fail-band" role="alert">' +
