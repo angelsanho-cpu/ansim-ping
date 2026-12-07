@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.8.1';
+  var BUILD = 'v6.8.2';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -184,7 +184,9 @@
   function obSet(v) { lsSet(devKey('ob'), v); }
   function obDone() { return obGet() === 'done' || obGet() === 'off'; }
   function obShareDone() { return !!lsGet(devKey('obshare')); }
-  function obHomeDone() { return !!lsGet(devKey('obhome')) || !!App.standalone; }
+  /* v6.8.2 [방법 보기]만 눌러도 '추가했어요'로 체크되던 문제 — 실제로 설치됐을 때만 체크
+     (홈 화면 아이콘으로 열었거나, 안드로이드가 설치 완료 신호를 보냈을 때) */
+  function obHomeDone() { return !!App.standalone || lsGet('ansim:a2hs:done') === '1'; }
 
   /* 화면(UA) 환경 감지 — 인앱 브라우저·아이폰·설치 여부 */
   function uaInfo() {
@@ -9230,9 +9232,10 @@
       return;
     }
     if (a === 'ob-off') { obSet('off'); render(); return; }
+    /* v6.8.2 안드로이드가 설치 창을 열 수 있으면 [방법 보기] 대신 바로 설치 창 (아래 a2hs-go로 넘김) */
+    if (a === 'ob-home' && App.bip && !App.ios) a = 'a2hs-go';
     if (a === 'ob-home') {
-      lsSet(devKey('obhome'), '1');
-      render();
+      /* 안내만 열고 '추가했어요'로 체크하지 않습니다 — 체크는 실제 설치(obHomeDone)로만 */
       /* v6.5 자녀 1-2 '내 폰' 안내이므로 자녀 탭으로 열고 홈 화면 추가 안내로 바로 이동 */
       App.shareTab = 'family';
       openSheet();
