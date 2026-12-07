@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.7';
-  var BUILD_AT = '2026-12-06';
+  var BUILD = 'v6.8';
+  var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -1711,7 +1711,9 @@
     /* v6.5 전달 안 된 기록 띠 [자세히] · 가족에게 확인 부탁(문구 복사만) */
     'failed-more': 1, 'ask-family-note': 1, 'thanks-hide': 1,
     /* v6.7 공유 장치 안내 숨기기 (이 기기에만) */
-    'share-hide': 1
+    'share-hide': 1,
+    /* v6.8 홈 화면 추가 띠 */
+    'a2hs-go': 1, 'a2hs-off': 1
   };
   /* v6.5 요양보호사 링크로는 막는 동작 — 성함·약 설정 저장, 쉬는 기간, 초대 기한, 방 초기화 */
   var CG_FAMILY_ONLY = { savecfg: 1, 'pause-save': 1, 'pause-off': 1, 'invite-exp': 1, 'room-purge': 1 };
@@ -2917,6 +2919,30 @@
       '<button type="button" class="nb-b" data-a="open-browser">브라우저로</button>' +
       '<button type="button" class="nb-x" data-a="inapp-off" aria-label="안내 닫기">✕</button></div>';
   }
+  /* v6.8 홈 화면 추가 띠 (화면 맨 아래 고정) — 설치 안 한 폰에서만, [✕]는 14일 동안 숨김.
+     아이폰은 홈 화면에 추가한 앱에서만 웹 푸시가 옵니다(iOS 16.4+). 안드로이드는 추가 없이도 오므로 '앱처럼'만 말합니다.
+     어르신 화면·데모 방·카톡 안 브라우저(위 띠가 따로 안내)·PC에는 띄우지 않습니다. */
+  function a2hsAndroid() { try { return /Android/i.test(navigator.userAgent || ''); } catch (e) { return false; } }
+  function a2hsWanted() {
+    if (App.standalone || App.inApp) return false;
+    if (!App.ios && !a2hsAndroid()) return false;
+    if (App.room && (App.mode === 'senior' || Sync.room === DEMO_ROOM)) return false;
+    if (lsGet('ansim:a2hs:done') === '1') return false;
+    var off = Number(lsGet('ansim:a2hs:off') || 0);
+    return !(off && Date.now() - off < 14 * 864e5);
+  }
+  function a2hsBar() {
+    if (!a2hsWanted()) return '';
+    /* 360px 폰에서 어중간하게 끊기지 않게 두 줄로 나눠 둡니다 */
+    var txt = App.ios ? '홈 화면에 추가해야<br><b>알림이 와요</b>' : '홈 화면에 추가하면<br><b>앱처럼 바로 열려요</b>';
+    var btn = (App.ios || !App.bip) ? '방법' : '추가';
+    return '<div class="a2hs-sp" aria-hidden="true"></div>' +
+      '<div class="a2hs" role="region" aria-label="홈 화면에 추가">' +
+        '<span class="a2hs-i" aria-hidden="true">📲</span><span class="a2hs-t">' + txt + '</span>' +
+        '<button type="button" class="a2hs-b" data-a="a2hs-go">' + btn + '</button>' +
+        '<button type="button" class="a2hs-x" data-a="a2hs-off" aria-label="홈 화면 추가 안내 닫기">✕</button>' +
+      '</div>';
+  }
   /* v4.7 — 서버 응답의 Date 헤더로 기기 시계를 점검합니다 (1일 이상 차이 때만 안내) */
   function noteServerTime(dateStr) {
     if (!dateStr) return;
@@ -3152,7 +3178,7 @@
     }
     if (!App.room) {
       $('#app').innerHTML = App.consentOpen ? renderConsent()
-        : (App.phDone ? renderPharmacyDone() : (App.pharm ? renderPharmacy() : renderLanding()));
+        : (App.phDone ? renderPharmacyDone() : (App.pharm ? renderPharmacy() : renderLanding() + a2hsBar()));
       updateSyncChip();
       return;
     }
@@ -3197,7 +3223,7 @@
     var active = document.activeElement;
     var keep = active && active.id ? { id: active.id, val: active.value, pos: active.selectionStart } : null;
     $('#app').innerHTML = App.mode === 'senior' ? renderSenior(st)
-      : (App.mode === 'family' || App.mode === 'view') ? renderFamily(st) : renderCaregiver(st);
+      : ((App.mode === 'family' || App.mode === 'view') ? renderFamily(st) : renderCaregiver(st)) + a2hsBar();
     /* v6.5 자녀 5-4 켜고 끄는 스위치는 '스위치'로 읽히게 — 이름은 고정("아침 복약"), 상태는 aria-checked */
     try {
       Array.prototype.forEach.call(document.querySelectorAll('#app button.switch[aria-pressed]'), function (b) {
@@ -9236,6 +9262,28 @@
     if (a === 'sw-refresh') { location.reload(); return; }
     if (a === 'sw-off') { App.swOff = true; render(); return; }
     if (a === 'inapp-off') { App.inAppOff = true; render(); return; }
+    if (a === 'a2hs-off') {
+      lsSet('ansim:a2hs:off', String(Date.now()));
+      toast('닫았어요 — 2주 뒤에 다시 알려 드려요');
+      render();
+      return;
+    }
+    if (a === 'a2hs-go') {
+      if (App.bip && !App.ios) {
+        var bipEv = App.bip;
+        App.bip = null;
+        try {
+          bipEv.prompt();
+          var bipRes = await bipEv.userChoice;
+          if (bipRes && bipRes.outcome === 'accepted') lsSet('ansim:a2hs:done', '1');
+        } catch (eBip) {}
+        render();
+        return;
+      }
+      if (App.ios) { openPushGuide(); return; }
+      toast('크롬: 오른쪽 위 ⋮ → 홈 화면에 추가 · 삼성 인터넷: 아래 ≡ → 현재 페이지 추가', 7000);
+      return;
+    }
     if (a === 'skew-off') { App.skewOff = true; render(); return; }
     if (a === 'stale-off') { App.staleOff = true; render(); return; }
     if (a === 'keep-alive') {
@@ -11768,9 +11816,10 @@
   function deviceGuideBanner(st) {
     if (Sync.room === DEMO_ROOM) return '';
     if (App.guideOff) return '';
-    var ios = App.ios && !App.standalone;
-    var sam = /Samsung|SM-|Galaxy/i.test(navigator.userAgent || '');
-    if (!ios && !sam) return '';
+    /* v6.8 아이폰 '홈 화면에 추가' 안내는 화면 맨 아래 띠(a2hsBar)가 맡습니다 — 같은 말 두 번 안 하게 여기선 뺌 */
+    var ios = false;
+    var sam = /Samsung|SM-|Galaxy/i.test(navigator.userAgent || '') && !App.ios;
+    if (!sam) return '';
     if (lsGet(devKey('guideok'))) return '';
     return '<div class="card dev-guide"><h3>' + (ios ? '📲 아이폰은 홈 화면에 추가해야 알림이 와요' : '🔋 갤럭시는 절전 예외를 켜야 알림이 와요') + '</h3>' +
       '<div class="dg-s">' + (ios
@@ -12786,6 +12835,21 @@
     App.inApp = ui.inApp;
     App.ios = ui.ios;
     App.standalone = ui.standalone;
+    /* v6.8 안드로이드 크롬·삼성 인터넷이 '설치 가능' 신호를 주면 띠의 [추가] 버튼으로 바로 설치 창을 엽니다 */
+    try {
+      window.addEventListener('beforeinstallprompt', function (ev) {
+        ev.preventDefault();
+        App.bip = ev;
+        /* 다시 그리지 않고 버튼 글자만 바꿉니다 (입력 중인 글이 지워지지 않게) */
+        var ab = document.querySelector('.a2hs-b');
+        if (ab && !App.ios) ab.textContent = '추가';
+      });
+      window.addEventListener('appinstalled', function () {
+        lsSet('ansim:a2hs:done', '1');
+        App.bip = null;
+        render();
+      });
+    } catch (eA2) {}
     /* v5.9 추천 링크(?ref=) — 누가 소개했는지 저장 */
     refFromUrl();
     /* v5.9 잠금 화면 알림을 받으면 이 폰에 이력으로 남깁니다 (서비스 워커가 보내 준 신호) */

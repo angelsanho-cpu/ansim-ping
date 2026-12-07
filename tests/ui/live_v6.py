@@ -186,7 +186,7 @@ with sync_playwright() as p:
     seed(p8, 'livev6dg01', ops3)
     p8.goto(LIVE + '/index.html?room=livev6dg01&mode=family', wait_until='load')
     p8.wait_for_timeout(1400)
-    check('라이브 아이폰: 홈 화면 안내 카드', p8.is_visible('.dev-guide'))
+    check('라이브 아이폰: 홈 화면 추가 띠 (v6.8)', p8.is_visible('.a2hs'))
     shot(p8, '12-ios-device-guide.png')
 
     # 10) 암호화 백업 두 번 입력
