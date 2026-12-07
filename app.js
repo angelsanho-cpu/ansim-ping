@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.9.0';
+  var BUILD = 'v6.9.1';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -8346,7 +8346,9 @@
   /* ---- v6.9 부모님 약 목록 — 병원별 정리 · 일반약 · 바뀐 약 알림 · 냉장고 시간표 · 진료 때 물어볼 질문 ----
      원칙: 앱은 약을 판단하지 않습니다. 가족이 적은 내용(받은 곳·일반약·분류)으로 '질문'만 골라 드립니다. */
   var DRUG_WHEN = [['am', '🌅 아침'], ['noon', '☀️ 점심'], ['pm', '🌙 저녁'], ['bed', '🛏 자기 전'], ['prn', '🕒 필요할 때']];
-  var DRUG_CATS = [['', '고르지 않음'], ['cold', '감기약·콧물약'], ['sleep', '수면제·수면유도제'], ['pain', '진통제·소염제'], ['stomach', '위장약'], ['etc', '그 밖의 약']];
+  var DRUG_CATS = [['', '고르지 않음'], ['cold', '감기약·콧물약'], ['sleep', '수면제·수면유도제'], ['pain', '진통제·소염제·파스'], ['stomach', '위장약·소화제'], ['supp', '영양제'], ['etc', '그 밖의 약']];
+  /* v6.9.1 약사 확인 — 약국에서 산 일반약(영양제·파스·소화제·감기약)은 심평원 조제 내역에 나오지 않습니다 */
+  var OTC_NOTE = '약국에서 산 영양제·파스·소화제·감기약 같은 일반약은 심평원 조제 내역에 나오지 않아요';
   var HIRA_URL = 'https://www.hira.or.kr/';
   function drugWhenIds() { return DRUG_WHEN.map(function (w) { return w[0]; }); }
   function drugClean(v) {
@@ -8419,10 +8421,10 @@
     var otcAny = ds.filter(function (d) { return d.otc; });
     var n = drugRegularN(st);
     if (hs.length >= 2) q.push({ q: '다른 병원에서 받은 약도 함께 보여 드릴게요. 겹치거나 같이 먹으면 안 되는 약이 있을까요?', why: '처방받은 곳이 ' + hs.length + '곳이에요 (' + hs.slice(0, 3).join(' · ') + (hs.length > 3 ? ' 외' : '') + ')' });
-    if (otcCold.length) q.push({ q: '약국에서 산 감기약(' + otcCold.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')을 지금 약과 같이 드셔도 될까요?', why: '처방 없이 산 일반약은 병원·심평원 조제 내역에 나오지 않을 수 있어요' });
+    if (otcCold.length) q.push({ q: '약국에서 산 감기약(' + otcCold.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')을 지금 약과 같이 드셔도 될까요?', why: OTC_NOTE + ' — 의사가 모를 수 있어요' });
     if (sleep.length) q.push({ q: '자기 전에 드시는 수면제·수면유도제(' + sleep.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')가 어르신께 맞는지, 넘어질 걱정은 없는지 여쭤봐도 될까요?', why: '수면을 돕는 약은 어르신 낙상과 관련이 있어 의료진과 함께 확인하는 게 좋아요' });
     if (otcPain.length) q.push({ q: '따로 사서 드시는 진통제(' + otcPain.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')를 하루 몇 번까지 드셔도 될까요?', why: '일반약 진통제도 지금 드시는 약과 함께 확인해 두면 좋아요' });
-    if (otcAny.length && !otcCold.length && !otcPain.length) q.push({ q: '약국에서 산 약(' + otcAny.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')도 같이 드셔도 될까요?', why: '처방 없이 산 일반약은 의료진이 모를 수 있어요' });
+    if (otcAny.length && !otcCold.length && !otcPain.length) q.push({ q: '약국에서 산 약(' + otcAny.map(function (d) { return d.name; }).slice(0, 2).join(', ') + ')도 같이 드셔도 될까요?', why: OTC_NOTE + ' — 의사가 모를 수 있어요' });
     if (n >= 5) q.push({ q: '지금 드시는 약이 ' + n + '가지예요. 모두 계속 필요한 약인지, 줄여도 되는 약이 있는지 여쭤봐도 될까요?', why: '약 이름 기준 ' + n + '가지 (필요할 때만 먹는 약 제외)' });
     return q;
   }
@@ -8451,7 +8453,7 @@
     var hs = drugHosps(st);
     var html = '<div class="card drug-card" id="drugCard"><h3>💊 부모님 약 목록<span class="side">' + ds.length + '개' + (hs.length ? ' · 병원 ' + hs.length + '곳' : '') + '</span></h3>';
     if (!ds.length) {
-      html += '<div class="empty">약 봉투를 보면서 <b>약 이름</b>과 <b>받은 병원</b>을 적어 두세요.<br>진료 요약서에 병원별로 정리되고, 가족 모두 같은 목록을 봐요.</div>';
+      html += '<div class="empty">약 봉투를 보면서 <b>약 이름</b>과 <b>받은 병원</b>을 적어 두세요.<br>진료 요약서에 병원별로 정리되고, 가족 모두 같은 목록을 봐요.<br>약국에서 산 영양제·파스·소화제·감기약도 함께 적어 주세요 (심평원 조제 내역에 나오지 않아요).</div>';
     } else {
       drugGroups(st).forEach(function (g) {
         html += '<div class="dg"><div class="dg-h">' + esc(g.title) + '<span>' + g.list.length + '개</span></div>' +
@@ -8478,7 +8480,8 @@
     }
     html += polyCard(st);
     html += '<div class="footnote" style="text-align:left;margin-top:8px">처방받아 조제한 약은 건강보험심사평가원 <b>‘내가 먹는 약! 한눈에’</b>에서 최근 1년 내역을 볼 수 있어요 (본인 인증). ' +
-      '<a href="' + HIRA_URL + '" target="_blank" rel="noopener">심평원 열기</a></div>';
+      '<a href="' + HIRA_URL + '" target="_blank" rel="noopener">심평원 열기</a>' +
+      '<br>🛒 ' + OTC_NOTE + ' — <b>여기에 따로 적어 두세요.</b></div>';
     return html + '</div>';
   }
   /* 다른 가족 폰에서 약 목록이 바뀌면 오늘 화면 위에 한 줄 */
@@ -8586,7 +8589,7 @@
             var on = (o[0] === '1') === !!f.otc;
             return '<button type="button" class="' + (on ? 'on' : '') + '" data-a="drug-otc" data-v="' + o[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + o[1] + '</button>';
           }).join('') + '</div></div>' +
-        (f.otc ? '' :
+        (f.otc ? '<div class="dg-otc-note">🛒 ' + OTC_NOTE + '. 그래서 여기 적어 두면 진료 때 큰 도움이 돼요.</div>' :
           '<label class="field"><span class="lab">받은 병원 (선택)</span>' +
             '<input id="drugHosp" type="text" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="예: 서울내과" value="' + esc(f.hosp) + '"></label>' +
           (hs.length ? '<div class="chips">' + hs.map(function (h) {
