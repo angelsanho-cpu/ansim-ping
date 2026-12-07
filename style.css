@@ -3401,3 +3401,30 @@ body.dark .share-foot a{color:#34D399}
 .ho-time,.ho-collapsed .ho-cv b{font-size:14px}
 .ps-packs button{font-size:14px}
 .wk-card .wk-top span{font-size:14px}
+
+/* ---------- v6.7.4 14px 미만 보조 글씨 정리 (인쇄물·차트 축은 그대로) ---------- */
+.sh-tabs button{font-size:14px}
+.sh-role span{font-size:14px}
+.sh-qr-cap{font-size:14px}
+.sh-g-row{font-size:14px}
+.sh-g-tip{font-size:14px}
+.cs-chk span i{font-size:14px}
+.cs-note{font-size:14px}
+.sup-add{font-size:14px}
+.miss-callout .mc-note{font-size:14px}
+.footnote{font-size:14px}
+.ho-close{font-size:14px;min-height:44px}
+.pg-q,.pg-b span,.pg-t2{font-size:14px}
+.ho-saved{font-size:14px}
+.pg-auto,.pg-note{font-size:14px}
+
+.rc-sub{font-size:14px}
+.land-ver{font-size:14px}
+
+.land-note{font-size:14px}
+.ob-n{font-size:14px}
+.ob-t small{font-size:14px}
+.ob-b{font-size:14px;min-height:44px}
+.ob-tip{font-size:14px}
+
+.view-only{font-size:14px}

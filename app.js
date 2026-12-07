@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.7.3';
+  var BUILD = 'v6.7.4';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2575,6 +2575,13 @@
         if (self.ops.size) return;
         /* 링크(?k=)로 들어왔는데 방이 비어 있으면 = 삭제됐거나 잘못된 링크 → 새 방을 만들지 않습니다 */
         if (App.k) return;
+        /* v6.7.3 열쇠 없는 방 주소인데 서버에 그 방이 없을 때 — 이 기기에 새 방을 만들어
+           '부모님 방'처럼 보이게 하지 않고, '방을 찾지 못했어요' 안내를 보여 줍니다.
+           (새로 시작하기는 기록을 먼저 만든 뒤 이동하므로 여기에 오지 않습니다) */
+        if (self.adapter === 'supabase' && self.settled && self.probeState === '' && self.roomExists === false) {
+          self.changed();
+          return;
+        }
         var t = Date.now();
         var cfg = clone(DEFAULT_CONFIG);
         cfg.tokens = { s: randToken(10), c: randToken(10), f: randToken(10), v: randToken(10) };

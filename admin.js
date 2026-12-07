@@ -103,7 +103,7 @@
       '<label class="fld"><span>관리자 비밀번호</span>' +
         '<input id="pw" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="비밀번호" autofocus></label>' +
       '<button type="button" class="btn primary" style="width:100%" id="loginBtn"' + (S.loading ? ' disabled' : '') + '>' + (S.loading ? '확인 중…' : '열기') + '</button>' +
-      '<p style="margin-top:14px;font-size:13px" class="muted">로그인은 2시간 동안 유지되고, 새로고침하면 다시 물어봅니다.</p>' +
+      '<p style="margin-top:14px;font-size:14px" class="muted">로그인은 2시간 동안 유지되고, 새로고침하면 다시 물어봅니다.</p>' +
     '</div>';
   }
 
