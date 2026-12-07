@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.8';
+  var BUILD = 'v6.8.1';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2955,12 +2955,21 @@
      어르신 화면·데모 방·카톡 안 브라우저(위 띠가 따로 안내)·PC에는 띄우지 않습니다. */
   function a2hsAndroid() { try { return /Android/i.test(navigator.userAgent || ''); } catch (e) { return false; } }
   function a2hsWanted() {
-    if (App.standalone || App.inApp) return false;
+    if (App.standalone || App.inApp || App.a2hsPending) return false;
     if (!App.ios && !a2hsAndroid()) return false;
     if (App.room && (App.mode === 'senior' || Sync.room === DEMO_ROOM)) return false;
     if (lsGet('ansim:a2hs:done') === '1') return false;
     var off = Number(lsGet('ansim:a2hs:off') || 0);
     return !(off && Date.now() - off < 14 * 864e5);
+  }
+  /* v6.8.1 설정 → 이 기기: 띠를 [✕]로 닫았어도 언제든 설치할 수 있게. 설치하면 사라짐 */
+  function a2hsRow() {
+    if (App.standalone || App.inApp) return '';   /* 설치가 실패했을 때 다시 시도할 곳이라 설치 중에도 남겨 둡니다 */
+    if (!App.ios && !a2hsAndroid()) return '';
+    if (lsGet('ansim:a2hs:done') === '1') return '';
+    return '<div class="row-line a2hs-row"><span class="r-lab">📲 홈 화면에 추가<small class="r-sub">' +
+        (App.ios ? '아이폰은 추가해야 알림이 와요' : '앱처럼 주소창 없이 바로 열려요') + '</small></span>' +
+      '<button type="button" class="btn-ghost bl-btn" data-a="a2hs-go">' + ((App.ios || !App.bip) ? '방법' : '추가') + '</button></div>';
   }
   function a2hsBar() {
     if (!a2hsWanted()) return '';
@@ -7184,6 +7193,7 @@
   function settingsDisplay() {
     var bl = bigLevel();
     return '<div class="card"><h3>📱 이 기기 화면<span class="side">이 폰에만</span></h3>' +
+      a2hsRow() +
       '<div class="row-line"><span class="r-lab">🔍 글씨 크기<small class="r-sub">' + (bl === 2 ? '아주 크게' : bl === 1 ? '크게' : '보통') + ' · 누를 때마다 바뀜</small></span>' +
         '<button type="button" class="btn-ghost bl-btn" data-a="big-cycle" aria-label="글씨 크기 바꾸기">' + (bl === 2 ? '아주 크게' : bl === 1 ? '크게' : '보통') + '</button></div>' +
       '<div class="row-line"><span class="r-lab">🌙 다크 모드<small class="r-sub">밤에 화면이 덜 밝게</small></span>' +
@@ -9343,7 +9353,12 @@
         try {
           bipEv.prompt();
           var bipRes = await bipEv.userChoice;
-          if (bipRes && bipRes.outcome === 'accepted') lsSet('ansim:a2hs:done', '1');
+          /* v6.8.1 [설치]를 눌러도 폰에서 설치가 실패할 수 있습니다('웹 앱을 설치할 수 없음').
+             그래서 '설치 끝'은 appinstalled 신호(실제 설치 완료)로만 기억하고, 여기선 이번에 연 동안만 숨깁니다 */
+          if (bipRes && bipRes.outcome === 'accepted') {
+            App.a2hsPending = true;
+            toast('설치 중이에요 — 홈 화면에 안심핑 아이콘이 생기면 그걸로 열어 주세요', 6000);
+          }
         } catch (eBip) {}
         render();
         return;
@@ -12926,8 +12941,7 @@
         ev.preventDefault();
         App.bip = ev;
         /* 다시 그리지 않고 버튼 글자만 바꿉니다 (입력 중인 글이 지워지지 않게) */
-        var ab = document.querySelector('.a2hs-b');
-        if (ab && !App.ios) ab.textContent = '추가';
+        if (!App.ios) Array.prototype.forEach.call(document.querySelectorAll('.a2hs-b, .a2hs-row .bl-btn'), function (ab) { ab.textContent = '추가'; });
       });
       window.addEventListener('appinstalled', function () {
         lsSet('ansim:a2hs:done', '1');
