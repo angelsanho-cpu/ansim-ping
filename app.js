@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.7.6';
+  var BUILD = 'v6.7.7';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2304,6 +2304,8 @@
     /* 증분 동기화 — 마지막으로 받은 seq 이후 것만 */
     pullSupa: async function () {
       if (this.apiMode !== 'rpc') return false;
+      /* v6.7.7 서버가 이 열쇠를 거절한 것으로 확인됐으면 다시 부르지 않습니다 (401 반복 방지) */
+      if (this.tokenMismatch) return true;
       /* v6.7.2 아직 서버에 등록되지 않은 새 방 — 등록 전 pull 은 401 이 정상이라 부르지 않습니다 */
       if (!this.roomExists) return true;
       var rr = await this.callRpc('ansim_pull', {
