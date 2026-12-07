@@ -231,8 +231,14 @@
     return out;
   }
 
+  /* v6.8.3 작심 교차 점검 — '하루'는 서울 시간으로 셉니다. 해외(미국 등)에 사는 가족 폰이
+     자기 나라 날짜를 '오늘'로 써서 서울에서 한 오늘 체크가 안 보이던 결함.
+     한국 시간 폰에서는 보정값이 0이라 동작이 그대로입니다. */
+  function kOffAt(t) { try { return (540 + new Date(t).getTimezoneOffset()) * 60000; } catch (e) { return 0; } }
+  function kNow() { var t = Date.now(); return new Date(t + kOffAt(t)); }
+  function kd(x) { var t = new Date(x).getTime(); return isNaN(t) ? new Date(x) : new Date(t + kOffAt(t)); }
   function dayKey(d) {
-    d = d || new Date();
+    d = d || kNow();
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
   function parseDay(k) {
@@ -252,7 +258,7 @@
     return pad(d.getMonth() + 1) + '/' + pad(d.getDate());
   }
   function fmtHM(ts) {
-    var d = new Date(ts);
+    var d = kd(ts);
     return pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
   function esc(s) {
@@ -265,9 +271,9 @@
   /* 오늘 체크 탭에서 지금 보고 있는 날짜 (기본: 오늘) */
   function curDay() { return (App && App.viewDay) || dayKey(); }
   function dayStamp(k, hh, mm) {
-    var d = parseDay(k), now = new Date();
+    var d = parseDay(k), now = kNow();
     d.setHours(hh == null ? now.getHours() : hh, mm == null ? now.getMinutes() : mm, 0, 0);
-    return d.getTime();
+    return d.getTime() - kOffAt(d.getTime());   /* 서울 벽시계 시각 → 실제 시각 (한국 폰은 0) */
   }
   /* 과거 날짜를 보완 기록할 때는 그 날짜 안의 시각으로 남깁니다 (복약은 해당 시간대) */
   function opStamp(k, slotId) {
@@ -1195,7 +1201,7 @@
   }
   function slotStartMin(cfg, sid) { var hm = slotHM(cfg, sid); return hm.h * 60 + hm.m; }
   function slotClock(cfg, sid) { var hm = slotHM(cfg, sid); return pad(hm.h) + ':' + pad(hm.m); }
-  function nowMins() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+  function nowMins() { var d = kNow(); return d.getHours() * 60 + d.getMinutes(); }
   /* v4.7 지난 약 표시 — 지금 / 조금 지남 / N시간 지남 (요양보호사·자녀 화면) */
   function slotState(cfg, sid) {
     var diff = nowMins() - slotStartMin(cfg, sid);
@@ -1292,7 +1298,7 @@
 
   /* ---------------- 사진으로 찾는 약 · 월간 복용 횟수 ---------------- */
   function monthKeyOf(ts) {
-    var d = new Date(ts);
+    var d = kd(ts);
     return d.getFullYear() + '-' + pad(d.getMonth() + 1);
   }
   function findMed(st, mid) {
@@ -1313,7 +1319,7 @@
     var cut = now - 30 * 864e5;
     var s = { today: 0, month: 0, prev: 0, d30: 0, total: list.length, last: 0 };
     list.forEach(function (ts) {
-      if (dayKey(new Date(ts)) === dk) s.today++;
+      if (dayKey(kd(ts)) === dk) s.today++;
       var k = monthKeyOf(ts);
       if (k === mk) s.month++; else if (k === pk) s.prev++;
       if (ts >= cut) s.d30++;
@@ -1352,14 +1358,14 @@
       : 'mg/dL · 혈당' + (x.when ? ' (' + x.when + ')' : '');
   }
   function vitalIco(x) { return x.kind === 'bp' ? '🩺' : '🩸'; }
-  function nowHM() { var d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function nowHM() { var d = kNow(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   /* 그 날짜에 잰 혈압·혈당 — 최근 시각이 위 */
   function vitalRecsOfDay(st, day) {
-    return st.vitals.filter(function (x) { return x.t && dayKey(new Date(x.t)) === day; })
+    return st.vitals.filter(function (x) { return x.t && dayKey(kd(x.t)) === day; })
       .sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
   }
   /* 이 기기 기준으로 그 기록을 적은/고친 시각을 보여 줄 때 쓰는 날짜 */
-  function vitalDay(x) { return x.t ? dayKey(new Date(x.t)) : dayKey(); }
+  function vitalDay(x) { return x.t ? dayKey(kd(x.t)) : dayKey(); }
 
   /* 지금 시간대에 해당하는 복약 칸 — v4.7: 첫 약 시간 30분 전보다 이르면 null
      (새벽 2시에 "지금 드실 아침약"이 뜨고, 누르면 아침약이 02:15로 기록되던 문제) */
@@ -1473,7 +1479,7 @@
       var lateTxt = '';
       try {
         if (op.v && op.t && !op.bf && st.cfg.slots[op.slot]) {
-          var lt = new Date(op.t), lm = lt.getHours() * 60 + lt.getMinutes();
+          var lt = kd(op.t), lm = lt.getHours() * 60 + lt.getMinutes();
           var sameDay = !op.date || dayKey(lt) === op.date;
           if (!sameDay || lm - slotStartMin(st.cfg, op.slot) >= 120) lateTxt = ' · 늦게 기록 (예정 ' + slotClock(st.cfg, op.slot) + ')';
         }
@@ -1917,7 +1923,7 @@
       ['v3-take-p2', 'demo-pain', demoAt(4, 11, 0)],
       ['v3-take-p3', 'demo-pain', demoAt(9, 16, 30)]
     ].forEach(function (x) {
-      list.push({ id: x[0], t: x[2], k: 'medtake', date: dayKey(new Date(x[2])), mid: x[1], delta: 1 });
+      list.push({ id: x[0], t: x[2], k: 'medtake', date: dayKey(kd(x[2])), mid: x[1], delta: 1 });
     });
     /* v4.7 — 오늘 아침약 1건(07/60, 08:10). 자녀·요양보호사 첫 화면이 0/4가 아니라 실제처럼 보입니다
        v6.5 자녀 T23·[79] 아직 08:10 전이면(새벽 체험) 미래 기록을 넣지 않습니다 */
@@ -1929,7 +1935,7 @@
       demoSlots.forEach(function (s, si) {
         if ((dAgo === 3 && s[0] === 'bed') || (dAgo === 5 && s[0] === 'lunch')) return;   /* 놓친 약 2번 */
         var tt = demoAt(dAgo, s[1], s[2] + ((dAgo * 7 + si * 3) % 17));
-        var rec = { id: 'v65-demo-' + dAgo + '-' + s[0], t: tt, k: 'slot', date: dayKey(new Date(tt)), slot: s[0], v: true, by: si % 2 ? 'senior' : 'caregiver' };
+        var rec = { id: 'v65-demo-' + dAgo + '-' + s[0], t: tt, k: 'slot', date: dayKey(kd(tt)), slot: s[0], v: true, by: si % 2 ? 'senior' : 'caregiver' };
         if (dAgo === 2 && s[0] === 'dinner') { rec.v = 'skip'; rec.reason = '속이 안 좋으심'; }
         list.push(rec);
       });
@@ -1945,7 +1951,7 @@
       ['v3-bp-4', demoMonthAt(1, 27, 9, 30), { kind: 'bp', sys: 129, dia: 83 }],
       ['v3-bp-5', Math.min(demoMonthAt(0, 2, 9, 45), demoAt(1, 9, 45)), { kind: 'bp', sys: 126, dia: 81 }]   /* v6.5 자녀 T75 00:45 → 09:45 */
     ].forEach(function (x) {
-      list.push(Object.assign({ id: x[0], t: x[1], k: 'vital', date: dayKey(new Date(x[1])) }, x[2]));
+      list.push(Object.assign({ id: x[0], t: x[1], k: 'vital', date: dayKey(kd(x[1])) }, x[2]));
     });
     list.forEach(function (op) { if (!Sync.ops.has(op.id)) Sync.send(op); });
     seedDemoSchedule();
@@ -3445,7 +3451,7 @@
         html += '<div class="mr-row">' +
           '<button type="button" class="mr-open' + (r.id === Sync.room ? ' cur' : '') + '" data-a="open-room" data-v="' + esc(r.id) + '">' +
             '<b>' + esc(r.elder ? r.elder + ' 어르신' : '이름 없는 방') + (r.id === Sync.room ? ' · 지금' : '') + '</b>' +
-            '<span>방 ' + esc(r.id) + (r.last ? ' · ' + fmtShort(dayKey(new Date(r.last))) + ' 사용' : '') + '</span>' +
+            '<span>방 ' + esc(r.id) + (r.last ? ' · ' + fmtShort(dayKey(kd(r.last))) + ' 사용' : '') + '</span>' +
           '</button>' +
           '<button type="button" class="mr-x" data-a="room-forget" data-v="' + esc(r.id) + '" aria-label="' + esc((r.elder ? r.elder + ' 어르신 방' : '이름 없는 방 ' + String(r.id).slice(-4)) + ' 목록에서 지우기') + '">✕</button>' +
         '</div>';
@@ -3468,7 +3474,7 @@
         '<div class="elder-date">' + (isToday ? fmtLong(day) + ' · ' + suffix : fmtDay(day) + ' · ' + suffix + ' · 지난 날짜') + '</div>';
     var badges = [];
     /* v5.5 오늘 일정은 시각 순으로, 이미 지난 일정은 흐리게 '지남' 표시 — 누르면 일정 탭으로 */
-    var nowHMs = isToday ? pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()) : '';
+    var nowHMs = isToday ? nowHM() : '';
     st.sched && schedForDay(st, day)
       .sort(function (a, b) { return String(a.time || '').localeCompare(String(b.time || '')); })
       .forEach(function (s) {
@@ -3525,7 +3531,7 @@
       html += '<div class="mr-row">' +
         '<button type="button" class="mr-open" data-a="open-room" data-v="' + esc(r.id) + '">' +
           '<b>' + esc(r.elder ? r.elder + ' 어르신' : '이름 없는 방') + '</b>' +
-          '<span>방 ' + esc(r.id) + (r.last ? ' · ' + fmtShort(dayKey(new Date(r.last))) + ' 사용' : '') + '</span>' +
+          '<span>방 ' + esc(r.id) + (r.last ? ' · ' + fmtShort(dayKey(kd(r.last))) + ' 사용' : '') + '</span>' +
         '</button>' +
         '<button type="button" class="mr-x" data-a="room-forget" data-v="' + esc(r.id) + '" aria-label="' + esc((r.elder ? r.elder + ' 어르신 방' : '이름 없는 방 ' + String(r.id).slice(-4)) + ' 목록에서 지우기') + '">✕</button>' +
       '</div>';
@@ -3611,7 +3617,7 @@
     list.forEach(function (r) {
       html += '<div class="mr-row"><button type="button" class="mr-open" data-a="open-room" data-v="' + esc(r.room) + '">' +
         '<b>' + esc(r.elder ? r.elder + ' 어르신' : '이름 없는 방') + '</b>' +
-        '<span>방 ' + esc(r.room) + (r.at ? ' · ' + fmtShort(dayKey(new Date(r.at))) + ' 발급' : '') + '</span></button></div>';
+        '<span>방 ' + esc(r.room) + (r.at ? ' · ' + fmtShort(dayKey(kd(r.at))) + ' 발급' : '') + '</span></button></div>';
     });
     return html + '</div></div>';
   }
@@ -3811,7 +3817,7 @@
   }
   /* v6.3 열쇠가 지워진 발급 기록 — 다시 열면 열쇠 없이 이 안내만 보입니다 */
   function renderPharmacyIssued(d) {
-    var when = d.at ? fmtShort(dayKey(new Date(d.at))) + ' ' + fmtHM(d.at) : '';
+    var when = d.at ? fmtShort(dayKey(kd(d.at))) + ' ' + fmtHM(d.at) : '';
     return '<div class="ph-helper">' +
       '<div class="ph-top"><span class="brand">안심핑</span><a class="ph-home" href="./">처음 화면</a></div>' +
       '<h1 class="ph-h1">🗂️ 발급 기록<br><small>' + esc(d.elder || '어르신') + (d.name ? ' · ' + esc(d.name) : '') + '</small></h1>' +
@@ -3910,7 +3916,7 @@
     var msg = parts.join(' ') || String(t.v);
     /* v6.5 C8-12 이 기기에서 닫은 마음은 다시 띄우지 않음 · 어제 것이면 '어제' */
     if (lsGet('ansim:thxhide:' + Sync.room) === String(t.t)) return '';
-    var dk = dayKey(new Date(t.t));
+    var dk = dayKey(kd(t.t));
     var when = dk === dayKey() ? fmtHM(t.t) : (dk === addDays(dayKey(), -1) ? '어제 ' : fmtShort(dk) + ' ') + fmtHM(t.t);
     return '<div class="thanks-banner">' +
       '<span class="tb-ico" aria-hidden="true">' + esc(ico) + '</span>' +
@@ -3928,7 +3934,7 @@
   var THANKS = ['👏 오늘도 감사해요', '💐 고생 많으셨어요'];
   function thanksCard(st) {
     var t = st.thanks;
-    var today = !!(t && t.t && dayKey(new Date(t.t)) === dayKey());
+    var today = !!(t && t.t && dayKey(kd(t.t)) === dayKey());
     var html = '<div class="card thanks"><h3>💌 요양보호사에게 한마디<span class="side">원터치</span></h3>' +
       '<div class="thanks-sub">요양보호사 화면 위에 바로 떠요.</div>' +   /* v6.5 자녀 2-11·[80]·T82 세 문장 → 한 줄 */
       '<div class="thanks-btns">' + THANKS.map(function (v) {
@@ -3936,7 +3942,7 @@
       }).join('') + '</div>';
     if (t && t.t) {
       html += '<div class="thanks-last">' + (today ? '오늘 보낸 마음' : '마지막으로 보낸 마음') + ' · ' + esc(t.v) + ' · ' +
-        (today ? fmtHM(t.t) : fmtShort(dayKey(new Date(t.t)))) + '</div>';
+        (today ? fmtHM(t.t) : fmtShort(dayKey(kd(t.t)))) + '</div>';
     }
     return html + '</div>';
   }
@@ -4390,15 +4396,15 @@
       if (d && (Object.keys(d.slots || {}).length || Object.keys(d.prn || {}).length || d.mood ||
         (d.chips && d.chips.length) || d.memo || d.handover || Object.keys(d.tasks || {}).length)) cand.push(k);
     });
-    ((st && st.vitals) || []).forEach(function (x) { if (x.t) cand.push(dayKey(new Date(x.t))); });
+    ((st && st.vitals) || []).forEach(function (x) { if (x.t) cand.push(dayKey(kd(x.t))); });
     Object.keys((st && st.medTakes) || {}).forEach(function (mid) {
-      (st.medTakes[mid] || []).forEach(function (ts) { cand.push(dayKey(new Date(ts))); });
+      (st.medTakes[mid] || []).forEach(function (ts) { cand.push(dayKey(kd(ts))); });
     });
-    ((st && st.pouchLog) || []).forEach(function (e) { if (e.at) cand.push(dayKey(new Date(e.at))); });
+    ((st && st.pouchLog) || []).forEach(function (e) { if (e.at) cand.push(dayKey(kd(e.at))); });
     (st && st.sched || []).forEach(function (s) { if (s.date) cand.push(s.date); });
     var firstOp = null;
     Sync.ops.forEach(function (o) { if (o && o.t && o.k !== 'purge' && (!firstOp || o.t < firstOp)) firstOp = o.t; });
-    if (firstOp) cand.push(dayKey(new Date(firstOp)));
+    if (firstOp) cand.push(dayKey(kd(firstOp)));
     cand = cand.filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= dayKey(); });
     if (!cand.length) return dayKey();
     cand.sort();
@@ -4417,7 +4423,7 @@
     Sync.ops.forEach(function (o) {
       if (o && o.k === 'config' && o.v && o.v.slots && o.t && (!firstCfg || o.t < firstCfg)) firstCfg = o.t;
     });
-    if (firstCfg) cand.push(dayKey(new Date(firstCfg)));
+    if (firstCfg) cand.push(dayKey(kd(firstCfg)));
     cand = cand.filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= dayKey(); }).sort();
     return cand.length ? cand[0] : dayKey();
   }
@@ -4448,7 +4454,7 @@
     var onSlots = SLOT_DEF.filter(function (s) { return st.cfg.slots[s.id] && st.cfg.slots[s.id].on; });
     var perSlot = onSlots.map(function (s) { return { id: s.id, ico: s.ico, label: s.label, done: 0, skip: 0, miss: 0, expect: 0 }; });
     var doneAll = 0, expected = 0;
-    var nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    var nowMin = nowMins();
     var doseStart = firstDoseDay(st);
     r.days.forEach(function (k) {
       if (k < doseStart) return;                              /* v5.5 복약 설정 전 날짜는 분모에서 뺌 */
@@ -4689,11 +4695,11 @@
     L.push('');
     if (rep.bp.n) {
       var h = rep.bp.hi, l = rep.bp.lo;
-      L.push('3) 혈압 평균 ' + rep.bp.avgS + '/' + rep.bp.avgD + ' mmHg · 최고 ' + h.sys + '/' + h.dia + ' (' + repDayShort(dayKey(new Date(h.t))) + ') · 최저 ' + l.sys + '/' + l.dia + ' (' + repDayShort(dayKey(new Date(l.t))) + ') · ' + rep.bp.n + '회' + (rep.bp.pn ? ' · 맥박 평균 ' + rep.bp.avgP + '회/분' : ''));
+      L.push('3) 혈압 평균 ' + rep.bp.avgS + '/' + rep.bp.avgD + ' mmHg · 최고 ' + h.sys + '/' + h.dia + ' (' + repDayShort(dayKey(kd(h.t))) + ') · 최저 ' + l.sys + '/' + l.dia + ' (' + repDayShort(dayKey(kd(l.t))) + ') · ' + rep.bp.n + '회' + (rep.bp.pn ? ' · 맥박 평균 ' + rep.bp.avgP + '회/분' : ''));
     } else { L.push('3) 혈압 기록 없음'); }
     if (rep.glu.n) {
       var gh = rep.glu.hi, gl = rep.glu.lo;
-      L.push('   혈당 평균 ' + rep.glu.avg + ' mg/dL · 최고 ' + gh.val + (gh.when || '') + ' (' + repDayShort(dayKey(new Date(gh.t))) + ') · 최저 ' + gl.val + (gl.when || '') + ' (' + repDayShort(dayKey(new Date(gl.t))) + ') · ' + rep.glu.n + '회');
+      L.push('   혈당 평균 ' + rep.glu.avg + ' mg/dL · 최고 ' + gh.val + (gh.when || '') + ' (' + repDayShort(dayKey(kd(gh.t))) + ') · 최저 ' + gl.val + (gl.when || '') + ' (' + repDayShort(dayKey(kd(gl.t))) + ') · ' + rep.glu.n + '회');
     } else { L.push('   혈당 기록 없음'); }
     var etc = [];
     if (rep.caution) etc.push('복약 주의: ' + rep.caution);
@@ -4979,7 +4985,7 @@
     }
     if (lastV) {
       html += '<div class="kv"><span class="k">' + (lastV.kind === 'bp' ? '최근 혈압' : '최근 혈당') + '</span><span class="v">' + vitalText(lastV) +
-        ' <span class="vsub" style="display:inline">' + fmtShort(dayKey(new Date(lastV.t))) + ' ' + fmtHM(lastV.t) + '</span></span></div>';
+        ' <span class="vsub" style="display:inline">' + fmtShort(dayKey(kd(lastV.t))) + ' ' + fmtHM(lastV.t) + '</span></span></div>';
     }
     if (nx && isToday) {
       html += '<div class="kv"><span class="k">다음 일정</span><span class="v">' + schedIco(nx.type) + ' ' + esc(nx.title) + ' ' +
@@ -6475,7 +6481,7 @@
       if (!x) return;
       f.id = x.id;
       f.kind = x.kind === 'glu' ? 'glu' : 'bp';
-      f.day = x.t ? dayKey(new Date(x.t)) : day;
+      f.day = x.t ? dayKey(kd(x.t)) : day;
       f.time = x.t ? fmtHM(x.t) : nowHM();
       f.sys = x.sys != null ? String(x.sys) : '';
       f.dia = x.dia != null ? String(x.dia) : '';
@@ -6696,7 +6702,7 @@
     });
   }
   function vtDayPts(list, conv, limit) {
-    return vtGroup(list, function (t) { return dayKey(new Date(t)); }, conv, limit || 10, fmtShort);
+    return vtGroup(list, function (t) { return dayKey(kd(t)); }, conv, limit || 10, fmtShort);
   }
   function vtMonthPts(list, conv) {
     return vtGroup(list, monthKeyOf, conv, 6, function (k) { return Number(k.slice(5)) + '월'; });
@@ -6926,7 +6932,7 @@
       html += '<div class="footnote" style="text-align:left">이 브라우저·기기에서는 지문·얼굴인식(WebAuthn)을 쓸 수 없어요. 4자리 PIN으로 열어 주세요.</div>';
     } else if (reg) {
       html += '<div class="pin-state">✓ 이 기기에 등록되어 있어요 — 잠금 화면에서 <b>👆 지문·얼굴인식으로 열기</b>를 누르면 됩니다.<br>' +
-        '<span style="color:#5f6b76;font-weight:700">' + esc(reg.dev || '이 기기 지문·얼굴인식') + ' · ' + fmtShort(dayKey(new Date(reg.at || Date.now()))) + ' 등록</span></div>' +
+        '<span style="color:#5f6b76;font-weight:700">' + esc(reg.dev || '이 기기 지문·얼굴인식') + ' · ' + fmtShort(dayKey(kd(reg.at || Date.now()))) + ' 등록</span></div>' +
         '<button type="button" class="btn-danger" style="width:100%;min-height:50px" data-a="bio-off">이 기기 지문 등록 해제</button>';
     } else {
       html += '<button type="button" class="btn-ghost" style="width:100%;min-height:52px" data-a="bio-reg"' + (App.bioBusy ? ' disabled' : '') + '>' +
@@ -7123,7 +7129,7 @@
     var log = (st.rxLog || []).slice(-3).reverse();
     var logHtml = log.length ? '<div class="rx-log">' + log.map(function (x) {
       var lab = { continue: '계속 먹기', extend: '기간 연장', stop: '중단', resume: '다시 시작' }[x.act] || x.act;
-      return '<div>' + (x.at ? fmtShort(dayKey(new Date(x.at))) + ' ' + fmtHM(x.at) : '') + ' · ' + esc(lab) + (x.by ? ' (' + esc(roleName(x.by)) + ')' : '') + '</div>';
+      return '<div>' + (x.at ? fmtShort(dayKey(kd(x.at))) + ' ' + fmtHM(x.at) : '') + ' · ' + esc(lab) + (x.by ? ' (' + esc(roleName(x.by)) + ')' : '') + '</div>';
     }).join('') + '</div>' : '';
     return '<div class="card"><h3>📅 처방 기간 · 가족 한마디<span class="side">' + esc(rxStateText(cfg)) + '</span></h3>' +
       stateRow + stateBtns +
@@ -7229,7 +7235,7 @@
     var hist = App.pushHist;
     var html = '<div class="card"><h3>🔔 알림 상태<span class="side">' + (s.sub ? '이 폰 켜짐' : '이 폰 꺼짐') + '</span></h3>' +
       '<div class="kv"><span class="k">이 폰 구독</span><span class="v">' + (s.sub ? '켜짐' : '꺼짐') + ' · 권한 ' + esc({ granted: '허용됨', denied: '차단됨', 'default': '아직 안 물어봄', unsupported: '지원 안 함' }[s.perm] || s.perm || '—') + '</span></div>' +   /* v6.2 권한 값을 우리말로 */
-      '<div class="kv"><span class="k">마지막으로 받은 알림</span><span class="v">' + (log.length ? fmtShort(dayKey(new Date(log[0].at))) + ' ' + fmtHM(log[0].at) + ' · ' + esc(log[0].title) : '—') + '</span></div>' +
+      '<div class="kv"><span class="k">마지막으로 받은 알림</span><span class="v">' + (log.length ? fmtShort(dayKey(kd(log[0].at))) + ' ' + fmtHM(log[0].at) + ' · ' + esc(log[0].title) : '—') + '</span></div>' +
       (hist && hist.length ? '<div class="kv"><span class="k">서버 발송 기록</span><span class="v">최근 ' + hist.length + '건 · ' + esc(String((hist[0] && (hist[0].slot || hist[0].label)) || '')) + '</span></div>' : '') +
       '<div class="kv"><span class="k">자동 리마인드(서버 정기 확인)</span><span class="v">' + cronStatusLine(st) + '</span></div>' +
       '<div class="btn-row"><button type="button" class="btn-ghost" data-a="push-state-check">서버에 확인</button>' +
@@ -7489,7 +7495,7 @@
     /* v6.5 자녀 2-4·[90]·T90 개발용 숫자(빌드·연결·기록 수·첫 화면)는 [자세히] 안으로, 7-7 서버 연결 문구 */
     html += '<div class="card"><h3>ℹ️ 앱 정보<span class="side">' + BUILD + '</span></h3>' +
       '<div class="kv"><span class="k">마지막 저장</span><span class="v">' + (savedAt ? (savedDays ? savedDays + '일 전' : '오늘') : '—') + ' · 마지막 사용 후 180일이 지나면 정리됩니다</span></div>' +
-      (lc ? '<div class="kv"><span class="k">약 설정 변경</span><span class="v">' + esc(roleName(lc.by)) + ' · ' + fmtShort(dayKey(new Date(lc.t))) + ' ' + fmtHM(lc.t) + '</span></div>' : '') +
+      (lc ? '<div class="kv"><span class="k">약 설정 변경</span><span class="v">' + esc(roleName(lc.by)) + ' · ' + fmtShort(dayKey(kd(lc.t))) + ' ' + fmtHM(lc.t) + '</span></div>' : '') +
       '<div class="kv"><span class="k">서버</span><span class="v">' + (Sync.room === DEMO_ROOM ? '체험 방 (이 기기에만 저장)' : Sync.adapter !== 'supabase' ? '연결 안 됨 · 기록은 이 폰에 보관 중' :
         (Sync.apiMode === 'rpc' ? '연결됨 (서버가 열쇠 확인)' : '연결됨 (기본 저장)')) + '</span></div>' +
       '<div class="kv"><span class="k">요금</span><span class="v">지금은 무료 · 알림 받는 기기는 역할마다 5대까지</span></div>' +   /* v6.5 자녀 9-2·[91]·T91 */
@@ -8353,7 +8359,7 @@
       html += '<div class="empty">처방이 바뀌면 [🆕 처방 변경 · 새 약봉투]로 넘어가고, 지난 약봉투가 여기에 남습니다.</div>';
     } else {
       list.forEach(function (e) {
-        var period = (e.from && e.to) ? fmtShort(e.from) + '~' + fmtShort(e.to) : fmtShort(dayKey(new Date(e.at || Date.now())));
+        var period = (e.from && e.to) ? fmtShort(e.from) + '~' + fmtShort(e.to) : fmtShort(dayKey(kd(e.at || Date.now())));
         html += '<div class="pl-row"><div class="pl-h"><b>' + period + '</b><span>' + e.total + '포 중 ' + (e.done || 0) + '포' + (e.empty ? ' · 다 드심' : '') + '</span></div>' +
           (e.memo ? '<div class="pl-m">' + esc(e.memo) + '</div>' : '') + '</div>';
       });
@@ -8422,13 +8428,13 @@
       if (s.date >= today) return s.date;
       var base = parseDay(s.date).getTime();
       for (var i = 0; i < 400; i++) {
-        var k = dayKey(new Date(base + i * 864e5));
+        var k = dayKey(kd(base + i * 864e5));
         if (k >= today && schedOccursOn(s, k)) return k;
       }
       return s.date;
     };
     var keyOf = function (s) { return effOf(s) + ' ' + (s.time || '99:99'); };
-    var nowKey = today + ' ' + pad(new Date().getHours()) + ':' + pad(new Date().getMinutes());
+    var nowKey = today + ' ' + nowHM();
     var upcoming = st.sched.filter(function (s) { return keyOf(s) >= nowKey || (effOf(s) === today && !s.time); })
       .sort(function (a, b) { return keyOf(a).localeCompare(keyOf(b)); });
     var gone = st.sched.filter(function (s) { return upcoming.indexOf(s) < 0; })
@@ -10473,7 +10479,7 @@
       /* v6.5 어르신 4-08 — 그 밖의 약도 30초 안에는 잘못 누른 기록을 지울 수 있게 */
       var su0 = App.sr;
       if (!su0 || su0.v !== 'done' || su0.mid !== v || Date.now() - (su0.t || 0) > 30000) { App.sr = null; render(); return; }
-      Sync.send({ k: 'medtake', date: dayKey(new Date(su0.t)), mid: v, delta: -1, by: 'senior' });
+      Sync.send({ k: 'medtake', date: dayKey(kd(su0.t)), mid: v, delta: -1, by: 'senior' });
       App.sr = null;
       toast('기록을 지웠어요', 3000);
       render();
@@ -11056,7 +11062,7 @@
     }
     if (a === 'invite-exp') {
       var dv = String(v || '');
-      var expV = dv ? dayKey(new Date(Date.now() + Number(dv) * 864e5)) : '';
+      var expV = dv ? dayKey(kd(Date.now() + Number(dv) * 864e5)) : '';
       Sync.send({ k: 'config', v: { invite: { exp: expV } }, by: roleNow(st) });
       if (App.cfgDraft) App.cfgDraft.invite = { exp: expV };
       toast(expV ? '초대 링크를 ' + fmtShort(expV) + '까지로 정했어요' : '초대 링크 기한을 없앴어요');
@@ -12175,7 +12181,7 @@
     var ev = ((st && st.rxLog) || []).slice().sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
     var out = [], cur = null;
     ev.forEach(function (o) {
-      var act = String(o.act || ''), dk = o.at ? dayKey(new Date(o.at)) : '';
+      var act = String(o.act || ''), dk = o.at ? dayKey(kd(o.at)) : '';
       if (act === 'stop') { if (!cur) cur = { from: /^\d{4}-\d{2}-\d{2}$/.test(String(o.stop || '')) ? String(o.stop) : dk }; }
       else if (cur && (act === 'resume' || act === 'continue' || act === 'extend')) { cur.to = dk; out.push(cur); cur = null; }
     });
@@ -12347,7 +12353,7 @@
   function schedNextOcc(st) {
     var base = parseDay(dayKey()), nowM = nowMins();
     for (var i = 0; i < 60; i++) {
-      var k = dayKey(new Date(base.getTime() + i * 864e5));
+      var k = dayKey(kd(base.getTime() + i * 864e5));
       var list = schedForDay(st, k).slice().sort(function (a, b) { return String(a.time || '99:99').localeCompare(String(b.time || '99:99')); });
       for (var j = 0; j < list.length; j++) {
         var s = list[j];
@@ -12371,7 +12377,7 @@
       return Object.keys(dd.slots || {}).length || Object.keys(dd.prn || {}).length || dd.mood || (dd.chips || []).length || dd.memo;
     }).length;
     var wk = 0, mo = 0;
-    var now = new Date();
+    var now = kNow();
     var wkStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     wkStart.setDate(wkStart.getDate() - ((wkStart.getDay() + 6) % 7));
     Object.keys(st.days).forEach(function (k) {
@@ -12388,8 +12394,8 @@
         '<div class="stat"><b>' + mo + '</b><span>이달 복약 체크</span></div>' +
         '<div class="stat"><b>' + st.events.length.toLocaleString('ko-KR') + '</b><span>전체 기록</span></div>' +
       '</div>' +
-      '<div class="kv"><span class="k">방을 연 날</span><span class="v">' + (first ? fmtShort(dayKey(new Date(first))) : '—') + '</span></div>' +
-      '<div class="kv"><span class="k">마지막 기록</span><span class="v">' + (last ? fmtShort(dayKey(new Date(last))) + ' ' + fmtHM(last) : '—') + '</span></div>' +
+      '<div class="kv"><span class="k">방을 연 날</span><span class="v">' + (first ? fmtShort(dayKey(kd(first))) : '—') + '</span></div>' +
+      '<div class="kv"><span class="k">마지막 기록</span><span class="v">' + (last ? fmtShort(dayKey(kd(last))) + ' ' + fmtHM(last) : '—') + '</span></div>' +
     '</div>';
   }
 
@@ -12409,7 +12415,7 @@
     return '<div class="card"><h3>👀 최근 열람<span class="side">누가·언제</span></h3>' +
       (list.length ? list.map(function (a) {
         return '<div class="kv"><span class="k">' + esc(roleName(a.by)) + (a.dev ? ' · ' + esc(a.dev) : '') + '</span><span class="v">' +
-          fmtShort(dayKey(new Date(a.at))) + ' ' + fmtHM(a.at) + '</span></div>';
+          fmtShort(dayKey(kd(a.at))) + ' ' + fmtHM(a.at) + '</span></div>';
       }).join('') : '<div class="empty">아직 기록이 없어요. 다음에 이 방을 열 때부터 쌓입니다.</div>') +
       '<div class="footnote" style="text-align:left">보기만 한 것도 한 시간에 한 번 남습니다. 성함·기록 내용은 남기지 않아요.</div></div>';
   }
@@ -12751,7 +12757,7 @@
   function worklogRange(st, mode) {
     var today = dayKey();
     if (mode === 'month') {
-      var d = new Date();
+      var d = kNow();
       return { from: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-01', to: today, label: (d.getMonth() + 1) + '월' };
     }
     return { from: addDays(today, -6), to: today, label: '최근 7일' };
@@ -12766,7 +12772,7 @@
     (st.events || []).forEach(function (o) {
       if (!o || o.by !== 'caregiver' || !o.date || o.bf) return;
       var at = o.rt || o.t;
-      if (!at || dayKey(new Date(at)) !== o.date) return;
+      if (!at || dayKey(kd(at)) !== o.date) return;
       var sp = span[o.date] || (span[o.date] = { a: at, b: at });
       if (at < sp.a) sp.a = at;
       if (at > sp.b) sp.b = at;
@@ -12956,7 +12962,7 @@
   function roomBornMinOn(k) {
     var first = roomBornAt();
     if (!first) return -1;
-    var d = new Date(first);
+    var d = kd(first);
     return dayKey(d) === k ? d.getHours() * 60 + d.getMinutes() : -1;
   }
   function roomBornMin() { return roomBornMinOn(dayKey()); }
