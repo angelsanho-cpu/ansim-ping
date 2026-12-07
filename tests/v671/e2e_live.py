@@ -209,6 +209,28 @@ def main():
         click_js(pg, 'savecfg')
         pg.wait_for_timeout(900)
 
+        # ---------- 3b. 약 사진 등록 ----------
+        print('\n[3b] 약 사진 등록')
+        tab(pg, '설정')
+        click_js(pg, 'med-add')
+        opened_med = pg.evaluate("()=>!!document.querySelector('#sheet:not([hidden])')")
+        check('약 사진 등록 창 열림', opened_med)
+        if opened_med:
+            click_js(pg, 'med-save')
+            pg.wait_for_timeout(300)
+            check('빈 이름 저장 거부', '이름을 적어' in pg.inner_text('#toast'), pg.inner_text('#toast'))
+            pg.fill('#medLabel', '저녁 혈압약')
+            click_js(pg, 'med-save')
+            pg.wait_for_timeout(300)
+            check('사진 없이 저장 거부', '사진을 먼저' in pg.inner_text('#toast'), pg.inner_text('#toast'))
+            pg.set_input_files('#medPhoto', '/workspace/repos/ansim-ping/icon-192.png')
+            pg.wait_for_timeout(1200)
+            pg.fill('#medLabel', '저녁 혈압약')
+            click_js(pg, 'med-save')
+            pg.wait_for_timeout(1200)
+            check('약 사진·이름 저장', '약 사진을 저장했어요' in pg.inner_text('#toast'), pg.inner_text('#toast'))
+            check('약 목록에 표시', '저녁 혈압약' in body(pg), '저녁 혈압약' in body(pg))
+
         # ---------- 4. 일정 추가 ----------
         print('\n[4] 일정 추가')
         tab(pg, '일정')
