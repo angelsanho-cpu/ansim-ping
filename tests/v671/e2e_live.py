@@ -152,17 +152,17 @@ def main():
         # ---------- 1. 첫 화면·리소스 ----------
         print('\n[1] 첫 화면·리소스')
         check('라이브 첫 화면 제목', '안심핑' in pg.title(), pg.title())
-        check('라이브 빌드 표기 최신(v6.7.5)', 'v6.7.5' in pg.inner_text('body'), body(pg)[-80:])
+        check('라이브 빌드 표기 최신(v6.7.6)', 'v6.7.6' in pg.inner_text('body'), body(pg)[-80:])
         for path in ['/', '/index.html', '/app.js', '/style.css', '/sw.js', '/admin.html', '/privacy.html',
                      '/help.html', '/print-kit.html', '/manifest.webmanifest', '/fonts/pretendard/pretendard.css']:
             r = c.request.get(LIVE.rsplit('/ansim-ping', 1)[0] + '/ansim-ping' + path)
             check('리소스 200 ' + path, r.status == 200, r.status)
         home = c.request.get(LIVE + '/').text()
-        check('index 캐시 버전 v=98 일치', 'app.js?v=98' in home and 'style.css?v=98' in home and 'boot.js?v=98' in home)
+        check('index 캐시 버전 v=99 일치', 'app.js?v=99' in home and 'style.css?v=99' in home and 'boot.js?v=99' in home)
         sw = c.request.get(LIVE + '/sw.js').text()
-        check('서비스워커 캐시 ansim-v675-1', "ansim-v675-1" in sw)
+        check('서비스워커 캐시 ansim-v676-1', "ansim-v676-1" in sw)
         js = c.request.get(LIVE + '/app.js').text()
-        check('라이브 app.js BUILD 최신(v6.7.5)', "var BUILD = 'v6.7.5'" in js)
+        check('라이브 app.js BUILD 최신(v6.7.6)', "var BUILD = 'v6.7.6'" in js)
 
         # ---------- 2. 복구 코드 카드 ----------
         print('\n[2] 복구 코드 카드')
@@ -424,7 +424,7 @@ def main():
         check('privacy 200', pr.status == 200)
         check('privacy — 운영 연락처 이메일', 'angelsanho@gmail.com' in ptxt)
         check('privacy — 사업자등록번호·주소 빈칸 없음', not re.search(r'사업자[^<]{0,20}(등록번호)?[^\w]{0,20}(<td>\s*</td>|-|미정|없음)', ptxt), re.findall(r'사업자[^<]{0,40}', ptxt)[:3])
-        check('privacy — 버전 표기 최신(v6.7.5)', 'v6.7.5' in ptxt, re.findall(r'안심핑 v[0-9.]+', ptxt)[:3])
+        check('privacy — 버전 표기 최신(v6.7.6)', 'v6.7.6' in ptxt, re.findall(r'안심핑 v[0-9.]+', ptxt)[:3])
         vtxt = ((pr.request if False else None))
         pv = pg
         pv.goto(LIVE + '/privacy.html', wait_until='networkidle')
@@ -461,7 +461,7 @@ def main():
         check('도움말 가로 넘침 없음', hp.evaluate("()=>document.documentElement.scrollWidth-document.documentElement.clientWidth") <= 0)
         hp.goto(LIVE + '/print-kit.html', wait_until='networkidle'); hp.wait_for_timeout(700)
         pk = body(hp)
-        check('약국 인쇄 키트 로드', '약국 인쇄 키트' in pk and 'v6.7.5' in pk, pk[:120])
+        check('약국 인쇄 키트 로드', '약국 인쇄 키트' in pk and 'v6.7.6' in pk, pk[:120])
         check('인쇄 키트 — 폼·QR 미리보기', hp.evaluate("()=>!!document.querySelector('#nm') && !!document.querySelector('.qr-slot svg')"))
         check('도움말·인쇄 키트 콘솔 오류 없음', not herr, herr[:4])
 

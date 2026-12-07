@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.7.5';
+  var BUILD = 'v6.7.6';
   var BUILD_AT = '2026-12-07';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -3076,7 +3076,10 @@
         if (!isDemo) { App.gateKind = 'bad'; return renderTokenBad(); }
       } else if (!isDemo) {
         if (!Sync.settled) { App.gateKind = 'wait'; return renderTokenWait(); }
-        if (!Sync.ops.size) {
+        /* v6.7.6 서버가 '그 방 없다'고 확인한 열쇠 없는 주소는, 동의·열람 기록이 이 기기에
+           쌓여 있어도(ops>0) 빈 방 화면 대신 안내를 보여 줍니다. */
+        var srvGone = !App.k && Sync.adapter === 'supabase' && Sync.probeState === '' && Sync.roomExists === false;
+        if (!Sync.ops.size || srvGone) {
           if (Sync.probeState === 'neterr') { App.gateKind = 'net'; return renderNetSlow(); }
           App.gateKind = 'missing'; return renderTokenMissing();
         }
@@ -3085,6 +3088,11 @@
     }
     /* v4.1 열쇠는 주소에서 지웠으므로(v=56부터), 이 기기에 남은 방 토큰으로 역할을 이어 갑니다.
        ?mode= 로 들어온 예전 링크·미리보기는 화면만 그 모드로 보여 줍니다(권한은 열쇠가 결정). */
+    /* v6.7.6 열쇠 없는 방 주소인데 서버가 '그 방 없다'고 확인하면, 동의·열람 기록(ops)이
+       쌓여 있어도 빈 방 화면 대신 안내를 보여 줍니다. */
+    if (!isDemo && !has && Sync.settled && Sync.adapter === 'supabase' && Sync.probeState === '' && Sync.roomExists === false) {
+      App.gateKind = 'missing'; return renderTokenMissing();
+    }
     if (!isDemo && has) {
       var stk = storedToken();
       var sm = stk ? modeOfToken(st, stk) : '';
@@ -12293,6 +12301,7 @@
   /* 서버에 남은 리마인드 발송 기록(v59 SQL의 ansim_push_history) — SQL 실행 전이면 null */
   function fetchPushHistory() {
     if (Sync.adapter !== 'supabase' || Sync.rpcReady !== true || Sync.room === DEMO_ROOM) return Promise.resolve(null);
+    if (!Sync.roomExists) return Promise.resolve(null);   /* v6.7.6 없는 방에서 401 을 받지 않음 */
     return Sync.callRpc('ansim_push_history', { p_room: Sync.room, p_token: Sync.tokenNow() || null })
       .then(function (r) { return r.ok && Array.isArray(r.data) ? r.data : null; })
       .catch(function () { return null; });
