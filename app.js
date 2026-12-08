@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.9.1';
-  var BUILD_AT = '2026-12-07';
+  var BUILD = 'v6.9.2';
+  var BUILD_AT = '2026-12-08';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
