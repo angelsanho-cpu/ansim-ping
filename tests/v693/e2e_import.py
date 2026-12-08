@@ -148,10 +148,10 @@ with sync_playwright() as p:
     results_extra['xlsx_rows'] = len(rs)
 
     # 미리보기 스크린샷
-    pg.evaluate("() => { const s=document.getElementById('sheet'); s.scrollTop = 400; }")
+    pg.evaluate("() => { const s=document.querySelector('#sheet .sheet-inner'); const l=document.querySelector('.hi-list'); if(s&&l) s.scrollTop = Math.max(0, l.offsetTop - s.offsetTop - 90); }")
     pg.wait_for_timeout(250)
     pg.screenshot(path=os.path.join(OUT, 'ansim-excel-preview.png'))
-    pg.evaluate("() => { const s=document.getElementById('sheet'); s.scrollTop = 0; }")
+    pg.evaluate("() => { const s=document.querySelector('#sheet .sheet-inner'); if(s) s.scrollTop = 0; }")
     pg.wait_for_timeout(150)
     pg.set_viewport_size({'width': 360, 'height': 800})
     pg.wait_for_timeout(300)
@@ -186,15 +186,16 @@ with sync_playwright() as p:
     check('병원 3곳으로 묶임', '병원 3곳' in card, card[:200])
     check('병원별 제목', card.count('🏥') >= 3, card[:300])
     check('최근 바뀐 약에 추가 기록', '추가' in card)
-    pg.locator('.drug-card').screenshot(path=os.path.join(OUT, 'ansim-excel-imported.png'))
-
     pg.click('[data-a="drug-fridge"]')
     pg.wait_for_timeout(500)
     fr = pg.inner_text('#report')
     check('냉장고 시간표에 불러온 약 반영', '에페리손염산염정50밀리그램' in fr)
     check('먹는 때 미정 칸에 모임(엑셀엔 먹는 때 없음)', '먹는 때 미정' in fr)
     pg.click('[data-a="report-close"]')
+    pg.evaluate("() => { const t = document.getElementById('toast'); if (t) t.style.display = 'none'; }")
     pg.wait_for_timeout(300)
+    pg.locator('.drug-card').screenshot(path=os.path.join(OUT, 'ansim-excel-imported.png'))
+    pg.evaluate("() => { const t = document.getElementById('toast'); if (t) t.style.display = ''; }")
 
     # 5) 열 이름·순서가 다른 CSV
     open_sheet(pg)
@@ -305,7 +306,7 @@ with sync_playwright() as p:
     check('다크: 대비 4.5:1 미만 0', not dk, dk)
     ofd = pg3.evaluate('() => document.documentElement.scrollWidth - document.documentElement.clientWidth')
     check('다크: 가로 넘침 0', ofd <= 0, ofd)
-    pg3.evaluate("() => { const s=document.getElementById('sheet'); s.scrollTop = 430; }")
+    pg3.evaluate("() => { const s=document.querySelector('#sheet .sheet-inner'); const l=document.querySelector('.hi-list'); if(s&&l) s.scrollTop = Math.max(0, l.offsetTop - s.offsetTop - 60); }")
     pg3.wait_for_timeout(250)
     pg3.screenshot(path=os.path.join(OUT, 'ansim-excel-dark.png'))
     check('다크: JS 오류 0', not errs3, errs3[:3])
