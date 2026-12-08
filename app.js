@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.9.2';
+  var BUILD = 'v6.9.3';
   var BUILD_AT = '2026-12-08';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2696,6 +2696,7 @@
   /* ---------------- 앱 상태 ---------------- */
   var App = {
     room: '',
+    hira: null,             /* v6.9.3 심평원 엑셀 불러오기 미리보기 상태 */
     mode: 'caregiver',
     tab: 'today',
     cfgDraft: null,
@@ -8448,6 +8449,383 @@
       '<span>대상인지·사는 곳에서 되는지는 <a href="tel:15771000">국민건강보험공단 1577-1000</a>에 물어보세요.</span>' +
       '<small>여기 숫자는 약 이름 기준 ' + n + '가지라 성분 수와 다를 수 있어요.</small></div>';
   }
+  /* ---- v6.9.3 심평원 '내가 먹는 약! 한눈에' 엑셀 불러오기 ----
+     원칙: 받은 파일은 이 폰 안에서만 읽습니다(서버로 보내지 않음). 고른 약 이름만 방에 저장.
+     실제 내려받은 파일을 보지 못했으므로, 헤더 줄을 찾아 열 이름이 조금 달라도
+     (제품명/약품명, 조제기관/약국, 1회 투약량/투약량 …) 알아보게 만들었습니다. */
+  var HIRA_MAX = 8 * 1024 * 1024;
+  var HIRA_COLS = [
+    ['name', ['제품명', '약품명', '약이름', '약명', '품목명', '의약품명', '처방약명', '제품', '약품']],
+    ['ingredient', ['성분명', '성분', '주성분', '성분명칭']],
+    ['clinic', ['처방기관', '처방기관명', '처방병원', '처방의료기관', '병원명', '병원', '의원', '의료기관', '요양기관', '병의원']],
+    ['pharm', ['조제기관', '조제기관명', '조제약국', '약국명', '약국']],
+    ['hosp', ['받은곳', '받은병원', '기관명', '기관']],
+    ['date', ['조제일자', '조제일', '조제날짜', '처방일자', '처방일', '투약일자', '투약일', '일자']],
+    ['code', ['약품코드', '보험코드', '약품코드번호', '코드번호', '코드']],
+    ['effect', ['약효분류', '약효', '효능군', '효능', '분류']],
+    ['unit', ['단위', '투약단위']],
+    ['dose', ['1회투약량', '1회투여량', '1회투약', '1회량', '회당투약량', '투약량', '투여량']],
+    ['freq', ['1일투여횟수', '1일투약횟수', '1일투여', '1일횟수', '투여횟수', '투약횟수', '횟수']],
+    ['days', ['총투약일수', '총투여일수', '투약일수', '투여일수', '총일수', '일수']],
+    ['notice', ['안전성서한', '안전성서한속보', '안전성속보', '속보', '주의사항']]
+  ];
+  var HIRA_LABEL = { name: '제품명', ingredient: '성분명', clinic: '처방기관', pharm: '조제기관', hosp: '받은 곳', date: '조제일자', code: '약품코드', effect: '약효', unit: '단위', dose: '1회 투약량', freq: '1일 투여횟수', days: '총 투약일수', notice: '안전성 서한' };
+  function hiraNorm(s) {
+    return String(s == null ? '' : s).replace(/\u00A0/g, ' ')
+      .replace(/\[[^\]]*\]/g, '')
+      .replace(/[\s(){}·.,:;'"“”‘’_\/\\~\-]/g, '')
+      .toLowerCase();
+  }
+  function hiraFieldOf(head) {
+    var h = hiraNorm(head);
+    if (!h || h.length < 2) return '';
+    var best = '', bw = 0;
+    for (var i = 0; i < HIRA_COLS.length; i++) {
+      var syn = HIRA_COLS[i][1];
+      for (var j = 0; j < syn.length; j++) {
+        var s = hiraNorm(syn[j]);
+        if (!s) continue;
+        var w = 0;
+        if (h === s) w = 1000 + s.length;
+        else if (h.indexOf(s) >= 0) w = s.length;
+        if (w > bw) { bw = w; best = HIRA_COLS[i][0]; }
+      }
+    }
+    return best;
+  }
+  function hiraMapRow(cells) {
+    var map = {};
+    for (var i = 0; i < (cells || []).length; i++) {
+      var f = hiraFieldOf(cells[i]);
+      if (f && map[f] == null) map[f] = i;
+    }
+    return map;
+  }
+  /* 머리글 줄 찾기 — 제목 줄이 위에 몇 줄 있어도 제품명 열이 있는 줄을 찾습니다 */
+  function hiraFindHeader(rows) {
+    var best = null, lim = Math.min(rows.length, 25);
+    for (var i = 0; i < lim; i++) {
+      var cells = rows[i] || [];
+      if (cells.length < 2) continue;
+      var map = hiraMapRow(cells);
+      if (map.name == null) continue;
+      var n = Object.keys(map).length;
+      if (n < 2) continue;
+      if (!best || n > best.n) best = { i: i, map: map, n: n, head: cells };
+    }
+    return best;
+  }
+  function hiraClean(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+  function hiraNum(v) {
+    var s = hiraClean(v);
+    if (!s) return '';
+    var m = s.match(/\d+(?:\.\d+)?/);
+    if (!m) return '';
+    var n = parseFloat(m[0]);
+    if (!isFinite(n)) return '';
+    return String(Math.round(n * 100) / 100);
+  }
+  function hiraDate(v) {
+    var s = hiraClean(v);
+    if (!s) return '';
+    var m = s.match(/^(\d{4})[.\-\/년]\s*(\d{1,2})[.\-\/월]\s*(\d{1,2})/);
+    if (m) return m[1] + '-' + pad(+m[2]) + '-' + pad(+m[3]);
+    if (/^\d{8}$/.test(s)) return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8);
+    m = s.match(/^\d{5}(?:\.\d+)?$/);
+    if (m) {
+      var n = parseInt(s, 10);
+      if (n > 20000 && n < 80000) {   /* 엑셀 날짜 일련번호 */
+        var d = new Date(Date.UTC(1899, 11, 30) + n * 86400000);
+        return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+      }
+    }
+    return '';
+  }
+  function hiraDose(r, map) {
+    var bits = [];
+    var dose = map.dose != null ? hiraNum(r[map.dose]) : '';
+    var unit = map.unit != null ? hiraClean(r[map.unit]).slice(0, 4) : '';
+    var freq = map.freq != null ? hiraNum(r[map.freq]) : '';
+    var days = map.days != null ? hiraNum(r[map.days]) : '';
+    if (dose) bits.push('1회 ' + dose + (unit || ''));
+    if (freq) bits.push('1일 ' + freq + '회');
+    if (days) bits.push(days + '일');
+    return bits.join(' · ');
+  }
+  function hiraRowsToItems(rows, st) {
+    var hd = hiraFindHeader(rows);
+    if (!hd) return { err: 'head' };
+    var map = hd.map, byKey = {}, order = [], rowsRead = 0, have = {};
+    drugsOf(st).forEach(function (d) { have[hiraNorm(d.name)] = 1; });
+    for (var i = hd.i + 1; i < rows.length && i < 4000; i++) {
+      var r = rows[i] || [];
+      var name = hiraClean(r[map.name]);
+      if (!name || /^\d{1,4}$/.test(name)) continue;
+      if (hiraNorm(name) === hiraNorm(hd.head[map.name])) continue;   /* 머리글이 한 번 더 나온 파일 */
+      rowsRead++;
+      var date = map.date != null ? hiraDate(r[map.date]) : '';
+      var key = hiraNorm(name);
+      if (byKey[key]) {
+        var it0 = byKey[key];
+        it0.n++;
+        if (date && date > it0.date) {   /* 더 최근 처방이 있으면 그 처방 기준으로 */
+          it0.date = date;
+          var hz = (map.clinic != null ? hiraClean(r[map.clinic]) : '') || (map.hosp != null ? hiraClean(r[map.hosp]) : '') || (map.pharm != null ? hiraClean(r[map.pharm]) : '');
+          if (hz) it0.hosp = hz.slice(0, 30);
+          var bz = hiraDose(r, map);
+          if (bz) { it0.dose = bz; it0.note = bz.slice(0, 60); }
+        }
+        continue;
+      }
+      var clinic = map.clinic != null ? hiraClean(r[map.clinic]) : '';
+      var pharm = map.pharm != null ? hiraClean(r[map.pharm]) : '';
+      var hosp = clinic || (map.hosp != null ? hiraClean(r[map.hosp]) : '') || pharm;
+      var bits = hiraDose(r, map);
+      byKey[key] = {
+        key: key,
+        name: name.slice(0, 40),
+        hosp: hosp.slice(0, 30),
+        dose: bits,
+        note: bits.slice(0, 60),
+        date: date,
+        n: 1,
+        dup: !!have[key],
+        sel: !have[key]
+      };
+      order.push(key);
+    }
+    var list = order.map(function (k) { return byKey[k]; });
+    if (!list.length) return { err: 'empty', rowsRead: rowsRead };
+    list.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return a.name.localeCompare(b.name, 'ko');
+    });
+    return { items: list.slice(0, 200), rowsRead: rowsRead, total: list.length, fields: Object.keys(map) };
+  }
+  /* --- 파일 읽기: .xlsx(zip+xml) · .csv · 비밀번호 잠김/예전 .xls 안내 --- */
+  function hiraKind(u8) {
+    if (u8.length > 3 && u8[0] === 0x50 && u8[1] === 0x4B) return 'xlsx';
+    if (u8.length > 7 && u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0) return 'ole';
+    return 'text';
+  }
+  function hiraU16(d, o) { return d[o] | (d[o + 1] << 8); }
+  function hiraU32(d, o) { return (d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)) >>> 0; }
+  function hiraZipList(u8) {
+    var n = u8.length, eocd = -1, lo = Math.max(0, n - 66000);
+    for (var i = n - 22; i >= lo; i--) if (hiraU32(u8, i) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) return null;
+    var cnt = hiraU16(u8, eocd + 10), p = hiraU32(u8, eocd + 16), out = {};
+    for (var k = 0; k < cnt; k++) {
+      if (p + 46 > n || hiraU32(u8, p) !== 0x02014b50) break;
+      var meth = hiraU16(u8, p + 10), csize = hiraU32(u8, p + 20);
+      var nl = hiraU16(u8, p + 28), el = hiraU16(u8, p + 30), cl = hiraU16(u8, p + 32);
+      var name = new TextDecoder('utf-8').decode(u8.subarray(p + 46, p + 46 + nl));
+      out[name] = { meth: meth, csize: csize, lho: hiraU32(u8, p + 42) };
+      p += 46 + nl + el + cl;
+    }
+    return out;
+  }
+  async function hiraUnzip(u8, ent) {
+    var p = ent.lho;
+    if (p + 30 > u8.length || hiraU32(u8, p) !== 0x04034b50) throw new Error('zip');
+    var s = p + 30 + hiraU16(u8, p + 26) + hiraU16(u8, p + 28);
+    var body = u8.subarray(s, s + ent.csize);
+    if (ent.meth === 0) return body;
+    if (ent.meth !== 8) throw new Error('zip-method');
+    if (typeof DecompressionStream !== 'function') throw new Error('no-inflate');
+    var st2 = new Blob([body]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(st2).arrayBuffer());
+  }
+  function hiraXml(u8) { return new DOMParser().parseFromString(new TextDecoder('utf-8').decode(u8), 'application/xml'); }
+  function hiraColIdx(ref) {
+    var m = String(ref || '').match(/^([A-Z]+)/), n = 0;
+    if (!m) return -1;
+    for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64);
+    return n - 1;
+  }
+  async function hiraXlsxRows(u8) {
+    var zip = hiraZipList(u8);
+    if (!zip) throw new Error('zip');
+    var shared = [];
+    if (zip['xl/sharedStrings.xml']) {
+      var sis = hiraXml(await hiraUnzip(u8, zip['xl/sharedStrings.xml'])).getElementsByTagName('si');
+      for (var i = 0; i < sis.length; i++) {
+        var ts = sis[i].getElementsByTagName('t'), s = '';
+        for (var j = 0; j < ts.length; j++) s += ts[j].textContent || '';
+        shared.push(s);
+      }
+    }
+    var sheetPath = '';
+    if (zip['xl/workbook.xml'] && zip['xl/_rels/workbook.xml.rels']) {
+      var shs = hiraXml(await hiraUnzip(u8, zip['xl/workbook.xml'])).getElementsByTagName('sheet');
+      var rid = shs.length ? (shs[0].getAttribute('r:id') || shs[0].getAttribute('id') || '') : '';
+      var rl = hiraXml(await hiraUnzip(u8, zip['xl/_rels/workbook.xml.rels'])).getElementsByTagName('Relationship');
+      for (var k = 0; k < rl.length; k++) {
+        if (rid && rl[k].getAttribute('Id') === rid) {
+          var tgt = String(rl[k].getAttribute('Target') || '');
+          if (tgt) sheetPath = tgt.charAt(0) === '/' ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, '');
+        }
+      }
+    }
+    if (!sheetPath || !zip[sheetPath]) {
+      var cands = Object.keys(zip).filter(function (n) { return /^xl\/worksheets\/sheet\d+\.xml$/.test(n); });
+      cands.sort(function (a, b) { return (+a.match(/(\d+)/)[1]) - (+b.match(/(\d+)/)[1]); });
+      sheetPath = cands[0] || '';
+    }
+    if (!sheetPath) throw new Error('sheet');
+    var rowsEl = hiraXml(await hiraUnzip(u8, zip[sheetPath])).getElementsByTagName('row'), rows = [];
+    for (var r = 0; r < rowsEl.length && rows.length < 4000; r++) {
+      var cells = rowsEl[r].getElementsByTagName('c'), row = [];
+      for (var c = 0; c < cells.length; c++) {
+        var ci = hiraColIdx(cells[c].getAttribute('r'));
+        if (ci < 0 || ci > 200) ci = row.length;
+        var t = cells[c].getAttribute('t'), vEl = cells[c].getElementsByTagName('v')[0], val = vEl ? vEl.textContent : '';
+        if (t === 's') val = shared[+val] != null ? shared[+val] : '';
+        else if (t === 'inlineStr') {
+          var iss = cells[c].getElementsByTagName('t'), sv = '';
+          for (var x = 0; x < iss.length; x++) sv += iss[x].textContent || '';
+          val = sv;
+        } else if (t === 'e') val = '';
+        while (row.length < ci) row.push('');
+        row[ci] = val;
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+  function hiraDecode(u8) {
+    var t = '';
+    try { t = new TextDecoder('utf-8', { fatal: false }).decode(u8); } catch (e) {}
+    if (!t || t.indexOf('\uFFFD') >= 0) {
+      try { t = new TextDecoder('euc-kr').decode(u8); } catch (e2) {}
+    }
+    return String(t || '').replace(/^\uFEFF/, '');
+  }
+  function hiraCsvRows(text) {
+    var head = text.slice(0, 4000);
+    var nt = (head.match(/\t/g) || []).length, nc = (head.match(/,/g) || []).length, ns = (head.match(/;/g) || []).length;
+    var delim = (nt > nc && nt >= ns) ? '\t' : (ns > nc && ns > nt) ? ';' : ',';
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (q) {
+        if (ch === '"') { if (text.charAt(i + 1) === '"') { cell += '"'; i++; } else q = false; }
+        else cell += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === delim) { row.push(cell); cell = ''; }
+      else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; if (rows.length > 4000) break; }
+      else if (ch !== '\r') cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+  function hiraErrMsg(code) {
+    if (code === 'no-inflate') return '이 브라우저에서는 .xlsx를 열 수 없어요. 엑셀에서 [다른 이름으로 저장 → CSV(쉼표로 분리)]로 저장한 파일을 올려 주세요.';
+    if (code === 'zip' || code === 'zip-method' || code === 'sheet') return '엑셀 파일을 읽지 못했어요. 엑셀에서 열어 .xlsx 또는 .csv로 다시 저장한 뒤 올려 주세요.';
+    if (code === 'html') return '웹페이지로 저장된 파일 같아요. 심평원에서 받은 엑셀(.xlsx)이나 .csv 파일을 골라 주세요.';
+    if (code === 'head') return '심평원 엑셀에서 받은 파일인지 확인해 주세요 — 약 이름 열(제품명)을 찾지 못했어요. 엑셀 첫 줄에 열 이름이 있어야 읽을 수 있어요.';
+    if (code === 'empty') return '약 이름이 적힌 줄을 찾지 못했어요. 조회 기간에 조제 내역이 있는지 확인해 주세요.';
+    return '파일을 읽지 못했어요. 엑셀에서 열어 .xlsx 또는 .csv로 저장한 뒤 다시 올려 주세요.';
+  }
+  async function hiraReadFile(file) {
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    var box = App.hira;
+    if (!drugCanEdit(st) || !box) return;
+    if (file.size > HIRA_MAX) {
+      box.err = '파일이 너무 커요 (8MB까지). 심평원 엑셀은 보통 1MB보다 작아요 — 다른 파일을 골랐는지 확인해 주세요.';
+      renderHiraSheet();
+      return;
+    }
+    box.busy = true; box.err = ''; box.items = []; box.file = String(file.name || '');
+    renderHiraSheet();
+    try {
+      var u8 = new Uint8Array(await file.arrayBuffer());
+      var kind = hiraKind(u8), rows, res;
+      if (kind === 'ole') {
+        box.err = '비밀번호가 걸린 엑셀이거나 예전 .xls 파일이에요. 엑셀에서 열어 비밀번호(생년월일 8자리)를 풀고 [다른 이름으로 저장 → .xlsx 또는 .csv]로 저장한 파일을 올려 주세요.';
+        return;
+      }
+      if (kind === 'xlsx') rows = await hiraXlsxRows(u8);
+      else {
+        var txt = hiraDecode(u8);
+        if (/^\s*</.test(txt)) throw new Error('html');
+        rows = hiraCsvRows(txt);
+      }
+      res = hiraRowsToItems(rows, st);
+      if (res.err) { box.err = hiraErrMsg(res.err); return; }
+      box.items = res.items; box.rowsRead = res.rowsRead; box.fields = res.fields;
+    } catch (e) {
+      box.err = hiraErrMsg((e && e.message) || '');
+    } finally {
+      box.busy = false;
+      if (App.hira === box) renderHiraSheet();   /* 시트를 닫았거나 새로 열었으면 그리지 않음 */
+    }
+  }
+  function hiraSelN() { return ((App.hira && App.hira.items) || []).filter(function (x) { return x.sel; }).length; }
+  function hiraDupN() { return ((App.hira && App.hira.items) || []).filter(function (x) { return x.dup; }).length; }
+  function openHiraSheet() {
+    App.hira = { items: [], err: '', busy: false, file: '', rowsRead: 0, fields: [] };
+    renderHiraSheet();
+    document.getElementById('sheet').hidden = false;
+  }
+  function renderHiraSheet() {
+    var h = App.hira || {};
+    var items = h.items || [];
+    var n = hiraSelN();
+    var allFields = (h.fields || []).map(function (f) { return HIRA_LABEL[f] || f; }).filter(Boolean);
+    var fields = allFields.slice(0, 6).join(' · ') + (allFields.length > 6 ? ' 외 ' + (allFields.length - 6) + '개' : '');
+    var html = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner">' +
+        '<div class="sheet-head"><h2>📥 심평원 엑셀 불러오기</h2>' +
+          '<button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+        '<div class="sheet-sub">심평원 <b>‘내가 먹는 약! 한눈에’</b>에서 받은 파일을 읽어 약 목록으로 옮겨요. 파일은 <b>이 폰에서만</b> 읽고, 고른 약 이름만 가족 방에 저장해요.</div>' +
+        '<ol class="hi-steps">' +
+          '<li>PC에서 심평원 → <b>내가 먹는 약! 한눈에</b> 본인인증 → <b>나의 투약이력</b>에서 조제기관을 눌러 상세내역을 연 뒤 <b>[다운로드]</b>(또는 [세부내역 저장])</li>' +
+          '<li>파일에 비밀번호(생년월일 8자리)가 걸려 있으면 <b>엑셀에서 열어 비밀번호를 풀고</b> .xlsx 또는 .csv로 저장</li>' +
+          '<li>아래 버튼으로 그 파일을 골라 주세요</li>' +
+        '</ol>' +
+        '<label class="hi-pick">' + (h.busy ? '⏳ 파일을 읽는 중이에요…' : '📄 엑셀·CSV 파일 고르기') +
+          '<input id="hiraFile" class="vh" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></label>' +
+        '<a class="hi-open" href="' + HIRA_URL + '" target="_blank" rel="noopener">심평원 ‘내가 먹는 약! 한눈에’ 열기</a>' +
+        '<div class="footnote" style="text-align:left;margin-top:8px">🛒 ' + OTC_NOTE + ' — 여기에 따로 적어 주세요.</div>';
+    if (h.err) html += '<div class="hi-err" role="alert">' + esc(h.err) + '</div>';
+    if (items.length) {
+      html += '<div class="hi-res"><b>' + esc(h.file || '고른 파일') + '</b>에서 약 <b>' + items.length + '가지</b>를 찾았어요' +
+        (h.rowsRead ? ' <span class="hi-dim">(내역 ' + h.rowsRead + '줄' + (h.rowsRead > items.length * 1.5 ? ' · 같은 약은 가장 최근 처방 하나로 합쳤어요' : '') + ')</span>' : '') +
+        (hiraDupN() ? '<br><span class="hi-dim">이미 목록에 있는 약 ' + hiraDupN() + '가지는 빼 두었어요</span>' : '') +
+        (fields ? '<br><span class="hi-dim">읽은 열: ' + esc(fields) + '</span>' : '') + '</div>';
+      html += '<div class="hi-bar"><button type="button" class="btn-ghost" data-a="hira-all">' +
+        (items.some(function (x) { return !x.dup && !x.sel; }) ? '모두 고르기' : '모두 풀기') + '</button>' +
+        '<span class="hi-cnt">' + n + '개 고름</span></div>';
+      html += '<div class="hi-list">' + items.map(function (x, i) {
+        return '<label class="hi-row"><input type="checkbox" class="hi-ck" data-i="' + i + '"' + (x.sel ? ' checked' : '') + '>' +
+          '<span class="hi-b"><span class="hi-n">' + esc(x.name) + '</span>' +
+          '<span class="hi-s">' + esc([x.hosp, x.dose].filter(Boolean).join(' · ') || '받은 곳·용법 없음') + '</span>' +
+          (x.dup ? '<span class="hi-tag">이미 목록에 있어요</span>' : '') +
+          (x.n > 1 ? '<span class="hi-tag">' + x.n + '번 처방</span>' : '') +
+          '</span></label>';
+      }).join('') + '</div>';
+      html += '<button id="hiraGo" class="btn-primary" data-a="hira-import"' + (n ? '' : ' disabled') + '>선택한 약 ' + n + '개 목록에 넣기</button>' +
+        '<div class="footnote" style="text-align:left">엑셀에는 <b>먹는 때</b>와 <b>약 종류</b>가 없어요. 넣은 뒤 목록에서 ✏️를 눌러 골라 주세요.<br>지금 복용 중인 약인지는 꼭 약 봉투·처방전과 맞춰 확인해 주세요.</div>';
+    }
+    html += '</div>';
+    document.getElementById('sheet').innerHTML = html;
+  }
+  function hiraImport() {
+    var h = App.hira;
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    if (!h || !drugCanEdit(st)) return;
+    var pick = (h.items || []).filter(function (x) { return x.sel; });
+    if (!pick.length) { toast('넣을 약을 골라 주세요'); return; }
+    var by = roleNow(st), dv = myDev();
+    pick.forEach(function (x) {
+      Sync.send({ k: 'drug', did: 'g_' + uid(), v: { name: x.name, hosp: x.hosp, otc: false, cat: '', when: [], note: x.note }, by: by, dv: dv });
+    });
+    App.hira = null;
+    closeSheet();
+    render();
+    toast(pick.length + '개를 약 목록에 넣었어요 — 먹는 때는 ✏️로 골라 주세요', 4200);
+  }
   function drugCard(st) {
     var ds = drugsOf(st), canEdit = drugCanEdit(st);
     var hs = drugHosps(st);
@@ -8460,7 +8838,8 @@
           g.list.map(function (d) { return drugRowHtml(d, canEdit); }).join('') + '</div>';
       });
     }
-    if (canEdit) html += '<button type="button" class="btn-primary" data-a="drug-add">＋ 약 추가</button>';
+    if (canEdit) html += '<button type="button" class="btn-primary" data-a="drug-add">＋ 약 추가</button>' +
+      '<button type="button" class="btn-ghost dg-imp" data-a="hira-open">📥 심평원 엑셀 불러오기</button>';
     if (ds.length) {
       html += '<div class="btn-row" style="margin-top:8px">' +
         '<button type="button" class="btn-ghost" data-a="drug-fridge">🧲 냉장고 시간표 인쇄</button>' +
@@ -10543,6 +10922,17 @@
     /* v6.9 부모님 약 목록 */
     if (a === 'drug-add') { if (drugCanEdit(st)) openDrugSheet(''); return; }
     if (a === 'drug-edit') { if (drugCanEdit(st)) openDrugSheet(v); return; }
+    /* v6.9.3 심평원 엑셀 불러오기 */
+    if (a === 'hira-open') { if (drugCanEdit(st)) openHiraSheet(); return; }
+    if (a === 'hira-import') { hiraImport(); return; }
+    if (a === 'hira-all') {
+      var hh = App.hira;
+      if (!hh || !hh.items.length) return;
+      var allOn = hh.items.filter(function (x) { return !x.dup; }).every(function (x) { return x.sel; });
+      hh.items.forEach(function (x) { x.sel = !x.dup && !allOn; });
+      renderHiraSheet();
+      return;
+    }
     if (a === 'drug-otc' || a === 'drug-when' || a === 'drug-cat' || a === 'drug-hosp') {
       collectDrugForm();
       var dfm = App.drugForm;
@@ -11864,6 +12254,24 @@
     if (!el) return;
     /* v5.4 먹은 약 사진 — 화면 밖 고정 입력칸 하나로 받습니다 (다시 그려져도 사라지지 않음) */
     if (el.id === 'globalSlotPhotoInput') { handleSlotPhoto(el); return; }
+    /* v6.9.3 심평원 엑셀·CSV — 고른 파일을 이 폰에서 읽어 미리보기를 만듭니다 */
+    if (el.id === 'hiraFile') {
+      var hf = el.files && el.files[0];
+      el.value = '';
+      if (hf) hiraReadFile(hf);
+      return;
+    }
+    if (el.classList && el.classList.contains('hi-ck')) {
+      var hi = App.hira;
+      if (!hi || !hi.items) return;
+      var hix = +el.getAttribute('data-i');
+      if (hi.items[hix]) hi.items[hix].sel = !!el.checked;
+      var hgo = document.getElementById('hiraGo'), hn = hiraSelN();
+      if (hgo) { hgo.textContent = '선택한 약 ' + hn + '개 목록에 넣기'; hgo.disabled = !hn; }
+      var hcnt = document.querySelector('.hi-cnt');
+      if (hcnt) hcnt.textContent = hn + '개 고름';
+      return;
+    }
     if (!el.id) return;
     if (el.id === 'dayPickInp') {
       /* v4.7 날짜 고르기 — 고르는 즉시 그 날짜로 */

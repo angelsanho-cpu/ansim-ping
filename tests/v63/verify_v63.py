@@ -82,7 +82,7 @@ has('9. 한국어 음성 확인·안내', app, 'function koVoiceOk', '한국어 
 has('10. 스위치 44px 터치 영역', css, '.switch::before{content:"";position:absolute;inset:-6px -4px}')
 has('11. 다크 모드 보정 블록', css, 'v6.3 다크 모드', 'body.dark .tabs{background:#182335}', 'body.dark .chipbtn.on')
 has('12. 인쇄 키트 오프라인 안내', 'print-kit.html', '인터넷이 끊겨도 인쇄할 수 있어요')
-has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=107'")
+has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=108'")
 has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지는')
 has('15. 보기 열쇠 만들기 버튼', app, 'view-key-make')
 has('15. 보기 화면 서버 차단 안내', app, '서버에서도 바꿀 수 없게 막혀 있어요')
@@ -92,12 +92,12 @@ has('18. 꺼짐 표시 다크 대응(app)', app, 'class="v-off"')
 has('18. 꺼짐 표시 다크 대응(css)', css, '.v-off{color:var(--muted)')
 
 # ---------- 버전·캐시 ----------
-has('버전 v6.9.2', app, "var BUILD = 'v6.9.2';", "var BUILD_AT = '2026-12-08';")
+has('버전 v6.9.3', app, "var BUILD = 'v6.9.3';", "var BUILD_AT = '2026-12-08';")
 has('정책 판 갱신', app, "var POLICY_VER = '2026-12-06';")
 for f in ['index.html', 'sw.js', 'print-kit.html']:
-    has(f'{f}: 정적 자원 v=107', f, '?v=107')
+    has(f'{f}: 정적 자원 v=108', f, '?v=108')
 hasnot('남은 v=105 없음', 'index.html', '?v=105')
-has('서비스 워커 캐시 v692', 'sw.js', "var CACHE = 'ansim-v692-1';")
+has('서비스 워커 캐시 v693', 'sw.js', "var CACHE = 'ansim-v693-1';")
 has('인쇄 키트 v6.7.7 표기', 'print-kit.html', 'v6.7.7')
 
 # ---------- v6.5.1 출시 마감 (화면 감사에서 찾은 것) ----------
@@ -135,6 +135,16 @@ has('v6.9.1 일반약은 조제 내역에 안 나옴', app, '심평원 조제 �
 has('v6.9 진료 질문', app, 'function drugQuestions(st)')
 has('v6.9 다제약물 안내', app, '1577-1000')
 has('v6.9 바뀐 약 띠', app, 'drugChangeBand(st) + dayNav()')
+# ---------- v6.9.3 심평원 엑셀 불러오기 ----------
+has('v6.9.3 엑셀 불러오기 진입·시트', app, 'data-a="hira-open"', 'function openHiraSheet', 'function renderHiraSheet')
+has('v6.9.3 유연한 헤더 매핑', app, 'function hiraFieldOf', 'function hiraFindHeader', "'약품명'", "'조제기관'", "'투약량'")
+has('v6.9.3 xlsx 내장 파서(외부 라이브러리 없음)', app, 'function hiraZipList', 'DecompressionStream', 'deflate-raw')
+has('v6.9.3 csv·euc-kr·비밀번호 안내', app, 'function hiraCsvRows', "TextDecoder('euc-kr')", '비밀번호(생년월일 8자리)를 풀고')
+has('v6.9.3 미리보기·일괄 등록·중복 제외', app, 'function hiraImport', "k: 'drug'", '이미 목록에 있어요', 'hi-ck')
+checks.append(('v6.9.3 외부 CDN·엑셀 라이브러리 없음', not any(x in read(app) for x in ['cdn.', 'unpkg', 'jsdelivr', 'SheetJS', 'xlsx.full.min']), ''))
+has('v6.9.3 스타일', css, '.hi-pick{', '.hi-row{', '.hi-err{')
+has('v6.9.3 알림 띠 14px', css, '.netbar{border-radius:14px;font-size:14px}')
+has('v6.9.3 도움말 안내', 'help.html', '심평원 엑셀 불러오기')
 has('v6.9 요약서 병원별', app, 'rep-drugs')
 has('v6.9 스타일', 'style.css', '.dg-band{')
 has('v6.8.3 등록 전 공유 막기', app, 'if (regGuard()) return;')
