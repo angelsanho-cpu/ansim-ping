@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.9.3';
+  var BUILD = 'v6.9.4';
   var BUILD_AT = '2026-12-08';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2032,6 +2032,7 @@
     rowExists: false,
     serverIds: null,
     serverMode: '',
+    serverModeTok: '',
     tokenMismatch: false,
     quotaWarn: false,
     lastRecv: 0,
@@ -2247,6 +2248,7 @@
           var info = rr.data || {};
           this.roomExists = !!info.exists;
           this.serverMode = String(info.mode || '');
+          this.serverModeTok = tok || '';   /* v6.9.4 어느 열쇠로 확인한 역할인지 */
           this.tokenMismatch = false;
           /* v6.7.5 서버가 이 열쇠를 모르면( mode 없음) pull 을 부르지 않고 바로 '링크 만료' 안내로
              갑니다 — 잘못된 열쇠로 401 을 받는 요청을 줄입니다. */
@@ -3165,6 +3167,19 @@
         '가족에게 링크를 다시 받아 열어 주세요.</div>' +
       '<div class="gate-room">방 번호 ' + esc(Sync.room) + '</div></div>';
   }
+  /* v6.9.4 서버가 가린 열쇠('~')만 가진 폰이 더 넓은 역할 열쇠를 받았을 때 — 기기 기록을 비우고 다시 받기.
+     보낼 기록이 남아 있으면 지우지 않습니다(그때는 서버 역할로 화면만 엽니다). 한 탭에서 한 번만. */
+  function roleResync(st, sv) {
+    var t = tokensOf(st);
+    var masked = t.s === '~' || t.c === '~' || t.f === '~' || t.v === '~';
+    if (!masked || Sync.queue.size > 0) return false;
+    var gk = 'ansim:rrs:' + Sync.room;
+    try { if (sessionStorage.getItem(gk) === App.k) return false; sessionStorage.setItem(gk, App.k); } catch (e) { return false; }
+    try { localStorage.setItem(tkStoreKey(), App.k); } catch (e) {}
+    lsDel(Sync.storeKey()); lsDel(Sync.cKey());
+    setTimeout(function () { location.reload(); }, 50);
+    return true;
+  }
   /* 통과하면 '', 막아야 하면 화면 HTML — App.gateKind 로 '확인 중(wait)'을 구분합니다 */
   function tokenGate(st) {
     var isDemo = Sync.room === DEMO_ROOM;
@@ -3191,7 +3206,16 @@
           serverInviteCheck();
           return '';
         }
-        if (!isDemo) { App.gateKind = 'bad'; return renderTokenBad(); }
+        if (!isDemo) {
+          /* v6.9.4 실기기(BrowserStack) — 이 폰이 먼저 요양보호사·보기 링크로 열렸으면 서버가 가린
+             열쇠('~')만 남아 있어, 가족 링크를 열어도 '만료'로 잠겼습니다. 서버가 이 열쇠를 확인해 주면
+             이 폰의 기록을 비우고 가족 권한으로 처음부터 다시 받습니다. */
+          if (Sync.adapter === 'supabase' && !Sync.settled) { App.gateKind = 'wait'; return renderTokenWait(); }
+          var sv = Sync.serverModeTok === App.k ? Sync.serverMode : '';
+          if (sv && roleResync(st, sv)) { App.gateKind = 'wait'; return renderTokenWait(); }
+          if (sv) { App.mode = sv; App.kResolved = true; App.kBad = false; return ''; }
+          App.gateKind = 'bad'; return renderTokenBad();
+        }
       } else if (!isDemo) {
         if (!Sync.settled) { App.gateKind = 'wait'; return renderTokenWait(); }
         /* v6.7.6 서버가 '그 방 없다'고 확인한 열쇠 없는 주소는, 동의·열람 기록이 이 기기에
@@ -13920,6 +13944,11 @@
       var hs = App.st || derive(Array.from(Sync.ops.values()));
       var hm = modeOfToken(hs, hk);
       if (hm && !(inviteExpired(hs) && !App.tkKnown && lsGet('ansim:invok:' + Sync.room) !== '1')) { App.mode = hm; storeToken(hk); }
+      /* v6.9.4 이 폰이 모르는 열쇠면 서버에 다시 물어봅니다(요양보호사 → 가족 링크 전환) */
+      if (!hm && Sync.adapter === 'supabase' && Sync.serverModeTok !== hk) {
+        Sync.probeState = ''; Sync.tokenMismatch = false; Sync.settled = false;
+        Sync.startCloud().then(function () { Sync.settled = true; Sync.changed(); }).catch(function () { Sync.settled = true; render(); });
+      }
       rewriteUrl(true);
       render();
     });
