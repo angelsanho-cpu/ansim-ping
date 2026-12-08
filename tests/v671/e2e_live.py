@@ -152,17 +152,17 @@ def main():
         # ---------- 1. 첫 화면·리소스 ----------
         print('\n[1] 첫 화면·리소스')
         check('라이브 첫 화면 제목', '안심핑' in pg.title(), pg.title())
-        check('라이브 빌드 표기 최신(v6.7.7)', 'v6.7.7' in pg.inner_text('body'), body(pg)[-80:])
+        check('라이브 빌드 표기 최신(v6.9.3)', 'v6.9.3' in pg.inner_text('body'), body(pg)[-80:])
         for path in ['/', '/index.html', '/app.js', '/style.css', '/sw.js', '/admin.html', '/privacy.html',
                      '/help.html', '/print-kit.html', '/manifest.webmanifest', '/fonts/pretendard/pretendard.css']:
             r = c.request.get(LIVE.rsplit('/ansim-ping', 1)[0] + '/ansim-ping' + path)
             check('리소스 200 ' + path, r.status == 200, r.status)
         home = c.request.get(LIVE + '/').text()
-        check('index 캐시 버전 v=100 일치', 'app.js?v=100' in home and 'style.css?v=100' in home and 'boot.js?v=100' in home)
+        check('index 캐시 버전 v=108 일치', 'app.js?v=108' in home and 'style.css?v=108' in home and 'boot.js?v=108' in home)
         sw = c.request.get(LIVE + '/sw.js').text()
-        check('서비스워커 캐시 ansim-v677-1', "ansim-v677-1" in sw)
+        check('서비스워커 캐시 ansim-v693-1', "ansim-v693-1" in sw)
         js = c.request.get(LIVE + '/app.js').text()
-        check('라이브 app.js BUILD 최신(v6.7.7)', "var BUILD = 'v6.7.7'" in js)
+        check('라이브 app.js BUILD 최신(v6.9.3)', "var BUILD = 'v6.9.3'" in js)
 
         # ---------- 2. 복구 코드 카드 ----------
         print('\n[2] 복구 코드 카드')

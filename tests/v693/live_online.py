@@ -78,9 +78,11 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1500)
     check('라이브: 미리보기 7가지', pg.locator('.hi-row').count() == 7, pg.locator('.hi-row').count())
     pg.click('[data-a="hira-import"]')
-    pg.wait_for_timeout(3500)
+    pg.wait_for_timeout(700)
     t = body(pg)
-    check('라이브: 6개 등록', '6개를 약 목록에 넣었어요' in t, t[:200])
+    check('라이브: 등록 뒤 시트 닫힘', pg.locator('#sheet').is_hidden())
+    pg.wait_for_timeout(2800)
+    check('라이브: 7개 등록(새 방이라 중복 없음)', '7개를 약 목록에 넣었어요' in t, t[:200])
     card = pg.inner_text('.drug-card')
     check('라이브: 약 목록 7개', '7개' in card, card[:160])
 
@@ -89,7 +91,7 @@ with sync_playwright() as p:
     ops = (d or {}).get('ops') if isinstance(d, dict) else None
     drugs = [o for o in (ops or []) if o.get('k') == 'drug' and (o.get('v') or {}).get('name')]
     names = [o['v']['name'] for o in drugs]
-    check('서버에 약 기록 저장(pull)', st == 200 and len(drugs) >= 6, {'status': st, 'n': len(drugs)})
+    check('서버에 약 기록 저장(pull)', st == 200 and len(drugs) >= 7, {'status': st, 'n': len(drugs)})
     for nm in ['메트포르민정500밀리그램(메트포르민염산염)', '에페리손염산염정50밀리그램']:
         check('서버 기록에 %s' % nm, nm in names, names)
     check('서버 기록에 병원(처방기관)', any((o['v'].get('hosp') or '') == '연세정형외과의원' for o in drugs))
