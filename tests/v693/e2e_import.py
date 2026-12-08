@@ -23,7 +23,7 @@ LIVE = os.environ.get('LIVE') == '1'
 
 SRC = open(os.path.join(ROOT, 'tests/v671/audit_v672.py'), encoding='utf-8').read()
 NS = {}
-for name in ['TAP_JS', 'SMALL_JS', 'CLIP_JS', 'ART_JS']:
+for name in ['TAP_JS', 'SMALL_JS', 'CLIP_JS', 'ART_JS', 'CONTRAST_JS']:
     m = re.search(name + r' = """(.*?)"""', SRC, re.S)
     NS[name] = m.group(1)
 
@@ -207,6 +207,15 @@ with sync_playwright() as p:
     pg.click('.sheet-head [data-a="close-sheet"]')
     pg.wait_for_timeout(300)
 
+    # 5-2) 시트가 둘(요약 + 상세)인 파일
+    open_sheet(pg)
+    upload(pg, os.path.join(SAMPLES, 'hira-twosheet.xlsx'), 1.2)
+    ts = ' | '.join(rows(pg))
+    check('두 시트: 두 번째 상세 시트를 찾아 읽음', len(rows(pg)) == 3 and '메트포르민정500밀리그램' in ts, rows(pg))
+    check('두 시트: 시트 이름 안내', '상세 시트' in body(pg), body(pg)[:200])
+    pg.click('.sheet-head [data-a="close-sheet"]')
+    pg.wait_for_timeout(300)
+
     # 6) EUC-KR CSV
     open_sheet(pg)
     upload(pg, os.path.join(SAMPLES, 'hira-euckr.csv'), 1.0)
@@ -282,6 +291,25 @@ with sync_playwright() as p:
         check('%s: 눌러도 시트 안 열림(권한 막음)' % tag, pg2.locator('#hiraFile').count() == 0)
         check('%s: JS 오류 0' % tag, not errs2, errs2[:3])
         c2.close()
+
+    # 13) 다크 모드 미리보기 — 대비·넘침·글씨
+    c3 = b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block',
+                       locale='ko-KR', color_scheme='dark')
+    c3.route('**supabase.co/**', lambda r: r.abort())
+    pg3, errs3 = open_app(c3)
+    to_stats(pg3)
+    open_sheet(pg3)
+    upload(pg3, os.path.join(SAMPLES, 'hira-sample.xlsx'), 1.4)
+    check('다크: 미리보기 7가지', pg3.locator('.hi-row').count() == 7)
+    dk = pg3.evaluate(NS['CONTRAST_JS'])
+    check('다크: 대비 4.5:1 미만 0', not dk, dk)
+    ofd = pg3.evaluate('() => document.documentElement.scrollWidth - document.documentElement.clientWidth')
+    check('다크: 가로 넘침 0', ofd <= 0, ofd)
+    pg3.evaluate("() => { const s=document.getElementById('sheet'); s.scrollTop = 430; }")
+    pg3.wait_for_timeout(250)
+    pg3.screenshot(path=os.path.join(OUT, 'ansim-excel-dark.png'))
+    check('다크: JS 오류 0', not errs3, errs3[:3])
+    c3.close()
 
     b.close()
 

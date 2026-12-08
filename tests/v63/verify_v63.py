@@ -138,7 +138,7 @@ has('v6.9 바뀐 약 띠', app, 'drugChangeBand(st) + dayNav()')
 # ---------- v6.9.3 심평원 엑셀 불러오기 ----------
 has('v6.9.3 엑셀 불러오기 진입·시트', app, 'data-a="hira-open"', 'function openHiraSheet', 'function renderHiraSheet')
 has('v6.9.3 유연한 헤더 매핑', app, 'function hiraFieldOf', 'function hiraFindHeader', "'약품명'", "'조제기관'", "'투약량'")
-has('v6.9.3 xlsx 내장 파서(외부 라이브러리 없음)', app, 'function hiraZipList', 'DecompressionStream', 'deflate-raw')
+has('v6.9.3 xlsx 내장 파서(외부 라이브러리 없음)', app, 'function hiraZipList', 'function hiraXlsxBook', 'DecompressionStream', 'deflate-raw')
 has('v6.9.3 csv·euc-kr·비밀번호 안내', app, 'function hiraCsvRows', "TextDecoder('euc-kr')", '비밀번호(생년월일 8자리)를 풀고')
 has('v6.9.3 미리보기·일괄 등록·중복 제외', app, 'function hiraImport', "k: 'drug'", '이미 목록에 있어요', 'hi-ck')
 checks.append(('v6.9.3 외부 CDN·엑셀 라이브러리 없음', not any(x in read(app) for x in ['cdn.', 'unpkg', 'jsdelivr', 'SheetJS', 'xlsx.full.min']), ''))

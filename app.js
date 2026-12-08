@@ -8643,7 +8643,8 @@
     for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64);
     return n - 1;
   }
-  async function hiraXlsxRows(u8) {
+  /* 시트 여러 개인 파일(요약 + 상세 등)도 첫 시트만 보고 포기하지 않도록 모두 읽습니다 */
+  async function hiraXlsxBook(u8) {
     var zip = hiraZipList(u8);
     if (!zip) throw new Error('zip');
     var shared = [];
@@ -8655,25 +8656,28 @@
         shared.push(s);
       }
     }
-    var sheetPath = '';
+    var paths = [], names = [], relMap = {};
     if (zip['xl/workbook.xml'] && zip['xl/_rels/workbook.xml.rels']) {
-      var shs = hiraXml(await hiraUnzip(u8, zip['xl/workbook.xml'])).getElementsByTagName('sheet');
-      var rid = shs.length ? (shs[0].getAttribute('r:id') || shs[0].getAttribute('id') || '') : '';
       var rl = hiraXml(await hiraUnzip(u8, zip['xl/_rels/workbook.xml.rels'])).getElementsByTagName('Relationship');
       for (var k = 0; k < rl.length; k++) {
-        if (rid && rl[k].getAttribute('Id') === rid) {
-          var tgt = String(rl[k].getAttribute('Target') || '');
-          if (tgt) sheetPath = tgt.charAt(0) === '/' ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, '');
-        }
+        var tgt = String(rl[k].getAttribute('Target') || '');
+        if (tgt) relMap[rl[k].getAttribute('Id')] = tgt.charAt(0) === '/' ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, '');
+      }
+      var shs = hiraXml(await hiraUnzip(u8, zip['xl/workbook.xml'])).getElementsByTagName('sheet');
+      for (var si = 0; si < shs.length; si++) {
+        var pth = relMap[shs[si].getAttribute('r:id') || shs[si].getAttribute('id') || ''];
+        if (pth && zip[pth]) { paths.push(pth); names.push(String(shs[si].getAttribute('name') || '')); }
       }
     }
-    if (!sheetPath || !zip[sheetPath]) {
+    if (!paths.length) {
       var cands = Object.keys(zip).filter(function (n) { return /^xl\/worksheets\/sheet\d+\.xml$/.test(n); });
       cands.sort(function (a, b) { return (+a.match(/(\d+)/)[1]) - (+b.match(/(\d+)/)[1]); });
-      sheetPath = cands[0] || '';
+      cands.forEach(function (n) { paths.push(n); names.push(n.replace(/^.*\//, '')); });
     }
-    if (!sheetPath) throw new Error('sheet');
-    var rowsEl = hiraXml(await hiraUnzip(u8, zip[sheetPath])).getElementsByTagName('row'), rows = [];
+    if (!paths.length) throw new Error('sheet');
+    var book = [];
+    for (var pi = 0; pi < paths.length && pi < 8; pi++) {
+      var rowsEl = hiraXml(await hiraUnzip(u8, zip[paths[pi]])).getElementsByTagName('row'), rows = [];
     for (var r = 0; r < rowsEl.length && rows.length < 4000; r++) {
       var cells = rowsEl[r].getElementsByTagName('c'), row = [];
       for (var c = 0; c < cells.length; c++) {
@@ -8691,7 +8695,10 @@
       }
       rows.push(row);
     }
-    return rows;
+      book.push({ name: names[pi] || ('시트 ' + (pi + 1)), rows: rows });
+      if (rows.length >= 4000) break;
+    }
+    return book;
   }
   function hiraDecode(u8) {
     var t = '';
@@ -8740,20 +8747,27 @@
     renderHiraSheet();
     try {
       var u8 = new Uint8Array(await file.arrayBuffer());
-      var kind = hiraKind(u8), rows, res;
+      var kind = hiraKind(u8), res;
       if (kind === 'ole') {
         box.err = '비밀번호가 걸린 엑셀이거나 예전 .xls 파일이에요. 엑셀에서 열어 비밀번호(생년월일 8자리)를 풀고 [다른 이름으로 저장 → .xlsx 또는 .csv]로 저장한 파일을 올려 주세요.';
         return;
       }
-      if (kind === 'xlsx') rows = await hiraXlsxRows(u8);
-      else {
+      if (kind === 'xlsx') {
+        var book = await hiraXlsxBook(u8), firstErr = '';
+        res = null;
+        for (var bi = 0; bi < book.length; bi++) {
+          var r0 = hiraRowsToItems(book[bi].rows, st);
+          if (!r0.err) { res = r0; res.sheet = book.length > 1 ? book[bi].name : ''; break; }
+          if (!firstErr) firstErr = r0.err;
+        }
+        if (!res) res = { err: firstErr || 'head' };
+      } else {
         var txt = hiraDecode(u8);
         if (/^\s*</.test(txt)) throw new Error('html');
-        rows = hiraCsvRows(txt);
+        res = hiraRowsToItems(hiraCsvRows(txt), st);
       }
-      res = hiraRowsToItems(rows, st);
       if (res.err) { box.err = hiraErrMsg(res.err); return; }
-      box.items = res.items; box.rowsRead = res.rowsRead; box.fields = res.fields;
+      box.items = res.items; box.rowsRead = res.rowsRead; box.fields = res.fields; box.sheet = res.sheet || '';
     } catch (e) {
       box.err = hiraErrMsg((e && e.message) || '');
     } finally {
@@ -8791,6 +8805,7 @@
     if (h.err) html += '<div class="hi-err" role="alert">' + esc(h.err) + '</div>';
     if (items.length) {
       html += '<div class="hi-res"><b>' + esc(h.file || '고른 파일') + '</b>에서 약 <b>' + items.length + '가지</b>를 찾았어요' +
+        (h.sheet ? ' <span class="hi-dim">· ' + esc(h.sheet) + ' 시트</span>' : '') +
         (h.rowsRead ? ' <span class="hi-dim">(내역 ' + h.rowsRead + '줄' + (h.rowsRead > items.length * 1.5 ? ' · 같은 약은 가장 최근 처방 하나로 합쳤어요' : '') + ')</span>' : '') +
         (hiraDupN() ? '<br><span class="hi-dim">이미 목록에 있는 약 ' + hiraDupN() + '가지는 빼 두었어요</span>' : '') +
         (fields ? '<br><span class="hi-dim">읽은 열: ' + esc(fields) + '</span>' : '') + '</div>';

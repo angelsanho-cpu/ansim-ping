@@ -64,6 +64,25 @@ def make_xlsx():
     return p
 
 
+def make_twosheet():
+    """요약 시트가 앞에 있는 파일 — 앱이 두 번째 '상세' 시트를 찾아 읽는지 확인용"""
+    from openpyxl import Workbook
+    wb = Workbook()
+    a = wb.active
+    a.title = '요약'
+    a['A1'] = '투약이력 요약'
+    a['A2'] = '건강보험심사평가원'
+    b = wb.create_sheet('상세')
+    for c, v in enumerate(HEAD, 1):
+        b.cell(row=1, column=c, value=v)
+    for r, data in enumerate(ROWS[:3], 2):
+        for c, v in enumerate(data, 1):
+            b.cell(row=r, column=c, value=v)
+    p = OUT / 'hira-twosheet.xlsx'
+    wb.save(p)
+    return p
+
+
 def make_variant_csv():
     p = OUT / 'hira-variant.csv'
     head = ['약품명', '성분', '약국', '병원', '조제일', '투약량', '횟수', '일수']
@@ -98,5 +117,5 @@ def make_locked():
 
 
 if __name__ == '__main__':
-    for f in (make_xlsx(), make_variant_csv(), make_euckr_csv(), make_locked()):
+    for f in (make_xlsx(), make_twosheet(), make_variant_csv(), make_euckr_csv(), make_locked()):
         print(f, f.stat().st_size, 'bytes')

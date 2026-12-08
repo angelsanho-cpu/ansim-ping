@@ -3518,7 +3518,4 @@ body.dark .dg-otc-note{background:#3a2a0a;color:#fde68a}
 .hi-s{display:block;margin-top:2px;font-size:14px;font-weight:600;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
 .hi-tag{display:inline-block;margin:4px 6px 0 0;padding:2px 8px;border-radius:999px;background:var(--amber-soft);color:#7a4b00;font-size:14px;font-weight:800}
 .hi-list + .btn-primary{margin-top:12px}
-body.dark .hi-pick{background:#1E293B;border-color:#334155}
-body.dark .hi-res{background:#0b2e24;color:#D1FAE5}
-body.dark .hi-tag{background:#3a2a0a;color:#fde68a}
-body.dark .hi-open{color:#6EE7B7}
+/* 다크 모드에서도 시트는 흰 바탕(앱 공통 규칙) — 글씨·띠는 라이트 기준 색을 그대로 씁니다 */
