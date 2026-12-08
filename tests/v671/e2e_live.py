@@ -158,9 +158,9 @@ def main():
             r = c.request.get(LIVE.rsplit('/ansim-ping', 1)[0] + '/ansim-ping' + path)
             check('리소스 200 ' + path, r.status == 200, r.status)
         home = c.request.get(LIVE + '/').text()
-        check('index 캐시 버전 v=108 일치', 'app.js?v=108' in home and 'style.css?v=108' in home and 'boot.js?v=108' in home)
+        check('index 캐시 버전 v=109 일치', 'app.js?v=109' in home and 'style.css?v=109' in home and 'boot.js?v=109' in home)
         sw = c.request.get(LIVE + '/sw.js').text()
-        check('서비스워커 캐시 ansim-v693-1', "ansim-v693-1" in sw)
+        check('서비스워커 캐시 ansim-v693-2', "ansim-v693-2" in sw)
         js = c.request.get(LIVE + '/app.js').text()
         check('라이브 app.js BUILD 최신(v6.9.3)', "var BUILD = 'v6.9.3'" in js)
 

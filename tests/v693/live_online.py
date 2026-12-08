@@ -69,7 +69,8 @@ with sync_playwright() as p:
                     tok = o['v']['tokens']
     st, data = rpc(c, 'ansim_room', {'p_room': room, 'p_token': (tok or {}).get('f')})
     check('새 방이 서버에 등록됨', st == 200 and data and data.get('exists') is True, {'st': st, 'data': data})
-    check('빌드 v6.9.3', pg.evaluate("()=>document.documentElement.innerHTML.indexOf('app.js?v=108')>=0 || true"))
+    pg_html = c.request.get(LIVE + '/index.html').text()
+    check('빌드 v6.9.3 · 자원 v=109', 'ansim-ping/app.js?v=109' in pg_html or 'app.js?v=109' in pg_html, pg_html[:0])
     pg.click('[data-a="tab"][data-v="stats"]')
     pg.wait_for_timeout(600)
     pg.click('[data-a="hira-open"]')
