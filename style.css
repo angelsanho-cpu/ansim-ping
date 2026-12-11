@@ -3519,3 +3519,12 @@ body.dark .dg-otc-note{background:#3a2a0a;color:#fde68a}
 .hi-tag{display:inline-block;margin:4px 6px 0 0;padding:2px 8px;border-radius:999px;background:var(--amber-soft);color:#7a4b00;font-size:14px;font-weight:800}
 .hi-list + .btn-primary{margin-top:12px}
 /* 다크 모드에서도 시트는 흰 바탕(앱 공통 규칙) — 글씨·띠는 라이트 기준 색을 그대로 씁니다 */
+
+/* v7.0 요양보호사 타일 — '눌러서 체크' 동작 라벨(지남 표시와 분리, 회색) + 첫 1회 안내 */
+.dose .dose-hint{display:block;margin-top:6px;font-size:16px;font-weight:800;color:#334155;letter-spacing:-.01em}
+.dose.late .dose-hint{color:#334155}
+body.dark .dose .dose-hint,body.dark .dose.late .dose-hint{color:#CBD5E1}
+.tile-hint{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:12px 14px;border-radius:14px;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E3A8A;font-size:16px;font-weight:700;line-height:1.45;word-break:keep-all}
+.tile-hint span{flex:1;min-width:0}
+.tile-hint .btn-ghost{flex:none;min-height:44px;padding:0 14px;font-size:15px}
+body.dark .tile-hint{background:#172554;border-color:#1E3A8A;color:#DBEAFE}

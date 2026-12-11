@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v6.9.4';
-  var BUILD_AT = '2026-12-08';
+  var BUILD = 'v7.0';
+  var BUILD_AT = '2026-12-11';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -5366,6 +5366,11 @@
       else html += '<div class="card"><div class="empty">' + (roleNow(st) === 'family' ? '[⚙️ 설정]에서 복약 시간을 켜 주세요.' : '아직 복약 시간이 없어요 — 가족이 설정에서 켜면 여기에 보여요.') + '</div></div>';
     } else {
       if (pc.on && isToday) html += pouchHero(st);
+      /* v7.0 첫 1회 안내 — 이 기기에서 아직 한 번도 체크하지 않았을 때만 (체크하거나 [알겠어요]면 사라짐) */
+      if (isToday && roleNow(st) === 'caregiver' && !viewOnly(st) && doneN < slots.length && lsGet(devKey('tilehint')) !== '1') {
+        html += '<div class="tile-hint" role="note"><span>👆 약을 드리면 <b>그 시간 칸을 한 번</b> 누르세요. 잘못 눌렀으면 한 번 더 누르면 취소돼요.</span>' +
+          '<button type="button" class="btn-ghost" data-a="tilehint-ok">알겠어요</button></div>';
+      }
       html += '<div class="grid2">';
       slots.forEach(function (s) {
         var rec = d.slots[s.id];
@@ -5381,12 +5386,14 @@
         var phOn = medPhotoOn(st);
         html += '<div class="dose-cell">';
         html += '<button class="dose' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (rec && rec.bf ? ' bf' : '') + (stq && stq.cls ? ' ' + stq.cls : '') +
-          '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '" aria-label="' + s.label + (s.meal && meal ? ' ' + esc(meal) : '') + '약, ' + doneTxt.replace(/<[^>]+>/g, '').replace(/"/g, '') + (rec && !rec.skip ? ', 두 번 누르면 취소' : '') + '">' +
+          '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '" aria-label="' + s.label + (s.meal && meal ? ' ' + esc(meal) : '') + '약, ' + doneTxt.replace(/<[^>]+>/g, '').replace(/"/g, '') + (rec && !rec.skip ? ', 두 번 누르면 취소' : (!rec ? ', 눌러서 체크' : '')) + '">' +
           '<span class="dose-ico" aria-hidden="true">' + s.ico + '</span>' +
           '<span class="dose-lab">' + s.label + '</span>' +
           (s.meal && meal ? '<span class="meal">' + esc(meal) + '</span>' : '') +
           (cycleLabel(cfg, s.id) ? '<span class="cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
           '<span class="dose-st">' + doneTxt + '</span>' +
+          /* v7.0 요양보호사 첫날 — 어디를 눌러야 '드렸어요'가 되는지 타일에 동작어로 (지남 표시와 따로) */
+          (!rec && isToday && !viewOnly(st) ? '<span class="dose-hint" aria-hidden="true">눌러서 체크 ✓</span>' : '') +
           (rec && rec.cf ? '<span class="dose-cf">동시 기록</span>' : '') +
           (rec && rec.ed ? '<span class="dose-cf edit">수정됨</span>' : '') +
           (rec && slotFailed(day, s.id) ? '<span class="dose-fail">⚠️ 가족에게 안 감</span>' : '') +
@@ -6346,7 +6353,11 @@
       '<button type="button" class="btn-ghost" data-a="save-week-img">🖼 이번 주 요약 이미지</button></div>' +
       '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="share-view">👀 보기 전용 링크 보내기</button></div>' +
       (tokenFor(st, 'view')
-        ? '<div class="footnote" style="text-align:left">보기 전용 링크로는 <b>기록을 바꿀 수 없어요</b>.<br>형제·자매에게 편하게 보내세요.</div>'
+        ? '<div class="footnote" style="text-align:left">보기 전용 링크로는 <b>기록을 바꿀 수 없어요</b>.<br>형제·자매에게 편하게 보내세요.</div>' +
+          /* v7.0 보기 링크 끊기 — 잘못 보냈거나 더 보여 주고 싶지 않을 때 (예전 보기 링크는 서버에서 바로 막힘) */
+          (roleNow(st) === 'family' && !viewOnly(st)
+            ? '<button type="button" class="sh-reissue" data-a="token-reissue-v">' + (App.vReissueArm && Date.now() - App.vReissueArm < 6000 ? '⚠️ 한 번 더 누르면 지금 보기 링크가 끊겨요' : '🔄 보기 링크 끊고 새로 만들기') + '</button>'
+            : '')
         : '<div class="footnote" style="text-align:left">이 방에는 아직 <b>보기 열쇠</b>가 없어 화면에서만 막혀요. 아래 [보기 열쇠 만들기]를 누르면 서버에서도 바꿀 수 없는 링크가 됩니다. <button type="button" class="btn-ghost" style="min-height:44px;margin-top:6px" data-a="view-key-make">🔑 보기 열쇠 만들기</button></div>') +
       '</div>';
   }
@@ -10373,6 +10384,38 @@
       });
       return;
     }
+    if (a === 'token-reissue-v') {
+      /* v7.0 보기 링크 회수 — v 열쇠만 새로 (어르신·요양보호사·가족 링크는 그대로). 예전 보기 링크는 서버가 바로 거절합니다 */
+      if (roleNow(st) !== 'family' || viewOnly(st)) { toast('가족(방 주인) 화면에서만 바꿀 수 있어요'); return; }
+      if (!(App.vReissueArm && Date.now() - App.vReissueArm < 6000)) {
+        App.vReissueArm = Date.now();
+        render();
+        toast('한 번 더 누르면 지금 보기 링크가 끊겨요', 4000);
+        return;
+      }
+      App.vReissueArm = 0;
+      if (Sync.adapter !== 'supabase' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        toast('인터넷에 연결된 뒤 다시 눌러 주세요 — 지금 보기 링크는 그대로 열려요', 4500);
+        render();
+        return;
+      }
+      var tkOldV = tokensOf(st);
+      if (!(tkOldV.s && tkOldV.c && tkOldV.f) || [tkOldV.s, tkOldV.c, tkOldV.f].indexOf('~') >= 0) { toast('가족(방 주인) 화면에서만 바꿀 수 있어요'); return; }
+      var tkNewV = { s: tkOldV.s, c: tkOldV.c, f: tkOldV.f, v: randToken(10) };
+      var sentV = Sync.send({ k: 'config', v: { tokens: tkNewV } });
+      if (App.st && App.st.cfg) App.st.cfg.tokens = tkNewV;
+      render();
+      toast('보기 링크를 새로 만들었어요 — 예전 보기 링크는 열리지 않아요. 계속 볼 분께는 [보기 전용 링크 보내기]로 다시 보내 주세요', 6000);
+      Promise.resolve(sentV).then(async function (pushedV) {
+        if (!pushedV || Sync.apiMode !== 'rpc') return;
+        var mV = await serverRoleOf(tkNewV.v);
+        if (mV === null || mV === 'view') return;
+        await restoreTokens(tkOldV);
+        render();
+        toast('서버에서 보기 링크가 바뀌지 않았어요 — 폰 날짜·시각을 확인하고 다시 눌러 주세요 (예전 링크는 그대로예요)', 6000);
+      });
+      return;
+    }
     if (a === 'token-reissue-s') {
       /* v6.5 자녀 4-14 어르신 폰을 잃어버렸을 때 어르신 링크도 끊을 수 있게 (요양보호사 재발급과 같은 순서) */
       if (roleNow(st) !== 'family' || viewOnly(st)) { toast('가족(방 주인) 화면에서만 바꿀 수 있어요'); return; }
@@ -11326,7 +11369,9 @@
       render();
       return;
     }
+    if (a === 'tilehint-ok') { lsSet(devKey('tilehint'), '1'); render(); return; }
     if (a === 'slot') {
+      if (lsGet(devKey('tilehint')) !== '1') lsSet(devKey('tilehint'), '1');   /* v7.0 한 번 눌러 봤으면 안내는 끝 */
       var vday = curDay();
       var vis = vday === dayKey();
       var rec = d.slots[v];
