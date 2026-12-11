@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.0';
+  var BUILD = 'v7.0.1';
   var BUILD_AT = '2026-12-11';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1741,7 +1741,7 @@
     'worklog-mode': 1, 'worklog-print': 1, 'worklog-csv': 1, 'goto-today': 1,
     'ev-more': 1, 'report-open': 1, 'guide-ok': 1, 'proud-close': 1,
     /* v6.2 새 기기에서 보기 전용 링크를 열면 동의·PIN 잠금·안내 띠 버튼이 막혀 앱을 못 쓰던 문제 */
-    'cs-ok': 1, 'pin-key': 1, 'pin-del': 1, 'bio-unlock': 1, 'pin-forgot': 1,
+    'cs-ok': 1, 'vbar-ok': 1, 'consent-view': 1, 'cs-cancel': 1, 'cs-more': 1, 'pin-key': 1, 'pin-del': 1, 'bio-unlock': 1, 'pin-forgot': 1,
     'sw-refresh': 1, 'sw-off': 1, 'inapp-off': 1, 'skew-off': 1, 'stale-off': 1, 'open-browser': 1,
     /* v6.4 1:1 오류 문의 — 보기 전용으로 링크를 받은 사람도 오류를 알릴 수 있게 */
     'support-open': 1, 'sup-cat': 1, 'sup-photo-del': 1, 'sup-send': 1, 'sup-refresh': 1,
@@ -1754,6 +1754,11 @@
   };
   /* v6.5 요양보호사 링크로는 막는 동작 — 성함·약 설정 저장, 쉬는 기간, 초대 기한, 방 초기화 */
   var CG_FAMILY_ONLY = { savecfg: 1, 'pause-save': 1, 'pause-off': 1, 'invite-exp': 1, 'room-purge': 1 };
+  /* v7.0 요양보호사 동의 전에도 되는 동작 — 동의 시트 자체·보기·도움말·글씨 크기 같은 이 기기 설정 */
+  var CS_FREE = {
+    'cs-a': 1, 'cs-b': 1, 'cgcs-a': 1, 'cgcs-b': 1, 'cgcs-ok': 1, 'cgcs-cancel': 1, 'cs-more': 1, 'consent-view': 1, 'cs-cancel': 1,
+    'tilehint-ok': 1, share: 1, 'sh-tab': 1, copy: 1, 'share-link': 1, mode: 1, 'big-toggle': 1, 'dark-toggle': 1
+  };
 
   /* ---------------- v3.2 캘린더(.ics) 내보내기 ---------------- */
   function icsEsc(t) {
@@ -2896,12 +2901,36 @@
     } catch (e) {}
   }
   /* v4.6 서버에 남기는 동의 기록 — 이름·기기 정보 없이 시각·역할·처리방침 판만 */
-  var POLICY_VER = '2026-12-06';   /* v6.5.1 처리방침 판 — 동의 기록에 남는 값 */
+  var POLICY_VER = '2026-12-11';   /* v7.0 처리방침 판(동의한 사람 기록 추가) — 동의 기록에 남는 값 */
   function consentOp(role, extra) {
     var t = Date.now();
     var v = { at: t, role: String(role || ''), ver: POLICY_VER, items: ['share', 'cloud', 'proxy'] };
     if (extra && typeof extra === 'object') Object.keys(extra).forEach(function (k) { v[k] = extra[k]; });
     return { id: 'consent-' + uid(), t: t, k: 'consent', v: v };
+  }
+
+  /* v7.0 동의 기록 한 곳 — 이 기기 표시 + 서버 기록(누가 했는지 by: self·proxy·link)
+     보기 전용 열쇠는 서버가 쓰기를 거절하므로 이 기기에만 남깁니다 */
+  function recordConsent(st, extra) {
+    setConsent(Sync.room);
+    if (Sync.room === DEMO_ROOM) return;
+    /* v4.7 동의 역할은 '주소의 ?mode='가 아니라 검증된 링크 열쇠에서 계산합니다 */
+    var cRole = modeOfToken(st, App.k || storedToken()) || roleNow(st);
+    if (cRole === 'view' || viewOnly(st)) return;
+    var cEntry = /[?&]mode=/.test(location.search + location.hash) ? 'link' : (App.k || storedToken() ? 'token' : 'mode');
+    var ex = { entry: cEntry, by: cRole === 'family' ? 'proxy' : 'self' };
+    if (extra) Object.keys(extra).forEach(function (k) { ex[k] = extra[k]; });
+    Sync.send(consentOp(cRole, ex));
+  }
+  /* v7.0 어르신이 '혼자 볼래요'를 고른 뒤 아직 '네'가 없으면 — 가족 화면에 다시 여쭤봐 달라는 띠 */
+  function seniorShareNo(st) {
+    var last = null;
+    Sync.ops.forEach(function (o) {
+      if (o && o.k === 'consent' && o.v && o.v.role === 'senior' && typeof o.v.share === 'boolean' && !o.v.withdrawn) {
+        if (!last || (o.t || 0) > (last.t || 0)) last = o;
+      }
+    });
+    return !!(last && last.v.share === false);
   }
 
   /* 마지막으로 열었던 방 — 홈 화면 아이콘으로 열었을 때 랜딩으로 떨어지지 않게 */
@@ -3271,34 +3300,93 @@
     var a = !!App.consentChk.a, b = !!App.consentChk.b;
     /* v6.5 자녀 1-7 보기 전용 링크로 연 사람은 기록을 남길 수 없으니 '보는 것'에 대한 문구로 */
     var csView = App.mode === 'view' || !!App.viewParam || (!!App.k && !!App.st && modeOfToken(App.st, App.k) === 'view');
+    var more = !!App.csMore;
+    /* v7.0 한 장 카드 — 체크 2칸 + [동의하고 시작], 보유기간·파기·처리방침은 [자세히 ▾] 안으로 */
     return '<div class="consent">' +
       '<div class="cs-top"><span class="brand">안심핑</span>' +
         (App.consentFrom === 'view' ? '<button class="icon-btn" data-a="cs-cancel" aria-label="닫기">✕</button>' : '') + '</div>' +
       '<div class="cs-hero">🔐</div>' +
       '<h1 class="cs-title">시작하기 전에<br>확인해 주세요</h1>' +
-      '<p class="cs-lead">' + (csView
-        ? '가족이 보낸 <b>보기 전용 링크</b>예요. 어르신의 <b>건강 정보</b>를 볼 수 있어요(기록·설정은 못 바꿔요).'
-        : '안심핑은 어르신의 <b>건강 정보</b>를 가족·요양보호사가 함께 보는 앱이에요. 아래 내용에 동의해 주셔야 기록을 남길 수 있어요.') + '</p>' +
+      (csView ? '<p class="cs-lead">가족이 보낸 <b>보기 전용 링크</b>예요. 기록·설정은 못 바꾸고 <b>볼 수만</b> 있어요.</p>' : '') +
       '<label class="cs-chk' + (a ? ' on' : '') + '">' +
         '<input type="checkbox" id="csA" data-a="cs-a"' + (a ? ' checked' : '') + '>' +
         (csView
-          ? '<span><b>(필수)</b> 어르신의 성함·복약 기록·복용 약 사진·혈압·혈당을 <b>가족끼리만 보고</b> 밖으로 퍼뜨리지 않을게요.'
-          : '<span><b>(필수)</b> 어르신의 성함·복약 기록·복용 약 사진·혈압·혈당을 <b>가족과 요양보호사가 함께 보는 것</b>에 동의해요. ' +
-            '저는 <b>어르신 본인</b>이거나, <b>어르신(또는 법정대리인)께 알리고 동의를 받은</b> 가족·요양보호사예요.') +
-        '<i>보유기간: 이용 중 또는 삭제를 요청할 때까지 · 마지막 사용 후 180일이 지나면 파기</i></span>' +
+          ? '<span><b>(필수)</b> 어르신의 건강 정보는 <b>가족끼리만 보고</b>, 밖으로 보내지 않을게요.</span>'
+          : '<span><b>(필수)</b> 어르신의 건강 정보(약·혈압·혈당·약 사진)를 <b>가족·요양보호사와 함께 보는 것</b>에 동의해요. ' +
+            '저는 <b>어르신 본인</b>이거나, <b>어르신(또는 법정대리인)께 알리고 동의를 받았어요.</b></span>') +
       '</label>' +
       '<label class="cs-chk' + (b ? ' on' : '') + '">' +
         '<input type="checkbox" id="csB" data-a="cs-b"' + (b ? ' checked' : '') + '>' +
-        '<span><b>(필수)</b> 이 기록이 <b>클라우드(Supabase)</b>에 저장되고, 알림을 켜면 <b>알림 서비스</b>로 전송되는 것에 동의해요.' +
         /* v6.5 자녀 T17·9-20 처리방침과 같게 — 기록은 서울 리전, 국외는 푸시 서버뿐 */
-        '<i>기록은 대한민국 서울 서버에 저장돼요 · 알림을 켜면 알림 문구만 브라우저 회사 서버(국외)를 거쳐요</i></span>' +
+        '<span><b>(필수)</b> 기록이 <b>클라우드(서울 서버)</b>에 저장되고, 알림을 켜면 알림 문구가 <b>국외 알림 서버</b>를 거치는 것에 동의해요.</span>' +
       '</label>' +
-      (a && b ? '' : '<p class="cs-why">위 두 칸에 모두 체크하면 [동의하고 시작]을 누를 수 있어요.</p>') +   /* v6.5 자녀 T44 */
-      '<div class="cs-note">본 서비스는 복약·일정 <b>기록 도구</b>이며 의학적 진단·처방을 대신하지 않아요. 기록은 언제든 [설정]에서 내려받거나 지울 수 있어요.</div>' +
-      '<a class="cs-link" href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침 · 이용약관 자세히 보기 →</a>' +
+      (a && b ? '' : '<p class="cs-why">두 칸에 모두 체크하면 [동의하고 시작]을 누를 수 있어요.</p>') +   /* v6.5 자녀 T44 */
       '<button class="btn-primary cs-go" data-a="cs-ok"' + (a && b ? '' : ' disabled') + '>동의하고 시작</button>' +
+      '<button type="button" class="cs-more" data-a="cs-more" aria-expanded="' + (more ? 'true' : 'false') + '">자세히 ' + (more ? '▴' : '▾') + '</button>' +
+      (more ? '<div class="cs-note">' +
+        '<p><b>보유기간</b> — 이용하는 동안, 또는 삭제를 요청할 때까지</p>' +
+        '<p><b>파기</b> — 마지막으로 쓴 뒤 180일이 지나면 지워져요. [설정]에서 언제든 내려받거나 지울 수 있어요.</p>' +
+        '<p><b>저장 위치</b> — 클라우드(Supabase) 대한민국 서울 서버 · 알림을 켜면 알림 문구만 브라우저 회사 서버(국외)를 거쳐요</p>' +
+        '<p><b>동의한 사람 기록</b> — 누가 동의했는지(본인 / 대신) 함께 남겨요</p>' +
+        '<p>안심핑은 복약·일정 <b>기록 도구</b>이며, 진단·처방을 대신하지 않아요.</p>' +
+        '<a class="cs-link" href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침 · 이용약관 자세히 보기 →</a>' +
+      '</div>' : '') +
       (App.consentFrom === 'view' ? '<button class="btn-ghost cs-back" data-a="cs-cancel">돌아가기</button>' : '') +
     '</div>';
+  }
+
+  /* v7.0 어르신 본인 — 큰 글씨 한 문장. [혼자 볼래요]는 간단 버전: 기록은 그대로 보이고, 가족에게 '다시 여쭤봐 주세요'만 알립니다 */
+  var SR_CS_TEXT = '내 약 기록을 가족과 함께 봐도 될까요? 가족과 요양보호사가 약 드신 시간, 혈압, 혈당을 봐요. 언제든 그만 보게 할 수 있어요.';
+  function srConsentSay(force) {
+    try {
+      if (!window.speechSynthesis) { toast('이 폰은 읽어 주기를 지원하지 않아요'); return; }
+      if (!force && !ttsOn()) return;
+      var u = new SpeechSynthesisUtterance(SR_CS_TEXT + (App.srcsMore
+        ? ' 왜 보나요? 약을 드셨는지 가족과 요양보호사가 함께 확인하려고요. 무엇을 보나요? 성함, 약 드신 시간, 약 사진, 혈압, 혈당이에요. 언제까지요? 쓰는 동안이에요. 마지막으로 쓴 뒤 180일이 지나면 지워져요. 싫다고 하셔도 괜찮아요. 가족에게 다시 여쭤봐 달라고 알려 드려요.'
+        : ''));
+      u.lang = 'ko-KR'; u.rate = 0.9; u.pitch = 1;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function renderSeniorConsent(st) {
+    var more = !!App.srcsMore;
+    return '<div class="senior srcs" role="main">' +
+      '<div class="srcs-card">' +
+        '<div class="srcs-hero" aria-hidden="true">👨‍👩‍👧</div>' +
+        '<h1 class="srcs-q">내 약 기록을<br>가족과 함께<br>봐도 될까요?</h1>' +
+        '<p class="srcs-sub">가족과 요양보호사가 약 드신 시간·혈압·혈당을 봐요. 언제든 그만 보게 할 수 있어요.</p>' +
+        '<button type="button" class="btn-primary srcs-yes" data-a="srcs-yes">네, 함께 봐도 돼요</button>' +
+        '<button type="button" class="btn-ghost srcs-no" data-a="srcs-no">혼자 볼래요</button>' +
+        '<button type="button" class="srcs-more" data-a="srcs-more" aria-expanded="' + (more ? 'true' : 'false') + '">자세히 듣기 ' + (more ? '▴' : '▾') + '</button>' +
+        (more ? '<dl class="srcs-tbl">' +
+          '<dt>왜</dt><dd>약을 드셨는지 가족과 요양보호사가 함께 확인하려고요</dd>' +
+          '<dt>무엇</dt><dd>성함, 약 드신 시간, 약 사진, 혈압·혈당</dd>' +
+          '<dt>언제까지</dt><dd>쓰는 동안. 마지막으로 쓴 뒤 180일이 지나면 지워져요</dd>' +
+          '<dt>싫다고 하면</dt><dd>괜찮아요. 가족에게 "다시 여쭤봐 달라"고 알려 드려요</dd>' +
+        '</dl>' +
+        '<button type="button" class="btn-ghost srcs-say" data-a="srcs-say">🔊 소리로 듣기</button>' : '') +
+      '</div></div>';
+  }
+
+  /* v7.0 요양보호사 — 첫 체크 때 아래에서 올라오는 동의 시트 (누르려던 칸은 동의 후 이어서 체크) */
+  function renderCgConsentSheet() {
+    var a = !!App.consentChk.a, b = !!App.consentChk.b;
+    var more = !!App.csMore;
+    return '<div class="cgcs-bg" role="dialog" aria-modal="true" aria-labelledby="cgcsT"><div class="cgcs">' +
+      '<h2 id="cgcsT">체크하기 전에 한 번만 확인해 주세요</h2>' +
+      '<label class="cs-chk' + (a ? ' on' : '') + '"><input type="checkbox" id="cgA"' + (a ? ' checked' : '') + '>' +
+        '<span><b>(필수)</b> 어르신의 복약 기록·혈압·혈당을 가족과 함께 보고 기록하는 것에 동의해요. 저는 어르신이나 가족에게 이 앱을 쓴다고 알린 요양보호사예요.</span></label>' +
+      '<label class="cs-chk' + (b ? ' on' : '') + '"><input type="checkbox" id="cgB"' + (b ? ' checked' : '') + '>' +
+        '<span><b>(필수)</b> 기록이 클라우드(대한민국 서울 서버)에 저장되고, 알림을 켜면 알림 문구만 브라우저 회사 서버(국외)를 거치는 것에 동의해요.</span></label>' +
+      '<div class="cgcs-b">' +
+        '<button type="button" class="btn-primary" data-a="cgcs-ok"' + (a && b ? '' : ' disabled') + '>동의하고 체크</button>' +
+        '<button type="button" class="btn-ghost" data-a="cs-more" aria-expanded="' + (more ? 'true' : 'false') + '">자세히</button>' +
+      '</div>' +
+      (more ? '<div class="cs-note"><p>보유기간: 이용하는 동안 · 마지막으로 쓴 뒤 180일이 지나면 지워져요.</p><p>누가 동의했는지(요양보호사 본인) 함께 남겨요.</p>' +
+        '<a class="cs-link" href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침 자세히 보기 →</a></div>' : '') +
+      '<button type="button" class="cgcs-x" data-a="cgcs-cancel">나중에</button>' +
+    '</div></div>';
   }
 
   /* v6.3 거절 사유를 쉬운 말로 */
@@ -3352,6 +3440,21 @@
       updateSyncChip();
       return;
     }
+    /* v7.0 동의는 사람에 따라 — 보기 전용은 아래 띠(화면을 막지 않음), 요양보호사는 첫 체크 때 시트,
+       어르신 본인은 큰 글씨 한 문장, 방 주인(가족)은 한 장 카드. 법적 항목은 빼지 않고 자리만 바꿉니다. */
+    var csRole = roleNow(st);
+    if (needConsent && !App.consentOpen && (viewOnly(st) || csRole === 'view' || csRole === 'caregiver')) needConsent = false;
+    if (needConsent && !App.consentOpen && csRole === 'senior') {
+      $('#app').innerHTML = renderSeniorConsent(st);
+      updateSyncChip();
+      return;
+    }
+    /* '혼자 볼래요'를 고른 어르신 — 다음 날 한 번 더 여쭤봅니다(하루 한 번까지) */
+    if (!needConsent && csRole === 'senior' && Sync.room !== DEMO_ROOM && lsGet(devKey('srcsno')) && lsGet(devKey('srcsno')) !== dayKey()) {
+      $('#app').innerHTML = renderSeniorConsent(st);
+      updateSyncChip();
+      return;
+    }
     if (needConsent) {
       $('#app').innerHTML = renderConsent();
       updateSyncChip();
@@ -3395,6 +3498,17 @@
         $('#app').insertAdjacentHTML('afterbegin', '<div class="fam-preview" role="status"><span>👀 ' + (App.mode === 'senior' ? '어르신' : '요양보호사') +
           ' 화면을 미리 보는 중이에요. 이 폰의 가족 링크는 그대로예요.</span><button type="button" data-a="mode" data-v="family">가족 화면으로 돌아가기</button></div>');
       } catch (eFp) {}
+    }
+    /* v7.0 보기 전용 — 확인 전엔 아래 띠 하나만 (읽기는 막지 않음) */
+    if (Sync.room !== DEMO_ROOM && !consentOk(Sync.room) && (viewOnly(st) || App.mode === 'view')) {
+      try {
+        $('#app').insertAdjacentHTML('beforeend', '<div class="vbar" role="region" aria-label="보기 전용 안내"><span><b>👀 보기 전용 링크예요.</b> 어르신의 건강 정보는 가족끼리만 보고, 밖으로 보내지 않기로 해요.</span>' +
+          '<div class="vbar-b"><button type="button" class="btn-primary" data-a="vbar-ok">확인했어요</button><button type="button" class="btn-ghost" data-a="consent-view">자세히</button></div></div>');
+      } catch (eVb) {}
+    }
+    /* v7.0 요양보호사 — 첫 체크 때 동의 시트 */
+    if (App.csSheet && roleNow(st) === 'caregiver') {
+      try { $('#app').insertAdjacentHTML('beforeend', renderCgConsentSheet()); } catch (eCs) {}
     }
     updateSyncChip();
     if (App.mode === 'senior') { try { srAfterRender(active); } catch (eSr) {} }   /* v6.5 어르신 5-01·5-02 포커스 */
@@ -6234,7 +6348,7 @@
   /* ---- 자녀 화면 (v3.2: 탭 4개 / v3.3: 날짜 이동) ---- */
   function renderFamily(st) {
     var day = App.tab === 'today' ? curDay() : dayKey();
-    var html = topbar() + demoBar() + demoBanner() + elderHead(st, '자녀 보기', day) + pauseBand(st) + targetBar(st) + tabsBar() + bioTipBanner(st) + newRoomCard(st) + onboardCard(st) + deviceGuideBanner(st) + viewOnlyBanner(st);
+    var html = topbar() + demoBar() + demoBanner() + elderHead(st, '자녀 보기', day) + pauseBand(st) + srShareNoBand(st) + targetBar(st) + tabsBar() + bioTipBanner(st) + newRoomCard(st) + onboardCard(st) + deviceGuideBanner(st) + viewOnlyBanner(st);
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
@@ -6245,6 +6359,12 @@
     html += '<div class="footnote">' + (st.cfg.elder ? esc(whoOf(st)) + ' · ' : '성함 미입력 · ') + '방 ' + esc(Sync.room) + ' · ' + BUILD + '</div>';
     html += photoOverlay(st);
     return html;
+  }
+
+  /* v7.0 어르신이 [혼자 볼래요]를 고른 뒤 아직 [네]가 없으면 — 가족 화면 위 띠 (간단 버전: 기록은 그대로 보임) */
+  function srShareNoBand(st) {
+    if (Sync.room === DEMO_ROOM || !seniorShareNo(st)) return '';
+    return '<div class="srno-band" role="status">🙋 어르신이 아직 \'함께 보기\'를 원하지 않으셨어요 — <b>직접 다시 여쭤봐 주세요</b></div>';
   }
 
   /* v4.7 약국 꼬리말 — 설정에 약국 이름이 있을 때만 (v4.9 전화·길찾기·상담 문자) */
@@ -9891,6 +10011,15 @@
       toast('이 설정은 가족이 정해요 — 바꿀 일이 있으면 가족에게 알려 주세요', 3800);
       return;
     }
+    /* v7.0 요양보호사는 화면을 바로 보고, 기록을 남기는 첫 동작에서만 동의를 받습니다 */
+    if (roleNow(st) === 'caregiver' && !viewOnly(st) && Sync.room !== DEMO_ROOM && App.room && !consentOk(Sync.room) &&
+        !VIEW_OK[a] && !CS_FREE[a]) {
+      App.csPending = { a: a, v: v };
+      App.csSheet = true;
+      App.consentChk = { a: false, b: false };
+      render();
+      return;
+    }
 
     if (a === 'failed-retry') {
       var rn = Sync.retryFailed();
@@ -10271,19 +10400,57 @@
     if (a === 'cs-ok') {
       if (!(App.consentChk.a && App.consentChk.b)) return;
       if (!App.room) { App.consentOpen = false; createRoom(); return; }
-      setConsent(Sync.room);
-      /* v4.7 동의 역할은 '주소의 ?mode='가 아니라 검증된 링크 열쇠에서 계산합니다.
-         (가족 링크로 들어와 동의해도 caregiver로 남던 문제) */
-      if (Sync.room !== DEMO_ROOM) {
-        var cRole = modeOfToken(st, App.k || storedToken()) || roleNow(st);
-        var cEntry = /[?&]mode=/.test(location.search + location.hash) ? 'link' : (App.k || storedToken() ? 'token' : 'mode');
-        Sync.send(consentOp(cRole, { entry: cEntry }));
-      }
+      recordConsent(st, viewOnly(st) ? { by: 'link' } : null);
       App.consentOpen = false;
       App.consentFrom = '';
       render();
       return;
     }
+    /* v7.0 보기 전용 — 화면을 막지 않는 아래 띠의 [확인했어요] */
+    if (a === 'vbar-ok') {
+      recordConsent(st, { by: 'link' });
+      toast('확인했어요 — 가족끼리만 봐 주세요');
+      render();
+      return;
+    }
+    /* v7.0 요양보호사 — 첫 체크 때 뜨는 동의 시트 */
+    if (a === 'cgcs-ok') {
+      if (!(App.consentChk.a && App.consentChk.b)) return;
+      recordConsent(st, { by: 'self' });
+      var pend = App.csPending;
+      App.csSheet = false; App.csPending = null;
+      render();
+      /* 누르려던 그 칸을 바로 이어서 누릅니다 (다시 누를 필요 없게) */
+      if (pend) {
+        setTimeout(function () {
+          var sel = '[data-a="' + pend.a + '"]' + (pend.v != null ? '[data-v="' + String(pend.v).replace(/"/g, '') + '"]' : '');
+          var el = document.querySelector('#app ' + sel);
+          if (el) el.click();
+        }, 30);
+      }
+      return;
+    }
+    if (a === 'cgcs-cancel') { App.csSheet = false; App.csPending = null; render(); return; }
+    /* v7.0 어르신 본인 — 큰 글씨 한 문장 동의 */
+    if (a === 'srcs-yes') {
+      recordConsent(st, { by: 'self', share: true });
+      lsDel(devKey('srcsno'));
+      say('고맙습니다. 가족과 함께 볼게요.');
+      render();
+      return;
+    }
+    if (a === 'srcs-no') {
+      /* 간단 버전 — 기록은 지금처럼 가족에게 보이고, 가족 화면에 '다시 여쭤봐 주세요'를 띄웁니다 */
+      recordConsent(st, { by: 'self', share: false });
+      lsSet(devKey('srcsno'), dayKey());
+      say('알겠어요. 가족에게 다시 여쭤봐 달라고 알릴게요.');
+      toast('가족에게 "어르신께 다시 여쭤봐 주세요"라고 알렸어요', 4500);
+      render();
+      return;
+    }
+    if (a === 'srcs-more') { App.srcsMore = !App.srcsMore; render(); return; }
+    if (a === 'srcs-say') { srConsentSay(true); return; }
+    if (a === 'cs-more') { App.csMore = !App.csMore; render(); return; }
     if (a === 'cs-cancel') {
       if (App.consentFrom !== 'view') return;
       App.consentOpen = false;
@@ -12368,9 +12535,9 @@
       }
       return;
     }
-    if (el.id === 'csA' || el.id === 'csB') {
-      App.consentChk[el.id === 'csA' ? 'a' : 'b'] = !!el.checked;
-      var go = document.querySelector('[data-a="cs-ok"]');
+    if (el.id === 'csA' || el.id === 'csB' || el.id === 'cgA' || el.id === 'cgB') {
+      App.consentChk[(el.id === 'csA' || el.id === 'cgA') ? 'a' : 'b'] = !!el.checked;
+      var go = document.querySelector(el.id.indexOf('cg') === 0 ?'[data-a="cgcs-ok"]' : '[data-a="cs-ok"]');
       if (go) go.disabled = !(App.consentChk.a && App.consentChk.b);
       var lab = el.parentNode;
       if (lab && lab.classList) lab.classList.toggle('on', !!el.checked);

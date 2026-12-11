@@ -3528,3 +3528,36 @@ body.dark .dose .dose-hint,body.dark .dose.late .dose-hint{color:#CBD5E1}
 .tile-hint span{flex:1;min-width:0}
 .tile-hint .btn-ghost{flex:none;min-height:44px;padding:0 14px;font-size:15px}
 body.dark .tile-hint{background:#172554;border-color:#1E3A8A;color:#DBEAFE}
+
+/* v7.0 동의 — 사람에 따라 다른 자리(보기 전용 띠 · 요양보호사 시트 · 어르신 한 문장 · 가족 띠) */
+.cs-more{display:block;width:100%;min-height:44px;margin:8px 0 6px;border:0;background:none;font-family:inherit;font-size:15px;font-weight:800;color:var(--muted);cursor:pointer}
+.cs-note p{margin:0 0 6px}
+.cs-note .cs-link{margin:4px 0 0}
+.vbar{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#0F172A;color:#F8FAFC;font-size:15px;font-weight:700;line-height:1.5;word-break:keep-all;box-shadow:0 -4px 16px rgba(0,0,0,.18)}
+.vbar span{flex:1 1 240px;min-width:0}
+.vbar-b{display:flex;gap:8px;flex:0 0 auto}
+.vbar-b button{min-height:44px;padding:0 14px;font-size:15px}
+.vbar .btn-ghost{color:#F8FAFC;border-color:#64748B;background:transparent}
+.cgcs-bg{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,23,42,.5)}
+.cgcs{width:100%;max-width:560px;max-height:92vh;overflow:auto;padding:20px 16px calc(16px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:#fff;color:#0F172A}
+.cgcs h2{margin:0 0 12px;font-size:20px;line-height:1.35;letter-spacing:-.03em}
+.cgcs-b{display:flex;gap:8px;margin-top:4px}
+.cgcs-b .btn-primary{flex:1 1 auto}
+.cgcs-b .btn-ghost{flex:0 0 auto;min-height:52px;padding:0 16px}
+.cgcs-b .btn-primary[disabled]{opacity:.45}
+.cgcs .cs-note{margin-top:10px}
+.cgcs-x{display:block;width:100%;min-height:44px;margin-top:6px;border:0;background:none;font-family:inherit;font-size:15px;font-weight:800;color:#55657A;cursor:pointer}
+.srcs{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px 16px}
+.srcs-card{width:100%;max-width:520px;text-align:center}
+.srcs-hero{font-size:56px;line-height:1;margin-bottom:14px}
+.srcs-q{margin:0 0 14px;font-size:32px;line-height:1.3;font-weight:900;letter-spacing:-.04em;word-break:keep-all}
+.srcs-sub{margin:0 0 22px;font-size:20px;line-height:1.55;font-weight:700;color:var(--muted);word-break:keep-all}
+.srcs-yes,.srcs-no{display:block;width:100%;min-height:68px;margin:0 0 12px;font-size:22px;font-weight:900}
+.srcs-more{display:block;width:100%;min-height:52px;border:0;background:none;font-family:inherit;font-size:19px;font-weight:800;color:var(--green-deep);cursor:pointer}
+.srcs-tbl{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;margin:10px 0 14px;padding:16px;border-radius:16px;background:var(--surface);border:1px solid var(--line);text-align:left;font-size:18px;line-height:1.5}
+.srcs-tbl dt{font-weight:900;color:var(--ink);white-space:nowrap}
+.srcs-tbl dd{margin:0;font-weight:700;color:var(--ink);word-break:keep-all}
+.srcs-say{display:block;width:100%;min-height:56px;font-size:19px}
+.srno-band{margin:0 0 10px;padding:12px 14px;border-radius:14px;background:#FFF7ED;border:1px solid #FDBA74;color:#7C2D12;font-size:16px;font-weight:700;line-height:1.5;word-break:keep-all}
+body.dark .srno-band{background:#3B1D0A;border-color:#9A3412;color:#FFEDD5}
+#app:has(.vbar){padding-bottom:140px}
