@@ -100,7 +100,7 @@ hasnot('남은 v=110 없음', 'index.html', '?v=110')
 has('서비스 워커 캐시 v700', 'sw.js', "var CACHE = 'ansim-v700-1';")
 has('v7.0 보기 링크 끊기·타일 동작 라벨', app, "a === 'token-reissue-v'", 'dose-hint', "devKey('tilehint')")
 has('v6.9.4 역할 전환 재동기화', app, 'function roleResync', 'serverModeTok')
-has('인쇄 키트 v6.7.7 표기', 'print-kit.html', 'v6.7.7')
+has('인쇄 키트 v7.0 표기', 'print-kit.html', 'v7.0</span>')
 
 # ---------- v6.5.1 출시 마감 (화면 감사에서 찾은 것) ----------
 has('v6.5.1 다크 시트 글씨', css, 'body.dark .sheet-inner .footnote', 'body.dark .sheet-inner .sh-g-row', 'body.dark .sheet-inner.recover-sheet .rec-steps')
