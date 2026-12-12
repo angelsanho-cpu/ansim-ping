@@ -256,7 +256,9 @@ as $$
     else jsonb_set(
            o.op, '{v,tokens}',
            jsonb_build_object(
-             's', coalesce(o.op#>>'{v,tokens,s}', ''),
+             's', case when p_role = 'senior' then coalesce(o.op#>>'{v,tokens,s}', '')
+                       when coalesce(o.op#>>'{v,tokens,s}', '') = '' then ''
+                       else '~' end,
              'c', case when p_role = 'caregiver' then coalesce(o.op#>>'{v,tokens,c}', '')
                        when coalesce(o.op#>>'{v,tokens,c}', '') = '' then ''
                        else '~' end,
