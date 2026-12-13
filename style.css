@@ -3591,3 +3591,35 @@ body.dark .pp-me{color:#93C5FD}
 .first-do .ob-x{margin-left:auto;width:44px;height:44px;flex:none;border:0;border-radius:10px;background:#DBEAFE;color:#1E3A8A;font-size:15px}
 .first-do .fd-h{margin-top:-4px}
 body.dark .first-do .ob-x{background:#1E3A8A;color:#DBEAFE}
+/* ===== v7.0.3 폰 글씨 크게(200%)에서도 한 줄에 한두 글자로 쪼개지지 않게 =====
+   전면 rem 개편은 하지 않고(회귀 위험), 글자+버튼이 한 줄에 있는 행만 '필요할 때 줄바꿈'.
+   문장 칸의 최소 너비를 em 으로 두어 — 기본 글씨에선 지금처럼 한 줄, 글씨가 커지면 버튼이 아래 줄로 내려갑니다. */
+.netbar{flex-wrap:wrap;row-gap:8px}
+.netbar span{flex:1 1 9em;min-width:0;overflow-wrap:anywhere}
+.netbar .nb-b,.netbar .nb-x{order:2}
+.snack{flex-wrap:wrap;row-gap:8px;max-width:calc(100vw - 24px)}
+.snack span{flex:1 1 9em;overflow-wrap:anywhere}
+.tabs{flex-wrap:wrap}
+.tab{min-width:0;flex:1 1 4.2em;overflow-wrap:anywhere}
+.daynav,.daynav.one{flex-wrap:wrap;row-gap:6px}
+.daynav .dn-day{min-width:0;overflow-wrap:anywhere}
+.dn-pick{flex:0 1 auto;min-width:0;max-width:100%}
+.row-line{flex-wrap:wrap;row-gap:6px}
+.row-line .r-lab{min-width:0;flex:1 1 8em;overflow-wrap:anywhere}
+.tile-hint,.cg-cs-line,.name-card.nc-line,.first-do .fd-h{flex-wrap:wrap;row-gap:8px}
+.tile-hint span,.cg-cs-line span,.name-card.nc-line span{flex:1 1 9em;min-width:0;overflow-wrap:anywhere}
+/* 글자에 걸린 white-space:nowrap 은 줄바꿈 허용으로(숫자·배지·말줄임·가로 스크롤 칩은 그대로) */
+.alarm-line .al-tx,.dn-sub,.sh-g-row b,.demo-bar .db-t,.demo-bar .db-tabs button,
+.rq-bar .rq-lab,.srcs-tbl dt,.rep-b{white-space:normal;overflow-wrap:anywhere}
+.thanks-btns{grid-template-columns:repeat(2,minmax(0,1fr))}
+.th-btn{min-width:0;overflow-wrap:anywhere}
+/* 고정 높이 대신 최소 높이 — 글씨가 커지면 칸도 늘어나게 */
+.netbar .nb-x{height:auto;min-height:44px}
+/* v7.0.3 이른 복용·빈속 배지 — 다른 배지(동시 기록)와 겹치지 않게 타일 안 글줄로 */
+.dose-cf.early,.dose-cf.em{position:static;display:inline-block;margin-top:4px;max-width:100%;overflow-wrap:anywhere}
+.dose-cf.early{color:#1E3A8A;background:#DBEAFE}
+.dose-cf.em{color:#7C2D12;background:#FFEDD5}
+.s-badge.early{background:#DBEAFE;color:#1E3A8A}
+.s-badge.em{background:#FFEDD5;color:#7C2D12}
+body.dark .dose-cf.early,body.dark .s-badge.early{background:#1E3A8A;color:#DBEAFE}
+body.dark .dose-cf.em,body.dark .s-badge.em{background:#7C2D12;color:#FFEDD5}
