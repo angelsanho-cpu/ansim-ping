@@ -2460,6 +2460,10 @@
         if (rr.status === 401 || rr.status === 403) { this.tokenMismatch = true; this.lastVerdict = 'reject'; this.lastErr = { code: '42501', at: Date.now() }; return false; }
         if (rr.status === 404) { this.lastVerdict = 'retry'; this.lastErr = { code: 'maint', at: Date.now() }; return false; }   /* v6.2 서버 점검 중 — 기기에 보관 후 다시 */
         else if (rr.status === 0) { this.lastVerdict = 'retry'; throw new Error('net'); }
+        /* v7.0.3 출시 전 '불안정한 인터넷' 테스트 — 500·502·503 같은 일시적 서버 오류와 429(요청 많음)·408(시간 초과)을
+           '거절'로 처리해 다시 보내지 않던 것. 요양보호사 화면엔 완료, 가족 화면엔 안 보이는 기록이 생겼습니다.
+           일시적 오류는 이 폰에 보관하고 다시 보냅니다 (진짜 거절 = 400 형식·401/403 권한·보기 전용만) */
+        else if (rr.status >= 500 || rr.status === 429 || rr.status === 408) { this.lastVerdict = 'retry'; this.lastErr = { code: 'srv' + rr.status, at: Date.now() }; throw new Error('srv'); }
         else {
           /* v4.7 서버 오류 코드를 쉬운 말로 (한도·권한·형식) */
           this.lastVerdict = 'reject';
