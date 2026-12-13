@@ -3623,3 +3623,5 @@ body.dark .first-do .ob-x{background:#1E3A8A;color:#DBEAFE}
 .s-badge.em{background:#FFEDD5;color:#7C2D12}
 body.dark .dose-cf.early,body.dark .s-badge.early{background:#1E3A8A;color:#DBEAFE}
 body.dark .dose-cf.em,body.dark .s-badge.em{background:#7C2D12;color:#FFEDD5}
+/* v7.0.3 못 드신 약 버튼의 보조 글씨 — 13px 미만 금지 */
+.cg-skip-open small{font-size:14px;font-weight:600}
