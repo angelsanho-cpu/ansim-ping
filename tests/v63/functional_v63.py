@@ -245,7 +245,7 @@ def main():
         before = pg.evaluate("() => localStorage.getItem('ansim:dark')")
         sw = pg.query_selector('[data-a="dark-toggle"]')
         # v6.5: 설정이 접힌 구역(<details>) 안으로 들어갔습니다 — 먼저 펼친 뒤 누릅니다
-        pg.evaluate("() => { const e=document.querySelector('[data-a=\"dark-toggle\"]'); const d=e && e.closest('details'); if (d) d.open = true; }")
+        pg.evaluate("() => { const e=document.querySelector('[data-a=\"dark-toggle\"]'); let d=e && e.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } }")   # v7.0.2 고급 설정 안에 한 겹 더
         if sw:
             sw.click(force=True)
             pg.wait_for_timeout(500)

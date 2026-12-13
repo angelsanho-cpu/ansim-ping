@@ -300,6 +300,10 @@ def main():
         pg.wait_for_timeout(900)
         pg.click('[data-a="tab"][data-v="settings"]')
         pg.wait_for_timeout(600)
+        # v7.0.2 알림 단계는 [⚙️ 고급 설정] 안 — 기본은 접혀 있고, 펼쳐서 확인
+        check('설정: 고급 설정 기본 접힘', pg.evaluate("!document.querySelector('#set-adv').open"))
+        pg.click('#set-adv > summary')
+        pg.wait_for_timeout(400)
         check('설정: 알림 단계 카드', pg.is_visible('[data-a="care-toggle2"]'))
         check('설정: 자녀 알림 빈도 선택', pg.is_visible('[data-a="famfreq"]'))
         pg.click('[data-a="famfreq"][data-v="evening"]')
@@ -352,6 +356,9 @@ def main():
         pg.wait_for_timeout(900)
         pg.click('[data-a="tab"][data-v="settings"]')
         pg.wait_for_timeout(600)
+        # v7.0.2 백업은 [⚙️ 고급 설정] 안 — 바로가기 칩 [데이터]로 펼쳐서 이동
+        pg.click('[data-a="set-jump"][data-v="data"]')
+        pg.wait_for_timeout(500)
         pg.click('[data-a="export-enc"]')
         pg.wait_for_timeout(500)
         check('백업: 가려진 비밀번호 두 칸', pg.is_visible('#encPw1') and pg.is_visible('#encPw2'))
