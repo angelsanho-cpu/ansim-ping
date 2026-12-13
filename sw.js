@@ -48,7 +48,7 @@
    - v5.5: 푸시 구독 저장 매개변수(p_p256dh)·설정 저장 바·전수 점검 반영 (정적 자원 v=72)
    - 새 버전을 배포하면 CACHE 이름을 올려 예전 캐시를 지웁니다
    ========================================================= */
-var CACHE = 'ansim-v703-2';
+var CACHE = 'ansim-v703-3';
 var ASSETS = [
   './',
   './index.html',
@@ -193,8 +193,16 @@ self.addEventListener('fetch', function (e) {
   /* 화면 이동: 네트워크 우선 → 실패하면 그 주소의 캐시 → 앱 껍데기.
      방 주소(?room=…#k=)는 캐시에 쌓지 않습니다(열쇠가 캐시 키에 남지 않게). */
   if (req.mode === 'navigate') {
+    /* v7.0.3 출시 전 점검(트래블콘솔 교차 확인) — 서버가 500·502·503·408·429를 주면 fetch 는 '성공'으로 끝나서
+       저장해 둔 앱 대신 오류 페이지가 떴습니다(앱이 아예 안 열림). 일시적 오류는 캐시한 앱을 먼저 보여 주고,
+       캐시가 없을 때만 서버 응답을 그대로 돌려줍니다. 정상일 때 네트워크 우선은 그대로입니다. */
     e.respondWith(
-      fetch(req).catch(function () { return shellFor(req); })
+      fetch(req).then(function (res) {
+        if (res && (res.status >= 500 || res.status === 408 || res.status === 429)) {
+          return shellFor(req).then(function (c) { return c || res; });
+        }
+        return res;
+      }).catch(function () { return shellFor(req); })
     );
     return;
   }
