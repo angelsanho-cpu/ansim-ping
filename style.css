@@ -3561,3 +3561,33 @@ body.dark .tile-hint{background:#172554;border-color:#1E3A8A;color:#DBEAFE}
 .srno-band{margin:0 0 10px;padding:12px 14px;border-radius:14px;background:#FFF7ED;border:1px solid #FDBA74;color:#7C2D12;font-size:16px;font-weight:700;line-height:1.5;word-break:keep-all}
 body.dark .srno-band{background:#3B1D0A;border-color:#9A3412;color:#FFEDD5}
 #app:has(.vbar){padding-bottom:140px}
+/* v7.0.2 첫 화면 '첫 할 일' 한 장 · 요양보호사 동의 한 줄 · 성함 자동 저장 · 받은 사람 명부 */
+.first-do{position:relative;margin:0 0 12px;padding:14px 16px;border-radius:16px;background:#EFF6FF;border:1px solid #BFDBFE}
+.first-do .fd-h{display:flex;align-items:center;font-size:17px;font-weight:800;color:var(--ink);margin:0 0 8px}
+.first-do .fd-go{display:block;width:100%;min-height:56px;font-size:19px}
+.first-do .fd-sub{margin-top:6px;font-size:15px;color:var(--muted);word-break:keep-all}
+.first-do .fd-line{display:block;width:100%;margin-top:10px;padding:10px 0 0;border:0;border-top:1px dashed #BFDBFE;background:none;text-align:left;font-size:15px;font-weight:700;color:#1D4ED8;min-height:44px}
+.cg-cs-line{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:#F8FAFC;border:1px solid var(--line);font-size:15px;line-height:1.5;color:var(--ink);word-break:keep-all}
+.cg-cs-line span{flex:1}
+.cg-cs-line .btn-ghost{flex:none;min-height:44px;padding:0 12px;font-size:15px}
+.nm-saved{display:block;margin-top:6px;font-size:14px;color:#047857;font-weight:700}
+.pp-list{list-style:none;margin:0 0 8px;padding:0}
+.pp-list li{padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:16px}
+.pp-list li:last-child{border-bottom:0}
+.pp-r{display:inline-block;min-width:112px;color:var(--muted);font-weight:700}
+.pp-me{color:#1D4ED8;font-weight:700}
+body.dark .first-do{background:#0B1F3A;border-color:#1E3A8A}
+body.dark .first-do .fd-line{color:#93C5FD;border-top-color:#1E3A8A}
+body.dark .cg-cs-line{background:#111827;border-color:#334155}
+body.dark .nm-saved{color:#6EE7B7}
+body.dark .pp-me{color:#93C5FD}
+.name-card.nc-line{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.name-card.nc-line span{flex:1;font-size:16px;word-break:keep-all}
+.name-card.nc-line .btn-primary{flex:none;width:auto;min-height:48px;padding:0 16px;font-size:16px}
+.first-do{padding:12px 14px}
+.first-do .fd-h{margin-bottom:6px}
+.first-do .fd-sub{margin-top:4px}
+.first-do .fd-line{margin-top:6px;padding-top:6px}
+.first-do .ob-x{margin-left:auto;width:44px;height:44px;flex:none;border:0;border-radius:10px;background:#DBEAFE;color:#1E3A8A;font-size:15px}
+.first-do .fd-h{margin-top:-4px}
+body.dark .first-do .ob-x{background:#1E3A8A;color:#DBEAFE}

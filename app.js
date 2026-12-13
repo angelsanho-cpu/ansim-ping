@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.0.1';
-  var BUILD_AT = '2026-12-11';
+  var BUILD = 'v7.0.2';
+  var BUILD_AT = '2026-12-13';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -1507,7 +1507,7 @@
           if (!sameDay || lm - slotStartMin(st.cfg, op.slot) >= 120) lateTxt = ' · 늦게 기록 (예정 ' + slotClock(st.cfg, op.slot) + ')';
         }
       } catch (e) { lateTxt = ''; }
-      return slotLabel(op.slot) + ' 약 ' + (op.v ? '복용 완료' + (op.p ? ' (' + pouchShort(op.p, op.pt || pouchCfg(st).total) + ')' : '') + lateTxt : '체크 취소');
+      return slotLabel(op.slot) + ' 약 ' + (op.v ? '복용 완료' + (op.p ? ' (' + pouchShort(op.p, op.pt || pouchCfg(st).total) + ')' : '') + (op.em ? ' · 빈속에 드심' : '') + lateTxt : '체크 취소');
     }
     if (op.k === 'prn') {
       var nm = '필요시 약';
@@ -1756,7 +1756,8 @@
   var CG_FAMILY_ONLY = { savecfg: 1, 'pause-save': 1, 'pause-off': 1, 'invite-exp': 1, 'room-purge': 1 };
   /* v7.0 요양보호사 동의 전에도 되는 동작 — 동의 시트 자체·보기·도움말·글씨 크기 같은 이 기기 설정 */
   var CS_FREE = {
-    'cs-a': 1, 'cs-b': 1, 'cgcs-a': 1, 'cgcs-b': 1, 'cgcs-ok': 1, 'cgcs-cancel': 1, 'cs-more': 1, 'consent-view': 1, 'cs-cancel': 1,
+    'cs-a': 1, 'cs-b': 1, 'cgcs-a': 1, 'cgcs-b': 1, 'cgcs-ok': 1, 'cgcs-cancel': 1, 'cgcs-more': 1, 'cs-more': 1, 'consent-view': 1, 'cs-cancel': 1,
+    tab: 1, 'day-move': 1, 'day-pick': 1, 'sync-help': 1, 'inapp-off': 1, 'open-browser': 1, 'guide-ok': 1, 'pw-guide': 1, 'a2hs-off': 1, 'a2hs-go': 1,
     'tilehint-ok': 1, share: 1, 'sh-tab': 1, copy: 1, 'share-link': 1, mode: 1, 'big-toggle': 1, 'dark-toggle': 1
   };
 
@@ -2829,11 +2830,14 @@
   function rewriteUrl(keepMode) {
     try {
       var u = new URL(location.href);
-      u.hash = '';
+      /* v7.0.2 저장소가 막힌 브라우저(일부 앱 안 브라우저·사생활 모드)에선 열쇠를 주소에서 지우면
+         새로고침 때 방을 잃습니다 → 이 기기에 열쇠가 제대로 저장된 경우에만 주소에서 지웁니다 */
+      var keepK = !!(App && App.k) && !lsSet('ansim:lstest', '1');
+      u.hash = keepK ? '#k=' + encodeURIComponent(App.k) : '';
       u.searchParams.delete('k');
       if (!keepMode) u.searchParams.delete('mode');
       var qs = u.searchParams.toString();
-      history.replaceState(null, '', u.pathname + (qs ? '?' + qs : ''));
+      history.replaceState(null, '', u.pathname + (qs ? '?' + qs : '') + (keepK ? u.hash : ''));
     } catch (e) {}
   }
   /* 지금 이 기기가 실제로 가진 역할 — 주소 파라미터(?mode=)가 아니라 검증된 열쇠가 기준입니다 */
@@ -3020,7 +3024,8 @@
   }
   function inAppBanner() {
     if (!App.inApp || App.inAppOff) return '';
-    return '<div class="netbar warn"><span>📱 ' + esc(App.inApp) + ' 안에서 열렸어요 — 홈 화면 추가·지문·알림은 <b>크롬/사파리</b>로 열어야 정상 작동해요.</span>' +
+    /* v7.0.2 한 줄로 짧게 — 첫 화면에서 약 칸을 밀어내지 않게 */
+    return '<div class="netbar warn"><span>📱 ' + esc(App.inApp) + ' 안이에요 · 알림은 <b>크롬/사파리</b>에서 켜져요</span>' +
       '<button type="button" class="nb-b" data-a="open-browser">브라우저로</button>' +
       '<button type="button" class="nb-x" data-a="inapp-off" aria-label="안내 닫기">✕</button></div>';
   }
@@ -3030,6 +3035,7 @@
   function a2hsAndroid() { try { return /Android/i.test(navigator.userAgent || ''); } catch (e) { return false; } }
   function a2hsWanted() {
     if (App.standalone || App.inApp || App.a2hsPending) return false;
+    if (App.room && firstDoShown(App.st)) return false;   /* v7.0.2 첫 할 일 카드가 있는 동안은 아래 띠를 미룸 (안내는 한 번에 하나) */
     if (!App.ios && !a2hsAndroid()) return false;
     if (App.room && (App.mode === 'senior' || Sync.room === DEMO_ROOM)) return false;
     /* v6.8.2 설정 탭에서는 띠를 숨깁니다 — 아래에 붙는 [설정 저장] 바를 가리지 않게 (설정엔 '홈 화면에 추가' 줄이 따로 있음) */
@@ -3112,11 +3118,30 @@
       '<div class="gate-t">링크를 확인하고 있어요</div>' +
       '<div class="gate-s">잠시만 기다려 주세요</div></div>';
   }
+  /* v7.0.2 이 기기 링크가 어떤 역할이었는지 기억 — 끊긴 링크는 서버가 역할을 알려 주지 않아, 안내를 역할별로 나누려고 씁니다
+     (열쇠 값은 남기지 않고 앞 4자만 비교용으로) */
+  function noteLinkRole(role) {
+    var k = App.k || storedToken() || '';
+    if (!k || !Sync.room || Sync.room === DEMO_ROOM) return;
+    var val = role + ':' + k.slice(0, 4);
+    if (lsGet('ansim:krole:' + Sync.room) !== val) lsSet('ansim:krole:' + Sync.room, val);
+  }
+  function lastLinkRole() {
+    var k = App.k || storedToken() || '';
+    var v = String(lsGet('ansim:krole:' + Sync.room) || '');
+    var i = v.indexOf(':');
+    if (i < 0 || !k || v.slice(i + 1) !== k.slice(0, 4)) return App.viewParam ? 'view' : '';
+    return v.slice(0, i);
+  }
   function renderTokenBad() {
+    var lr = lastLinkRole();
     return '<div class="gate"><div class="gate-ico">🔒</div>' +
-      '<div class="gate-t">링크가 만료되었어요</div>' +
-      '<div class="gate-s">새 요양보호사가 오셨거나 가족이 링크를 새로 만들었어요.<br>' +
-        '방 주인에게 <b>새 링크</b>를 다시 받아 주세요.</div>' +
+      '<div class="gate-t">' + (lr === 'view' ? '보기 링크가 끊겼어요' : '링크가 만료되었어요') + '</div>' +
+      '<div class="gate-s">' + (lr === 'view'
+        ? '가족이 <b>보기 링크를 새로 만들었어요</b>.<br>가족에게 새 보기 링크를 다시 받아 주세요.'
+        : lr === 'caregiver'
+          ? '새 요양보호사가 오셨거나 가족이 링크를 새로 만들었어요.<br>방 주인에게 <b>새 링크</b>를 다시 받아 주세요.'
+          : '가족이 링크를 새로 만들었어요.<br>방 주인에게 <b>새 링크</b>를 다시 받아 주세요.') + '</div>' +
       '<div class="gate-room">방 번호 ' + esc(Sync.room) + '</div>' +
       rcGateBlock('새 링크를 받지 못했다면, 종이에 적어 둔 <b>가족 복구 코드</b>로 열 수 있어요.') +
     '</div>';
@@ -3374,18 +3399,18 @@
     var a = !!App.consentChk.a, b = !!App.consentChk.b;
     var more = !!App.csMore;
     return '<div class="cgcs-bg" role="dialog" aria-modal="true" aria-labelledby="cgcsT"><div class="cgcs">' +
-      '<h2 id="cgcsT">체크하기 전에 한 번만 확인해 주세요</h2>' +
+      '<h2 id="cgcsT">' + (App.csPending ? '체크하기 전에 한 번만 확인해 주세요' : '체크하면 이렇게 기록돼요') + '</h2>' +
       '<label class="cs-chk' + (a ? ' on' : '') + '"><input type="checkbox" id="cgA"' + (a ? ' checked' : '') + '>' +
         '<span><b>(필수)</b> 어르신의 복약 기록·혈압·혈당을 가족과 함께 보고 기록하는 것에 동의해요. 저는 어르신이나 가족에게 이 앱을 쓴다고 알린 요양보호사예요.</span></label>' +
       '<label class="cs-chk' + (b ? ' on' : '') + '"><input type="checkbox" id="cgB"' + (b ? ' checked' : '') + '>' +
         '<span><b>(필수)</b> 기록이 클라우드(대한민국 서울 서버)에 저장되고, 알림을 켜면 알림 문구만 브라우저 회사 서버(국외)를 거치는 것에 동의해요.</span></label>' +
       '<div class="cgcs-b">' +
-        '<button type="button" class="btn-primary" data-a="cgcs-ok"' + (a && b ? '' : ' disabled') + '>동의하고 체크</button>' +
+        '<button type="button" class="btn-primary" data-a="cgcs-ok"' + (a && b ? '' : ' disabled') + '>' + (App.csPending ? '동의하고 체크' : '동의해요') + '</button>' +
         '<button type="button" class="btn-ghost" data-a="cs-more" aria-expanded="' + (more ? 'true' : 'false') + '">자세히</button>' +
       '</div>' +
       (more ? '<div class="cs-note"><p>보유기간: 이용하는 동안 · 마지막으로 쓴 뒤 180일이 지나면 지워져요.</p><p>누가 동의했는지(요양보호사 본인) 함께 남겨요.</p>' +
         '<a class="cs-link" href="' + PRIVACY_URL + '" target="_blank" rel="noopener">개인정보 처리방침 자세히 보기 →</a></div>' : '') +
-      '<button type="button" class="cgcs-x" data-a="cgcs-cancel">나중에</button>' +
+      '<button type="button" class="cgcs-x" data-a="cgcs-cancel">' + (App.csPending ? '나중에' : '닫기') + '</button>' +
     '</div></div>';
   }
 
@@ -3469,6 +3494,8 @@
     }
     /* 이 기기의 마지막 방 기억 — 홈 화면 아이콘·새로고침용 */
     saveLastRoom(Sync.room, App.famPreview || App.k || storedToken());   /* v6.5 자녀 4-5 미리 보기 중엔 가족 열쇠를 기억 */
+    /* v7.0.2 확인된 역할을 기억 — 나중에 링크가 끊기면 '보기 링크가 끊겼어요'처럼 맞는 안내를 띄웁니다 */
+    if (!App.famPreview) noteLinkRole(viewOnly(st) ? 'view' : roleNow(st));
     /* v5.5 브라우저 탭·최근 앱 목록에서 어느 방·어느 화면인지 바로 알 수 있게 */
     try {
       var roleTxt = App.mode === 'senior' ? '어르신 화면' : App.mode === 'view' ? '보기 전용 화면' : App.mode === 'family' ? '자녀 화면' : '요양보호사 화면';
@@ -3635,7 +3662,7 @@
     var isToday = day === dayKey();
     var html = '' +
       '<header class="elder-head">' +
-        '<h1 class="elder-name">' + esc(st.cfg.elder) + '<small>어르신</small></h1>' +   /* v6.5 C5-05 */
+        '<h1 class="elder-name">' + (st.cfg.elder ? esc(st.cfg.elder) + ' ' : '') + '<small>어르신</small></h1>' +   /* v6.5 C5-05 · v7.0.2 '김정자 어르신' 띄어쓰기(읽어 주기·복사) */
         '<div class="elder-date">' + (isToday ? fmtLong(day) + ' · ' + suffix : fmtDay(day) + ' · ' + suffix + ' · 지난 날짜') + '</div>';
     var badges = [];
     /* v5.5 오늘 일정은 시각 순으로, 이미 지난 일정은 흐리게 '지남' 표시 — 누르면 일정 탭으로 */
@@ -5348,6 +5375,11 @@
     if (roleNow(st) === 'caregiver') {
       return '<div class="card name-card"><div class="nc-sub">가족이 어르신 성함을 아직 적지 않았어요. 기록은 그대로 남길 수 있어요.</div></div>';
     }
+    /* v7.0.2 새 방 첫 화면('첫 할 일'이 떠 있을 때)은 한 줄로 — 약 칸이 첫 화면에 보이게 */
+    if (App.tab === 'today' && firstDoShown(st)) {
+      return '<div class="card name-card nc-line"><span>👋 어르신 <b>성함</b>을 적어 주세요</span>' +
+        '<button type="button" class="btn-primary" data-a="goto-name">성함 적기</button></div>';
+    }
     return '<div class="card name-card">' +
       '<h3>👋 어르신 성함을 적어 주세요</h3>' +
       '<div class="nc-sub">아직 이름이 없어서 화면·진료 요약서에 <b>성함이 빈칸</b>으로 나와요. 먼저 적어 주세요.</div>' +
@@ -5610,6 +5642,11 @@
     var dayTasks = schedForDay(st, day);
 
     var html = failBand(st) + namePrompt(st);
+    /* v7.0.2 요양보호사 동의 — 체크를 막는 시트 대신 타일 위 한 줄 + [자세히] (첫 기록 동작을 동의로 남김) */
+    if (isToday && !viewOnly(st) && Sync.room !== DEMO_ROOM && !consentOk(Sync.room)) {
+      html += '<div class="cg-cs-line" role="note"><span>📋 체크하면 어르신 기록을 <b>가족과 함께 보고</b>, 기록은 <b>서울 서버</b>에 저장돼요.</span>' +
+        '<button type="button" class="btn-ghost" data-a="cgcs-more">자세히</button></div>';
+    }
     html += caregiverDose(st, day);
     /* v5.9 약이 7일분 이하로 남으면 현장에서 바로 약국에 전화할 수 있게 */
     html += refillCallout(st);
@@ -6148,7 +6185,10 @@
     if (App.srTap && App.srTap.s === sObj.id && nowTap - App.srTap.t < 1200) return;
     App.srTap = { s: sObj.id, t: nowTap };
     var pn2 = (sv.tr.cfg.on && !sv.tr.empty) ? sv.tr.next : null;
-    Sync.send({ k: 'slot', date: dk, slot: sObj.id, v: true, p: pn2, pt: pn2 ? sv.tr.cfg.total : null, by: 'senior' });
+    var opT = { k: 'slot', date: dk, slot: sObj.id, v: true, p: pn2, pt: pn2 ? sv.tr.cfg.total : null, by: 'senior' };
+    if (App.srEm) opT.em = true;
+    App.srEm = false;
+    Sync.send(opT);
     App.sr = null;
     App.srUndo = { slot: sObj.id, t: nowTap, day: dk };
     App.srFocusBadge = true;
@@ -6228,9 +6268,10 @@
       html += '<div class="srm-head"><b>' + (sl ? esc(sl.label) : '') + '약</b></div>';
       html += '<div class="srm-q">식사는 하셨어요?</div>';
       html += '<div class="srm-sub">식후약은 식사 뒤에 드세요</div>';
-      html += '<button class="sr-btn" data-a="sr-take-go" data-v="' + esc(s.slot) + '">네, 식사했어요</button>';
-      html += '<button class="sr-btn sr-skipwhy" data-a="sr-take-go" data-v="' + esc(s.slot) + '">약은 이미 먹었어요</button>';
-      html += '<button class="sr-btn sr-skipwhy" data-a="sr-take-later">아직이에요 · 약도 아직</button>';
+      /* v7.0.2 킬러 테스트 — '약은 이미 먹었어요'가 식사했다는 건지 헷갈림 → 세 갈래를 말 그대로 */
+      html += '<button class="sr-btn" data-a="sr-take-go" data-v="' + esc(s.slot) + '">🍚 식사하고 약 먹었어요</button>';
+      html += '<button class="sr-btn sr-skipwhy" data-a="sr-take-empty" data-v="' + esc(s.slot) + '">💊 빈속에 약 먹었어요</button>';
+      html += '<button class="sr-btn sr-skipwhy" data-a="sr-take-later">⏳ 아직 안 먹었어요</button>';
       html += '<button class="srm-back" data-a="sr-close">닫기</button>';
     } else if (s.v === 'missask') {
       /* v6.5 어르신 4-02·4-05 — 놓친 약은 큰 버튼으로 바로 기록하지 않고 한 번 더 묻습니다 (몰아 먹기 방지) */
@@ -6348,7 +6389,7 @@
   /* ---- 자녀 화면 (v3.2: 탭 4개 / v3.3: 날짜 이동) ---- */
   function renderFamily(st) {
     var day = App.tab === 'today' ? curDay() : dayKey();
-    var html = topbar() + demoBar() + demoBanner() + elderHead(st, '자녀 보기', day) + pauseBand(st) + srShareNoBand(st) + targetBar(st) + tabsBar() + bioTipBanner(st) + newRoomCard(st) + onboardCard(st) + deviceGuideBanner(st) + viewOnlyBanner(st);
+    var html = topbar() + demoBar() + demoBanner() + elderHead(st, '자녀 보기', day) + pauseBand(st) + srShareNoBand(st) + targetBar(st) + tabsBar() + bioTipBanner(st) + newRoomCard(st) + (App.tab === 'today' ? onboardCard(st) : '') + deviceGuideBanner(st) + viewOnlyBanner(st);
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
@@ -6412,25 +6453,9 @@
         '<div class="btn-row"><button type="button" class="btn-primary" data-a="room-retry">🔄 다시 등록하기</button></div>' +
       '</div>';
     }
-    /* v6.5.3 작심 실사용 3 — 한 번 닫은 뒤에는 코드 없이 한 줄만 (v6.7.1 첫 닫기 탭에 바로) */
-    if (roomNewTip() === 'min') {
-      return '<div class="card famlink-min"><span>🔑 가족 링크·복구 코드를 보관하셨나요?</span>' +
-        '<div class="btn-row"><button type="button" class="btn-ghost" data-a="newroom-tip-show">다시 보기</button>' +
-        '<button type="button" class="btn-ghost" data-a="newroom-tip-done">✅ 보관했어요</button></div></div>';
-    }
-    var rc = recoveryCode(st);
-    return '<div class="card famlink-card">' +
-      '<h3>🔑 가족 링크를 보관해 두세요</h3>' +
-      '<div class="fl-sub">이 <b>가족 링크</b>가 방의 유일한 열쇠예요.<br>카톡 <b>나에게 보내기</b>로 보관해 두세요.</div>' +
-      '<div class="sh-qr">' + qrSvg(linkFor('family', st), 160) + '</div>' +
-      '<div class="btn-row"><button type="button" class="btn-primary" data-a="share-link" data-v="family">💬 카톡 보내기</button>' +
-      '<button type="button" class="btn-ghost" data-a="copy-family">링크 복사</button></div>' +
-      (rc ? '<div class="rc-box"><div class="rc-lab">종이에 적어 둘 복구 코드</div><div class="rc-code">' + rcCodeHtml(rc) + '</div>' +
-        '<div class="rc-sub">링크를 잃어도 이 코드로 다시 열어요.<br><b>가족만</b> 보관하세요.</div>' +
-        '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="rc-copy">복구 코드 복사</button></div></div>' : '') +   /* v6.5 자녀 1-14 */
-      /* v6.5 자녀 1-14 닫을 때 보관했는지 한 번 묻습니다 — v6.7.1 부터는 접힌 한 줄에서 묻습니다 */
-      '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="newroom-tip-off">닫기</button></div>' +
-    '</div>';
+    /* v7.0.2 첫 화면에서 가족 마스터 링크 카드를 뺍니다 — 초록 [카톡 보내기]가 가족 열쇠를 요양보호사에게 잘못 보내는 일이 있었습니다.
+       가족 링크 보관은 [⚙️ 설정 → 🔑 가족 링크 백업]에서 하고, 첫 화면에는 '첫 할 일' 카드의 한 줄 바로가기만 둡니다. */
+    return '';
   }
   function roomNewTip() { return lsGet('ansim:newroom:' + Sync.room) || ''; }
   /* v6.5 자녀 3-16 복구 코드를 묶음(4자) 단위로만 줄바꿈 */
@@ -6438,29 +6463,23 @@
     return String(code || '').split('-').map(function (g) { return '<span class="rc-g">' + esc(g) + '</span>'; }).join('-');
   }
 
-  /* v4.9 첫 방 3단계 온보딩 — 다 끝나면 사라지고, [접기]로도 닫힙니다 (이 기기에만 상태 저장) */
+  /* v7.0.2 첫 할 일 — 3단계 카드 대신 한 장: [요양보호사에게 보내기] 하나만 크게, 가족 링크 보관은 설정 바로가기 한 줄.
+     (공유 버튼이 여러 개라 가족 마스터 링크를 잘못 보내던 문제 · 첫 화면에서 약 칸이 화면 3장 아래로 밀리던 문제) */
+  function firstDoShown(st) {
+    if (!st || Sync.room === DEMO_ROOM || App.mode !== 'family' || obDone() || viewOnly(st) || roleNow(st) !== 'family') return false;
+    return !obShareDone() || roomNewTip() === '1';
+  }
   function onboardCard(st) {
-    if (Sync.room === DEMO_ROOM || App.mode !== 'family' || obDone()) return '';
-    var hasName = !!String(st.cfg.elder || '').trim() && activeSlots(st.cfg, dayKey()).length > 0;
+    if (!firstDoShown(st)) return '';
     var hasShare = obShareDone();
-    var hasHome = obHomeDone();
-    if (hasName && hasShare && hasHome) return '';
-    var row = function (n, done, title, sub, action) {
-      return '<div class="ob-row' + (done ? ' done' : '') + '">' +
-        '<span class="ob-n">' + (done ? '✓' : n) + '</span>' +
-        '<span class="ob-t"><b>' + title + '</b><small>' + sub + '</small></span>' +
-        (action || '') +
-      '</div>';
-    };
-    return '<div class="card onboard">' +
-      '<h3>🚀 3단계면 끝나요<button type="button" class="ob-x" data-a="ob-off" aria-label="안내 닫기">✕</button></h3>' +
-      row(1, hasName, '어르신 성함·약 시간 확인', hasName ? '설정했어요' : '성함과 약 드실 시간을 적어 주세요',
-        hasName ? '' : '<button type="button" class="ob-b" data-a="goto-name">설정</button>') +
-      row(2, hasShare, '요양보호사 링크 보내기', hasShare ? '보냈어요' : '카톡으로 링크 한 번만 보내면 돼요',
-        hasShare ? '' : '<button type="button" class="ob-b" data-a="share">보내기</button>') +
-      row(3, hasHome, '내 폰 홈 화면에 추가', hasHome ? '추가했어요' : '앱처럼 주소창 없이 열려요',
-        hasHome ? '' : '<button type="button" class="ob-b" data-a="ob-home">방법 보기</button>') +
-      '<div class="ob-tip">순서대로 하지 않아도 돼요. 언제든 [⚙️ 설정]에서 다시 할 수 있습니다.</div>' +
+    var famTip = roomNewTip() === '1';
+    var solo = soloOn(st.cfg);
+    return '<div class="card first-do">' +
+      '<div class="fd-h"><b>첫 할 일</b><button type="button" class="ob-x" data-a="ob-off" aria-label="첫 할 일 닫기">✕</button></div>' +
+      (hasShare ? '' : '<button type="button" class="btn-primary fd-go" data-a="share-link" data-v="' + (solo ? 'senior' : 'caregiver') + '">' +
+        (solo ? '👴 어르신 폰에 링크 보내기' : '👩‍⚕️ 요양보호사에게 보내기') + '</button>' +
+        '<div class="fd-sub">' + (solo ? '한 번 열면 어르신 폰에 약 체크 화면이 떠요' : '카톡으로 한 번 보내면 그 폰에서 약을 체크해요') + '</div>') +
+      (famTip ? '<button type="button" class="fd-line" data-a="famtip-go">🔑 내 가족 링크 보관: <b>설정 → 가족 링크 백업</b> ›</button>' : '') +
     '</div>';
   }
 
@@ -6505,9 +6524,14 @@
     var slots = activeSlots(cfg, day);
     var prns = (cfg.prn || []).filter(function (p) { return p.on; });
 
-    var html = namePrompt(st) + pharmOrigin(st) + todayStrip(st, day);
+    /* v7.0.2 새 방 첫 화면엔 '0/4 아직 체크 없음' 요약을 약 칸 뒤로 — 약 칸이 먼저 보이게 */
+    var fdNow = isToday && firstDoShown(st);
+    var html = namePrompt(st) + pharmOrigin(st) + (fdNow ? '' : todayStrip(st, day));
     /* v6.5.2 작심 체험 12 — '아직 안 드신 약'은 자녀에게 가장 중요한 알림이라 오늘 상태 바로 아래로 */
     html += missCallout(st, day, slots, d);
+    /* v7.0.2 첫 화면에서 약 칸이 바로 보이게 — '오늘 정규 복약' 카드를 오늘 상태 바로 아래로 올립니다
+       (아래 카드들은 그 뒤에 이어 붙임: topHtml + 약 칸 + midHtml) */
+    var topHtml = html; html = '';
     html += pouchFixRow(st);
     html += refillCallout(st);
     html += rxSoonCallout(st);
@@ -6522,11 +6546,11 @@
     var soloF = soloOn(cfg);
     if (!soloF || (d.handover && d.handover.v)) html += handoverCard(st, day, false);
     if (!soloF) html += thanksCard(st);
-    /* v5.9 형제·자매 초대 안내 + 이번 주 요약 이미지 */
-    html += familyShareCard(st);
+    /* v7.0.2 형제·자매·보기 전용 링크 카드는 [⚙️ 설정 → 🔒 링크·보안]으로 옮겼습니다 (가족 링크 오발송 방지) */
     if (cfg.caution) {
       html += '<div class="caution"><b>💊 복약 주의사항</b><span>' + esc(cfg.caution) + '</span></div>';
     }
+    var midHtml = html; html = '';
     /* 정규 복약 — 확인 (지난 날짜는 눌러서 보완) */
     html += '<div class="card"><h3>💊 ' + (isToday ? '오늘 정규 복약' : fmtShort(day) + ' 정규 복약') +
       '<span class="side">' + (isToday ? fmtDay(day) : relDay(day)) + '</span></h3>';
@@ -6543,7 +6567,7 @@
       var tag = rec
         ? (rec.skip ? '못 먹음' + (rec.reason ? ' (' + rec.reason + ')' : '')
           : (rec.bf ? '보완 기록' : (rec.p ? pouchShort(rec.p, rec.pt || pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료' + (rec.by ? ' · ' + roleName(rec.by) : '') + svNote(rec)))
-        : (preRoom ? '방 만들기 전 시각' : isToday ? '예정 ' + slotClock(cfg, s.id) : '눌러서 보완');
+        : (preRoom ? '지난 시간' : isToday ? '예정 ' + slotClock(cfg, s.id) : '눌러서 보완');   /* v7.0.2 '방 만들기 전 시각' → 쉬운 말 */
       html += '<div class="slot-line' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (isToday ? '' : ' tap') + '"' +
         (isToday ? '' : ' data-a="slot" data-v="' + s.id + '" role="button" tabindex="0"') + '>' +
         '<span class="s-ico">' + s.ico + '</span>' +
@@ -6562,6 +6586,7 @@
       : '지난 날짜는 여기서 눌러 보완 체크할 수 있어요.') +
       (function () { var pc2 = pouchCfg(st), tr2 = pouchTrack(st); return (pc2.on && !tr2.empty) ? '<br>지금 드실 약포지는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>번이에요 (약포지에 인쇄된 번호와 같아요).'   /* v6.5 자녀 T84 조사 */ : ''; })() + '</div>';
     html += '</div>';
+    html = topHtml + html + (fdNow ? todayStrip(st, day) : '') + midHtml;   /* v7.0.2 약 칸을 위로 */
 
     html += quickVitals(st, day);
     html += medTakeSection(st, day);
@@ -7523,7 +7548,26 @@
     delete c.tokens;
     delete c.tokenOnly;
     delete c.pin;
+    delete c.people;   /* v7.0.2 명부에는 사람별 열쇠가 들어 있어 백업 파일에서 뺍니다 */
     return c;
+  }
+  /* v7.0.2 받은 사람 명부 — 서버 명부(keys.people)가 가족 기기에 내려온 경우에만 보여 줍니다(읽기 전용).
+     명부가 없으면(예전 방·서버 미적용) 아무것도 그리지 않아 빈 카드가 생기지 않습니다. 열쇠 값은 그리지 않습니다. */
+  function peopleCard(st) {
+    if (roleNow(st) !== 'family' || viewOnly(st) || Sync.room === DEMO_ROOM) return '';
+    var pp = st.cfg && Array.isArray(st.cfg.people) ? st.cfg.people : [];
+    pp = pp.filter(function (p) { return p && typeof p === 'object' && /^(family|care|caregiver|view)$/.test(String(p.r || '')); });
+    if (!pp.length) return '';
+    var ROLE = { family: '👪 가족', care: '👩‍⚕️ 요양보호사', caregiver: '👩‍⚕️ 요양보호사', view: '👀 보기 전용' };
+    var mine = App.k || storedToken() || '';
+    var rows = pp.slice(0, 8).map(function (p) {
+      var me = mine && p.t && String(p.t) === mine;
+      return '<li><span class="pp-r">' + ROLE[p.r] + '</span> <b>' + esc(String(p.n || '이름 없음').slice(0, 12)) + '</b>' +
+        (me ? ' <small class="pp-me">이 기기</small>' : '') + '</li>';
+    }).join('');
+    return '<div class="card pp-card"><h3>🧾 링크 받은 사람<span class="side">' + pp.length + '명</span></h3>' +
+      '<ul class="pp-list">' + rows + '</ul>' +
+      '<div class="footnote" style="text-align:left">서버 명부에 적힌 사람이에요. 링크를 새로 만들면 예전 사람의 링크는 끊겨요.</div></div>';
   }
   function exportJson(st) {
     var cfgSafe = stripSecrets(st.cfg);
@@ -7640,6 +7684,9 @@
           ? '<div class="rc-box"><div class="rc-lab">종이에 적어 둘 복구 코드</div><div class="rc-code">' + rcCodeHtml(rcCode) + '</div>' +
             '<div class="rc-sub">링크를 잃어도 이 코드로 다시 열어요.<br><b>가족만</b> 보관하세요.</div>' +
             '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="rc-copy">복구 코드 복사</button></div></div>' : '') +
+        /* v7.0.2 첫 화면 '첫 할 일'의 보관 안내 줄을 끄는 곳 */
+        (roomNewTip() ? '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="newroom-tip-done">✅ 보관했어요</button></div>' : '') +
+        '<div class="footnote" style="text-align:left">⚠️ 이 링크는 <b>가족 전용</b>이에요. 요양보호사에게는 첫 화면의 <b>[요양보호사에게 보내기]</b>로 보내 주세요.</div>' +
       '</div>';
     }
     return html;
@@ -8135,6 +8182,8 @@
     if (!bar || !msg) return;
     var d = settingsDirty();
     bar.classList.toggle('dirty', d);
+    var bar2 = document.getElementById('saveBar2');   /* v7.0.2 고급 설정 아래 두 번째 저장 띠 */
+    if (bar2) bar2.classList.toggle('dirty', d);
     msg.textContent = d ? '저장하지 않은 변경이 있어요' : '위 내용을 바꾼 뒤 눌러 주세요';
   }
   /* v5.5 화면을 다시 그려도(스위치를 누르는 등) 적어 둔 글자가 지워지지 않게 되돌려 놓습니다 */
@@ -8171,19 +8220,15 @@
         return '<button type="button" class="sn-chip" data-a="set-jump" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</nav>';
 
-    /* v5.5 자주 바꾸는 '어르신·약'을 맨 위로 */
-    html += setGroup('med', '💊 어르신·약', '성함 · 약 시간 · 알람 · 약포지 번호 · 복약 주의사항');
+    /* v7.0.2 첫 주에 꼭 필요한 3가지(성함 · 약 시간 · 알림 켜기)만 펼쳐 두고, 나머지는 [⚙️ 고급 설정] 하나로 접습니다.
+       설정이 화면 12장 넘게 이어져 성함·알림을 찾지 못하던 문제 */
+    html += setGroup('med', '✅ 기본 설정', '성함 · 약 시간 · 알림 — 처음엔 이것만 하면 돼요');
 
-    /* 어르신 */
-    html += '<div class="card"><h3>👤 어르신</h3>' +
-      '<label class="field" style="margin-bottom:0"><span class="lab">성함</span>' +
+    /* 어르신 — v7.0.2 성함은 적으면 바로 저장 */
+    html += '<div class="card"><h3>👤 어르신 성함</h3>' +
+      '<label class="field" style="margin-bottom:0"><span class="lab">성함 <small id="elderNameSaved" class="nm-saved" aria-live="polite">' + (cfg.elder ? '✓ 저장돼 있어요' : '적으면 바로 저장돼요') + '</small></span>' +
       '<input id="elderName" type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="예: 김순자" value="' + esc(cfg.elder || '') + '"></label>' +
-      '<label class="field" style="margin:10px 0 0"><span class="lab">요양보호사 이름 (선택 — 감사 문구에 쓰여요)</span>' +
-      '<input id="careName" type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="예: 이정희" value="' + esc(cfg.caregiverName || '') + '"></label>' +
       '</div>';
-    /* v6.9 약 목록은 기록·통계 탭에 — 설정에서도 바로 갈 수 있게 */
-    html += '<div class="card dg-jump"><span>💊 <b>부모님 약 목록</b> ' + (drugsOf(st).length ? drugsOf(st).length + '개 · 병원별 정리' : '— 약 봉투 보고 적어 두기') + '</span>' +
-      '<button type="button" class="btn-ghost" data-a="drug-seen">열기</button></div>';
 
     /* 정규 복약 */
     html += '<div class="card"><h3>⏰ 정규 복약<span class="side">켜면 화면에 나와요</span></h3>';
@@ -8244,6 +8289,34 @@
         : '앱을 열어 둔 동안 시각에 맞춰 알려요.<br>폰이 잠겨도 받으려면 [캘린더에 저장]을 눌러 주세요.') +
     '</div>';
     html += '</div>';
+
+    /* v7.0.2 기본 ③ 알림 켜기 — 잠금 화면 푸시 (이 기기) */
+    html += '<div id="set-noti">' + settingsPushWeb(st) + '</div>';
+
+    /* v7.0.2 기본 구역의 [설정 저장] — 약 시간 스위치·알람 시각은 여기서 저장 (변경이 있으면 화면 아래에 붙어 따라옵니다) */
+    html += '<div class="save-bar' + (settingsDirty() ? ' dirty' : '') + '" id="saveBar">' +
+      '<span class="sb-msg" id="saveBarMsg">' + (settingsDirty() ? '저장하지 않은 변경이 있어요' : '위 내용을 바꾼 뒤 눌러 주세요') + '</span>' +
+      '<button type="button" class="btn-primary sb-btn" data-a="savecfg">설정 저장</button>' +
+    '</div>';
+
+    /* v7.0.2 가족 링크 백업 — 첫 화면에서 내려온 가족 마스터 링크·복구 코드 (접어 두고, 보관 전이면 펼쳐 둠) */
+    if (roleNow(st) === 'family' && Sync.room !== DEMO_ROOM && !viewOnly(st)) {
+      if (roomNewTip() === '1' && !(App.setOpen && App.setOpen.backup === false)) { App.setOpen = App.setOpen || {}; App.setOpen.backup = true; }
+      html += setFold('backup', '🔑 가족 링크 백업', '이 방의 유일한 열쇠 · 요양보호사에게는 보내지 마세요');
+      html += famLinkCard(st);
+      html += '</details>';
+    }
+
+    /* v7.0.2 나머지는 모두 [⚙️ 고급 설정] 안으로 */
+    html += setFold('adv', '⚙️ 고급 설정', '약 목록·약포지·약 사진 · 알림 단계 · 복약 안전 · PIN·지문 · 링크 · 백업·CSV');
+
+    html += '<div class="card"><h3>👩‍⚕️ 요양보호사 이름<span class="side">선택</span></h3>' +
+      '<label class="field" style="margin:0"><span class="lab">감사 문구에 쓰여요</span>' +
+      '<input id="careName" type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="예: 이정희" value="' + esc(cfg.caregiverName || '') + '"></label>' +
+      '</div>';
+    /* v6.9 약 목록은 기록·통계 탭에 — 설정에서도 바로 갈 수 있게 */
+    html += '<div class="card dg-jump"><span>💊 <b>부모님 약 목록</b> ' + (drugsOf(st).length ? drugsOf(st).length + '개 · 병원별 정리' : '— 약 봉투 보고 적어 두기') + '</span>' +
+      '<button type="button" class="btn-ghost" data-a="drug-seen">열기</button></div>';
 
     /* 약포지 번호 — v3.4: 순번 보정·새 봉투·포장 타입 */
     html += '<div class="card"><h3>🔢 약포지 번호<span class="side">01/' + pouchTrack(st).cfg.total + ' 자동 매칭</span></h3>';
@@ -8328,9 +8401,8 @@
       '<div class="footnote" style="text-align:left"><b>어르신·요양보호사 화면</b>과 <b>진료 요약서</b>에 그대로 보여요.<br>칩을 누르면 뒤에 붙어요.</div>' +
       '</div>';
 
-    /* v5.0 웹 푸시 (이 기기) — 일반 사용자는 이것만 보면 됩니다 */
-    html += setGroup('noti', '🔔 알림', '잠금 화면 푸시 · 이 기기에서 바로 켜고 끕니다');
-    html += settingsPushWeb(st);
+    /* v5.0 웹 푸시 (이 기기) — v7.0.2 [켜기]는 기본 구역으로 올리고, 상태·단계는 여기 */
+    html += setGroup('noti2', '🔔 알림 상태·단계', '보낸 기록 · 누구에게 몇 분 뒤 알릴지');
     html += settingsPushState(st);
     html += settingsAlertPlan(st);
 
@@ -8352,17 +8424,17 @@
     html += settingsPharmacy(st);
     html += '</details>';
 
-    /* v5.5 [설정 저장]을 화면 아래에 붙여 둡니다 — 맨 위 성함을 고치고 8천 px 를 내려가지 않게.
-       저장하지 않은 변경이 있으면 색이 바뀝니다(updateSaveBar). */
-    html += '<div class="save-bar' + (settingsDirty() ? ' dirty' : '') + '" id="saveBar">' +
-      '<span class="sb-msg" id="saveBarMsg">' + (settingsDirty() ? '저장하지 않은 변경이 있어요' : '위 내용을 바꾼 뒤 눌러 주세요') + '</span>' +
+    /* 고급 설정 안의 입력칸(약포지·주의사항·약국)도 같은 [설정 저장] — 변경이 있으면 화면 아래에 붙어 따라옵니다 */
+    html += '<div class="save-bar' + (settingsDirty() ? ' dirty' : '') + '" id="saveBar2">' +
+      '<span class="sb-msg">고급 설정에서 적은 내용도 저장</span>' +
       '<button type="button" class="btn-primary sb-btn" data-a="savecfg">설정 저장</button>' +
     '</div>';
 
     /* 아래는 누르는 즉시 저장되는 항목 */
-    html += setGroup('sec', '🔒 링크·보안', '가족 링크 백업 · 초대 링크 · 화면 잠금 PIN · 지문 — 누르면 바로 저장돼요');
-    html += famLinkCard(st);   /* v6.5 자녀 1-13 이 방의 유일한 열쇠를 보안 구역 맨 위에 */
+    html += setGroup('sec', '🔒 링크·보안', '초대 링크 · 받은 사람 명부 · 화면 잠금 PIN · 지문 — 누르면 바로 저장돼요');
     html += settingsLinks(st);
+    html += peopleCard(st);   /* v7.0.2 서버 명부(keys.people)가 있으면 누구 링크인지 */
+    html += familyShareCard(st);   /* v7.0.2 형제·자매·보기 전용 링크는 첫 화면에서 여기로 */
     html += settingsInvite(st);
     html += settingsPin(st);
     html += settingsBio(st);
@@ -8372,9 +8444,27 @@
     html += settingsDeviceHelp();
     html += '</details>';
 
-    html += setGroup('data', '📁 백업·정리', '백업 파일 · 방 초기화 · 앱 정보');
+    html += setGroup('data', '📁 백업·정리', '백업 파일 · CSV · 방 초기화 · 앱 정보');
     html += settingsData(st);
+    html += '</details>';   /* 고급 설정 끝 */
     return html;
+  }
+
+  /* v7.0.2 성함 바로 저장 — 성함만 담은 설정 기록을 보냅니다(다른 칸의 초안은 그대로 둠) */
+  function saveElderNameNow() {
+    var el = document.getElementById('elderName');
+    var st = App.st;
+    if (!el || !st || viewOnly(st) || roleNow(st) !== 'family') return;
+    var nm = String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 12);
+    var hint = document.getElementById('elderNameSaved');
+    if (!nm) { if (hint) hint.textContent = '비워 두면 저장하지 않아요'; return; }
+    if (nm === String(st.cfg.elder || '')) { if (hint) hint.textContent = '✓ 저장돼 있어요'; return; }
+    Sync.send({ k: 'config', v: { elder: nm }, by: 'family' });
+    if (App.cfgDraft) App.cfgDraft.elder = nm;
+    try { var sg = JSON.parse(App.cfgSig || '{}'); sg.elder = nm; App.cfgSig = JSON.stringify(sg); } catch (eS) {}
+    if (App.cfgInputs) delete App.cfgInputs.elderName;
+    if (hint) hint.textContent = '✓ 저장했어요';
+    updateSaveBar();
   }
 
   /* v6.5 요양보호사 설정 — 내 이름 · 가족이 정한 내용(읽기 전용) · 알림 · 이 기기 · 백업 */
@@ -10011,14 +10101,12 @@
       toast('이 설정은 가족이 정해요 — 바꿀 일이 있으면 가족에게 알려 주세요', 3800);
       return;
     }
-    /* v7.0 요양보호사는 화면을 바로 보고, 기록을 남기는 첫 동작에서만 동의를 받습니다 */
+    /* v7.0 요양보호사는 화면을 바로 보고, 기록을 남기는 첫 동작에서만 동의를 받습니다
+       v7.0.2 첫 체크를 막지 않습니다 — 시트에서 [나중에]를 누르면 체크가 사라지던 문제(킬러 테스트 P0).
+       타일 위 한 줄 안내(체크하면 가족과 함께 보고 서울 서버에 저장)를 보고 누른 첫 기록 동작을 동의로 남기고, 그 동작을 그대로 이어 갑니다. */
     if (roleNow(st) === 'caregiver' && !viewOnly(st) && Sync.room !== DEMO_ROOM && App.room && !consentOk(Sync.room) &&
         !VIEW_OK[a] && !CS_FREE[a]) {
-      App.csPending = { a: a, v: v };
-      App.csSheet = true;
-      App.consentChk = { a: false, b: false };
-      render();
-      return;
+      recordConsent(st, { by: 'self', via: 'tap' });
     }
 
     if (a === 'failed-retry') {
@@ -10186,6 +10274,18 @@
       return;
     }
     if (a === 'ob-off') { obSet('off'); render(); return; }
+    /* v7.0.2 첫 할 일 → 설정의 가족 링크 백업으로 (펼쳐서 이동) */
+    if (a === 'famtip-go') {
+      App.tab = 'settings';
+      App.cfgDraft = clone(st.cfg);
+      App.cfgSig = JSON.stringify(st.cfg || {});
+      App.cfgInputs = {};
+      App.setOpen = App.setOpen || {}; App.setOpen.backup = true;
+      render();
+      var fb = document.getElementById('set-backup');
+      if (fb) { try { fb.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch (e) { fb.scrollIntoView(); } }
+      return;
+    }
     /* v6.8.2 안드로이드가 설치 창을 열 수 있으면 [방법 보기] 대신 바로 설치 창 (아래 a2hs-go로 넘김) */
     if (a === 'ob-home' && App.bip && !App.ios) a = 'a2hs-go';
     if (a === 'ob-home') {
@@ -10431,6 +10531,8 @@
       return;
     }
     if (a === 'cgcs-cancel') { App.csSheet = false; App.csPending = null; render(); return; }
+    /* v7.0.2 한 줄 안내의 [자세히] — 같은 문구를 시트로 (체크를 막지 않음) */
+    if (a === 'cgcs-more') { App.csPending = null; App.csSheet = true; App.consentChk = { a: false, b: false }; render(); return; }
     /* v7.0 어르신 본인 — 큰 글씨 한 문장 동의 */
     if (a === 'srcs-yes') {
       recordConsent(st, { by: 'self', share: true });
@@ -11672,9 +11774,10 @@
       srRecordTake(st, sv);
       return;
     }
-    if (a === 'sr-take-go') {
+    if (a === 'sr-take-go' || a === 'sr-take-empty') {
       var svg2 = seniorView(st);
       if (!svg2.take) return;
+      App.srEm = a === 'sr-take-empty';   /* v7.0.2 빈속에 먹었으면 기록에 표시(가족 기록 목록에 '빈속에') */
       srRecordTake(st, svg2);
       return;
     }
@@ -12229,9 +12332,12 @@
       App.cfgDraft = clone(st.cfg);
       App.cfgSig = JSON.stringify(st.cfg || {});
       render();
+      /* v7.0.2 설정 맨 위가 아니라 성함 칸으로 바로 — 키보드가 올라와도 칸이 가려지지 않게 가운데로 */
       var nnEl = document.getElementById('elderName');
-      if (nnEl) { try { nnEl.focus(); } catch (e) {} }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (nnEl) {
+        try { nnEl.scrollIntoView({ block: 'center' }); } catch (e) {}
+        try { nnEl.focus({ preventScroll: true }); } catch (e) { try { nnEl.focus(); } catch (e2) {} }
+      }
       return;
     }
     if (a === 'toggle-slot-alarm') {
@@ -12396,6 +12502,10 @@
     if (a === 'set-jump') {
       var sj = document.getElementById('set-' + v);
       if (sj && sj.tagName === 'DETAILS') { sj.open = true; App.setOpen = App.setOpen || {}; App.setOpen[v] = true; }   /* v6.5 자녀 접힌 구역은 펼친 뒤 이동 */
+      /* v7.0.2 [고급 설정] 안에 있는 구역이면 바깥 접기도 펼칩니다 */
+      for (var sjp = sj && sj.parentElement; sjp; sjp = sjp.parentElement) {
+        if (sjp.tagName === 'DETAILS' && sjp.classList.contains('set-fold')) { sjp.open = true; App.setOpen = App.setOpen || {}; App.setOpen[sjp.getAttribute('data-fold')] = true; }
+      }
       if (sj) {
         try { sj.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }); } catch (e) { sj.scrollIntoView(); }
       }
@@ -12653,6 +12763,13 @@
       App.cfgInputs = App.cfgInputs || {};
       App.cfgInputs[el.id] = el.value;
       updateSaveBar();
+    }
+    /* v7.0.2 성함은 적으면 바로 저장 — [설정 저장]을 못 찾아 이름이 빈칸으로 남던 문제 (0.9초 쉬면 저장) */
+    if (el.id === 'elderName') {
+      clearTimeout(App.nameSaveT);
+      var nmHint = document.getElementById('elderNameSaved');
+      if (nmHint) nmHint.textContent = '적는 중…';
+      App.nameSaveT = setTimeout(function () { saveElderNameNow(); }, 900);
     }
     if (el.id === 'vfTime' || el.id === 'vfSys' || el.id === 'vfDia' || el.id === 'vfPulse' || el.id === 'vfGlu' || el.id === 'vfMemo') {
       collectVitalForm();
@@ -13025,6 +13142,11 @@
   function deviceGuideBanner(st) {
     if (Sync.room === DEMO_ROOM) return '';
     if (App.guideOff) return '';
+    /* v7.0.2 첫 화면 배너 다이어트 — 안내는 한 번에 하나: 카톡 안 브라우저 띠가 떠 있거나, 첫 할 일 카드가 있을 때는 미룹니다.
+       오늘 체크 탭에만 (설정 → 이 기기에서 언제든 다시 볼 수 있음) */
+    if (App.tab !== 'today') return '';
+    if (App.inApp && !App.inAppOff) return '';
+    if (firstDoShown(st)) return '';
     /* v6.8 아이폰 '홈 화면에 추가' 안내는 화면 맨 아래 띠(a2hsBar)가 맡습니다 — 같은 말 두 번 안 하게 여기선 뺌 */
     var ios = false;
     var sam = /Samsung|SM-|Galaxy/i.test(navigator.userAgent || '') && !App.ios;

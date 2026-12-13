@@ -82,7 +82,7 @@ has('9. 한국어 음성 확인·안내', app, 'function koVoiceOk', '한국어 
 has('10. 스위치 44px 터치 영역', css, '.switch::before{content:"";position:absolute;inset:-6px -4px}')
 has('11. 다크 모드 보정 블록', css, 'v6.3 다크 모드', 'body.dark .tabs{background:#182335}', 'body.dark .chipbtn.on')
 has('12. 인쇄 키트 오프라인 안내', 'print-kit.html', '인터넷이 끊겨도 인쇄할 수 있어요')
-has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=112'")
+has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=113'")
 has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지는')
 has('15. 보기 열쇠 만들기 버튼', app, 'view-key-make')
 has('15. 보기 화면 서버 차단 안내', app, '서버에서도 바꿀 수 없게 막혀 있어요')
@@ -92,16 +92,17 @@ has('18. 꺼짐 표시 다크 대응(app)', app, 'class="v-off"')
 has('18. 꺼짐 표시 다크 대응(css)', css, '.v-off{color:var(--muted)')
 
 # ---------- 버전·캐시 ----------
-has('버전 v7.0', app, "var BUILD = 'v7.0.1';", "var BUILD_AT = '2026-12-11';")
+has('버전 v7.0', app, "var BUILD = 'v7.0.2';", "var BUILD_AT = '2026-12-13';")
 has('정책 판 갱신', app, "var POLICY_VER = '2026-12-11';")
 for f in ['index.html', 'sw.js', 'print-kit.html']:
-    has(f'{f}: 정적 자원 v=112', f, '?v=112')
+    has(f'{f}: 정적 자원 v=113', f, '?v=113')
 hasnot('남은 v=110 없음', 'index.html', '?v=110')
-has('서비스 워커 캐시 v701', 'sw.js', "var CACHE = 'ansim-v701-1';")
+has('서비스 워커 캐시 v702', 'sw.js', "var CACHE = 'ansim-v702-1';")
 has('v7.0 보기 링크 끊기·타일 동작 라벨', app, "a === 'token-reissue-v'", 'dose-hint', "devKey('tilehint')")
 has('v6.9.4 역할 전환 재동기화', app, 'function roleResync', 'serverModeTok')
 has('인쇄 키트 v7.0 표기', 'print-kit.html', 'v7.0</span>')
 has('v7.0.1 사람별 동의', app, 'function renderSeniorConsent', 'function renderCgConsentSheet', 'function srShareNoBand', "a === 'vbar-ok'", "by: cRole === 'family' ? 'proxy' : 'self'")
+has('v7.0.2 킬러 테스트 반영', app, 'function firstDoShown', 'function saveElderNameNow', "a === 'sr-take-empty'", 'function peopleCard', "a === 'cgcs-more'", "a === 'famtip-go'", 'function lastLinkRole')
 
 # ---------- v6.5.1 출시 마감 (화면 감사에서 찾은 것) ----------
 has('v6.5.1 다크 시트 글씨', css, 'body.dark .sheet-inner .footnote', 'body.dark .sheet-inner .sh-g-row', 'body.dark .sheet-inner.recover-sheet .rec-steps')
