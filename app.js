@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.0.4';
+  var BUILD = 'v7.0.5';
   var BUILD_AT = '2026-12-14';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2728,6 +2728,8 @@
     vtrend: 'day',   /* v3.1 혈압·혈당 추이: day | month */
     viewDay: '',     /* v3.3 오늘 체크 탭에서 보고 있는 날짜 (기본 오늘) */
     dutyEdit: false, /* v7.0.4 '오늘 밤 당번' 이름 적는 중 */
+    wiz: null,       /* v7.0.5 간편 설정 마법사 상태 (새 방 1회) */
+    pushSheet: false,/* v7.0.5 알림 설정 시트가 열려 있음 */
     pinBuf: '',      /* v3.4 잠금 화면에 누른 PIN 숫자 */
     pinErr: false,
     pinRecovery: false,
@@ -2978,6 +2980,7 @@
     var op = { id: 'seed-config', t: Date.now(), k: 'config', v: cfg };
     lsSet('ansimping:' + id, JSON.stringify([op, consentOp('family')]));
     lsSet('ansim:newroom:' + id, '1');   /* v4.7: 가족 링크 보관 안내 카드 한 번 */
+    lsSet(WIZ_KEY + id, '1');   /* v7.0.5 간편 설정 마법사 — 방을 막 만든 이 폰에서 한 번 (기존 방·데모 방에는 없음) */
     setConsent(id);
     track('room_created', false, true);
     /* v6.7 공유 장치로 들어와 7일 안에 만든 방 — 한 번만 셉니다 (방에는 아무것도 남기지 않음) */
@@ -3581,6 +3584,11 @@
       }
     }
     restoreSettingsInputs();
+    /* v7.0.5 새 방 간편 설정 마법사 한 번 · 열린 알림 시트의 상태 갱신 */
+    try { maybeWizard(); } catch (eWz) {}
+    try {
+      if (App.pushSheet && !document.getElementById('sheet').hidden && pushSheetSig() !== App.pushSheetSig) renderPushSheet();
+    } catch (ePs) {}
   }
 
   function topbar(modeLabel) {
@@ -4253,7 +4261,7 @@
     pwRead().then(function (r) {
       var changed = (!s.checked) || (!!s.sub !== !!r.sub) || (s.perm !== r.perm);
       s.sub = r.sub; s.perm = r.perm; s.checked = true;
-      if (changed && App.tab === 'settings') render();
+      if (changed && (App.tab === 'settings' || App.pushSheet)) render();   /* v7.0.5 알림 시트도 상태가 바뀌면 다시 */
     });
   }
   /* 이 기기 푸시 켜기 — 권한 → 구독 → 서버(방 열쇠) 저장 */
@@ -4575,6 +4583,7 @@
   ];
   function openPushGuide() {
     App.guideTab = pgTabDefault();
+    App.pushSheet = false;   /* v7.0.5 그림 가이드가 알림 시트로 덮이지 않게 */
     renderPushGuide();
     document.getElementById('sheet').hidden = false;
   }
@@ -6551,7 +6560,7 @@
       /* v6.5 자녀 2-12 이 기기 푸시를 이미 켰으면 안내문도 숨김 */
       ((App.pw && App.pw.sub) ? '' : '<div class="mc-note"><b>🔔 푸시 알림</b>을 켜 두면 약 시각이 지났을 때 <b>잠금 화면</b>으로 알려 드려요.</div>') +
       /* v5.5 설명만 있고 가는 길이 없던 것 — 바로 알림 설정으로 */
-      ((App.pw && App.pw.sub) ? '' : '<button type="button" class="btn-ghost mc-go" data-a="goto-push">🔔 잠금 화면 알림 켜러 가기</button>') +
+      ((App.pw && App.pw.sub) ? '' : '<button type="button" class="btn-ghost mc-go" data-a="push-sheet">🔔 잠금 화면 알림 켜기</button>') +   /* v7.0.5 설정 탭 대신 바로 알림 시트 */
     '</div>';
   }
   /* ---------------- v7.0.4 오늘 밤 당번 ----------------
@@ -6645,8 +6654,12 @@
     var html = namePrompt(st) + pharmOrigin(st) + (fdNow ? '' : todayStrip(st, day));
     /* v6.5.2 작심 체험 12 — '아직 안 드신 약'은 자녀에게 가장 중요한 알림이라 오늘 상태 바로 아래로 */
     html += missCallout(st, day, slots, d);
+    /* v7.0.5 방을 막 만들고 [나중에 하기]로 닫은 마법사 — 첫 화면에서 이어서 */
+    if (isToday) html += wizResumeRow(st);
     /* v7.0.4 오늘 밤 당번 — 지난 약 알림 바로 아래 한 줄 (약 칸보다 먼저 눈에 들어오게) */
     if (isToday) html += dutyLine(st);
+    /* v7.0.5 알림 설정을 설정 탭 깊숙이 들어가지 않고 바로 — 복약 칸 바로 위 한 줄 */
+    if (isToday) html += pushQuickRow(st, day);
     /* v7.0.2 첫 화면에서 약 칸이 바로 보이게 — '오늘 정규 복약' 카드를 오늘 상태 바로 아래로 올립니다
        (아래 카드들은 그 뒤에 이어 붙임: topHtml + 약 칸 + midHtml) */
     var topHtml = html; html = '';
@@ -9817,6 +9830,7 @@
       '<div class="sheet-inner" role="dialog" aria-modal="true" aria-label="초대 링크 공유">' +   /* v6.2 공유 시트를 대화 상자로 알림 */
         '<div class="sheet-head"><h2>🔗 초대 링크</h2><button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
         '<div class="sheet-sub">링크나 QR 하나면 설치 없이 바로 열립니다.</div>' +
+        shareFactsHtml() +   /* v7.0.5 알림 조건·링크 보안을 탭·복사보다 먼저 */
         (roomRegistering() ? '<div class="sh-reg" role="status">⏳ 방을 서버에 등록하는 중이에요 — 끝나면 보내 주세요</div>' : '') +
         '<div class="sh-tabs" role="tablist">' +
           tabs.map(function (v) {
@@ -9879,12 +9893,253 @@
   }
   function closeSheet() {
     var sheet = document.getElementById('sheet');
+    /* v7.0.5 마법사를 배경·Esc 로 닫아도 고른 것이 사라지지 않게 — '나중에 하기'로 남깁니다 */
+    if (App.wiz) { if (wizFlag() === '1') wizSet('later'); App.wiz = null; }
+    App.pushSheet = false;
     sheet.hidden = true;
     sheet.innerHTML = '';
     /* v6.2 연 버튼이 화면에 남아 있으면 그쪽으로 포커스 복귀 */
     var op = App.sheetOpener; App.sheetOpener = null;
     if (op && op.focus && document.contains(op)) { try { op.focus({ preventScroll: true }); } catch (eF) {} }
   }
+  /* ---------------- v7.0.5 간편 설정 마법사 (새 방 1회) --------------
+     방을 만들면 기본 4회(아침·점심·저녁·취침전)가 그대로 남아 실제로 드시는 횟수와 달랐습니다.
+     방을 만든 이 폰에서 한 번만 [복약 횟수·시간 → 주 체크 담당 → 공유]를 30초에 정합니다.
+     - 표시는 만든 기기에만 (ansim:wiz:<방>) — 기존 방·데모 방·약국 발급 방에는 뜨지 않습니다
+     - [건너뛰기]는 다시 묻지 않고, [나중에 하기]·✕·배경·Esc 는 첫 화면에 [이어서] 한 줄을 남깁니다
+     - 서버 스키마·새 SQL 없음: 정한 값은 기존 config op(slots·alarm)로 저장합니다 */
+  var WIZ_KEY = 'ansim:wiz:';
+  var WIZ_SLOTS = [['am', '🌅', '아침', '08:00'], ['lunch', '☀️', '점심', '12:30'],
+                   ['dinner', '🌙', '저녁', '19:00'], ['bed', '🛏️', '취침전', '21:00']];
+  var WIZ_PRESETS = [
+    { n: '1', label: '1회', sub: '아침만' },
+    { n: '2', label: '2회', sub: '아침·저녁' },
+    { n: '3', label: '3회', sub: '아침·점심·저녁' },
+    { n: '4', label: '4회', sub: '아침·점심·저녁·취침전' }
+  ];
+  var WIZ_WHO = [
+    { v: 'caregiver', ico: '👩‍⚕️', name: '요양보호사', sub: '방문할 때 버튼 한 번' },
+    { v: 'senior', ico: '👴', name: '어르신이 직접', sub: '큰 글씨 화면에서 직접' },
+    { v: 'family', ico: '👨‍👩‍👧', name: '가족이 함께', sub: '형제·자매가 각자 폰에서' }
+  ];
+  function wizFlag() { return Sync.room ? (lsGet(WIZ_KEY + Sync.room) || '') : ''; }
+  function wizSet(v) { if (!Sync.room) return; if (v === 'done') lsDel(WIZ_KEY + Sync.room); else lsSet(WIZ_KEY + Sync.room, v); }
+  function wizSlotOn(count, sid) {
+    if (count === '1') return sid === 'am';
+    if (count === '2') return sid === 'am' || sid === 'dinner';
+    if (count === '3') return sid !== 'bed';
+    return true;
+  }
+  /* 지금 설정이 어느 횟수와 같은지 — [나중에 하기]로 다시 열었을 때 고른 값이 그대로 보이게 */
+  function wizCountOf(cfg) {
+    var on = function (sid) { return !!(cfg && cfg.slots && cfg.slots[sid] && cfg.slots[sid].on); };
+    if (on('lunch') && on('bed')) return '4';
+    if (on('lunch')) return '3';
+    if (on('dinner') && !on('bed')) return '2';
+    return '1';
+  }
+  function wizTimesOf(cfg) {
+    var ac = alarmCfg({ cfg: cfg });
+    var t = {};
+    WIZ_SLOTS.forEach(function (s) { t[s[0]] = (ac[s[0]] && ac[s[0]].time) || s[3]; });
+    return t;
+  }
+  function wizSummary(w) {
+    return WIZ_SLOTS.filter(function (s) { return wizSlotOn(w.count, s[0]); })
+      .map(function (s) { return s[1] + ' ' + s[2] + ' ' + w.times[s[0]]; }).join(' · ');
+  }
+  /* 공유 창·마법사가 같이 쓰는 두 줄 — 알림 조건과 링크 보안을 전환·복사 전에 보여 줍니다 */
+  function shareFactsHtml() {
+    return '<div class="sh-facts" role="note">' +
+      '<div class="shf"><b>🔔 알림 조건</b><span>푸시 알림은 <b>받는 분 폰에서 직접 켜야</b> 울려요. 아이폰은 <b>홈 화면에 추가</b>한 뒤에 켤 수 있어요.</span></div>' +
+      '<div class="shf"><b>🔒 링크 보안</b><span>이 링크 안의 <b>비밀 열쇠</b>로만 열려요. 주소를 추측해도 열 수 없어요.</span></div>' +
+    '</div>';
+  }
+  function openWizard() {
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    App.sheetOpener = document.activeElement;
+    App.wiz = { step: 1, count: wizCountOf(st.cfg), times: wizTimesOf(st.cfg), who: 'caregiver' };
+    renderWizard();
+  }
+  function wizDots(step) {
+    return '<div class="wiz-dots" aria-hidden="true">' + [1, 2, 3].map(function (i) {
+      return '<i class="' + (i <= step ? 'on' : '') + ' ' + (i === step ? 'cur' : '') + '"></i>';
+    }).join('') + '</div>';
+  }
+  function renderWizard() {
+    var w = App.wiz;
+    var sheet = document.getElementById('sheet');
+    if (!w || !sheet) return;
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    var head = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner wiz-sheet" role="dialog" aria-modal="true" aria-label="간편 설정 ' + w.step + '단계">' +
+        '<div class="sheet-head"><h2>🧭 간편 설정 <span class="wiz-pg">' + w.step + '/3</span></h2>' +
+        '<button type="button" class="icon-btn" data-a="wiz-later" aria-label="나중에 하기">✕</button></div>' +
+        wizDots(w.step);
+    var html = '';
+    if (w.step === 1) {
+      html += '<div class="sheet-sub">새 방이에요. <b>세 가지만</b> 정하면 바로 쓸 수 있어요.</div>' +
+        '<div class="wiz-q">💊 하루에 약을 몇 번 드세요?</div>' +
+        '<div class="wiz-opts" role="group" aria-label="하루 복약 횟수">' +
+          WIZ_PRESETS.map(function (p) {
+            var on = w.count === p.n;
+            return '<button type="button" class="wiz-opt' + (on ? ' on' : '') + '" data-a="wiz-count" data-v="' + p.n + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+              '<b>' + p.label + '</b><span>' + p.sub + '</span></button>';
+          }).join('') + '</div>' +
+        '<div class="wiz-times">' +
+          WIZ_SLOTS.filter(function (s) { return wizSlotOn(w.count, s[0]); }).map(function (s) {
+            return '<div class="row-line wiz-time"><span class="r-lab">' + s[1] + ' ' + s[2] + '약</span>' +
+              '<input class="timeinp" id="wizT_' + s[0] + '" type="time" value="' + esc(w.times[s[0]]) + '" aria-label="' + s[2] + ' 약 시각"></div>';
+          }).join('') + '</div>' +
+        '<div class="wiz-note">🌅 <b>공복 약</b>(갑상선약 등)이나 하루 5번 이상이면 [⚙️ 설정]에서 따로 켤 수 있어요.</div>' +
+        '<div class="wiz-foot"><button type="button" class="btn-ghost" data-a="wiz-skip">건너뛰기</button>' +
+          '<button type="button" class="btn-primary" data-a="wiz-next">다음</button></div>';
+    } else if (w.step === 2) {
+      html += '<div class="sheet-sub">고른 분에게 <b>먼저 링크</b>를 보내 드려요. 다른 화면 링크는 [🔗 공유]에서 언제든 보낼 수 있어요.</div>' +
+        '<div class="wiz-q">👀 누가 주로 약을 체크하나요?</div>' +
+        '<div class="wiz-opts one" role="group" aria-label="주 체크 담당">' +
+          WIZ_WHO.map(function (o) {
+            var on = w.who === o.v;
+            return '<button type="button" class="wiz-who' + (on ? ' on' : '') + '" data-a="wiz-who" data-v="' + o.v + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+              '<span class="ww-ico" aria-hidden="true">' + o.ico + '</span>' +
+              '<span class="ww-t"><b>' + o.name + '</b><small>' + o.sub + '</small></span>' +
+              '<span class="ww-ck" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
+          }).join('') + '</div>' +
+        '<div class="wiz-foot"><button type="button" class="btn-ghost" data-a="wiz-prev">이전</button>' +
+          '<button type="button" class="btn-primary" data-a="wiz-next">다음</button></div>';
+    } else {
+      var info = shareRole(w.who);
+      var link = linkFor(w.who, st);
+      html += '<div class="sheet-sub">' + wizSummary(w) + ' <b>' + w.count + '회</b>로 저장했어요.</div>' +
+        '<div class="wiz-q">' + info.ico + ' ' + info.name + '에게 링크 보내기</div>' +
+        shareFactsHtml() +
+        '<div class="sh-card wiz-card">' +
+          '<div class="link-row"><input id="shLink" readonly value="' + esc(link) + '"><button type="button" data-a="copy" data-v="' + w.who + '">복사</button></div>' +
+          '<button type="button" class="btn-primary sh-share" data-a="share-link" data-v="' + w.who + '">💬 카톡·문자로 보내기</button>' +
+          '<button type="button" class="btn-ghost sh-open" data-a="wiz-shareall">🔗 QR · 다른 화면 링크 (공유 창)</button>' +
+        '</div>' +
+        '<div class="wiz-note">보낸 뒤 <b>받는 분 폰에서 알림을 켜야</b> 울려요. 이 폰은 첫 화면 [🔔 알림]에서 켤 수 있어요.</div>' +
+        '<div class="wiz-foot"><button type="button" class="btn-ghost" data-a="wiz-prev">이전</button>' +
+          '<button type="button" class="btn-primary" data-a="wiz-next">마침</button></div>';
+    }
+    sheet.innerHTML = head + html + '</div>';
+    sheet.hidden = false;
+  }
+  function wizTimesRead() {
+    var w = App.wiz;
+    if (!w) return;
+    WIZ_SLOTS.forEach(function (s) {
+      var el = document.getElementById('wizT_' + s[0]);
+      if (el && /^\d{2}:\d{2}$/.test(el.value)) w.times[s[0]] = el.value;
+    });
+  }
+  /* 정한 횟수·시각만 config 로 보냅니다(부분 저장 — 다른 설정은 그대로) */
+  function wizSendCfg() {
+    var w = App.wiz;
+    if (!w) return;
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    var slots = {}, alarm = {};
+    WIZ_SLOTS.forEach(function (s) {
+      var on = wizSlotOn(w.count, s[0]);
+      slots[s[0]] = { on: on };
+      alarm[s[0]] = { on: on, time: w.times[s[0]] || s[3] };
+    });
+    Sync.send({ k: 'config', v: { slots: slots, alarm: alarm }, by: roleNow(st) });
+  }
+  function wizFinish(v) {
+    App.wiz = null;
+    wizSet(v === 'later' ? 'later' : 'done');
+    closeSheet();
+    render();
+    if (v === 'done') toast('복약 시간을 저장했어요 — 링크를 보내면 받는 분 폰에 바로 떠요', 3200);
+  }
+  /* 새 방에서 한 번만 자동으로 — 다른 시트·잠금·동의 화면 위에는 띄우지 않습니다 */
+  function maybeWizard() {
+    if (App.wiz) return;
+    var st = App.st;
+    if (!st || !App.room || Sync.room === DEMO_ROOM) return;
+    if (App.mode !== 'family' || viewOnly(st) || roleNow(st) !== 'family') return;
+    if (wizFlag() !== '1') return;
+    if (pinNeeded(st)) return;
+    var sh = document.getElementById('sheet');
+    if (!sh || !sh.hidden) return;
+    openWizard();
+  }
+  /* '나중에 하기'로 닫은 방 — 첫 화면에 이어서 할 수 있는 한 줄 */
+  function wizResumeRow(st) {
+    if (!st || Sync.room === DEMO_ROOM || App.mode !== 'family') return '';
+    if (viewOnly(st) || roleNow(st) !== 'family' || wizFlag() !== 'later') return '';
+    return '<button type="button" class="wiz-resume" data-a="wiz-open">' +
+      '<span class="wr-ico" aria-hidden="true">🧭</span>' +
+      '<span class="wr-t"><b>간편 설정 이어서 하기</b><small>복약 횟수·시간, 누가 체크할지, 링크 보내기</small></span>' +
+      '<span class="wr-go" aria-hidden="true">›</span></button>';
+  }
+
+  /* ---------------- v7.0.5 알림 설정 시트 (설정 탭을 거치지 않고 한 번에) ---------------- */
+  function pushSheetSig() {
+    var s = pwState();
+    return [!!s.sub, s.perm, s.busy ? 1 : 0, s.msg || '', App.ios ? 1 : 0, App.standalone ? 1 : 0].join('|');
+  }
+  function openPushSheet() {
+    App.sheetOpener = document.activeElement;
+    App.pushSheet = true;
+    renderPushSheet();
+    pwRefresh(true);
+  }
+  function renderPushSheet() {
+    var s = pwState();
+    var sup = pwSupported();
+    var on = !!s.sub;
+    var html = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner push-sheet" role="dialog" aria-modal="true" aria-label="알림 설정">' +
+      '<div class="sheet-head"><h2>🔔 알림 설정</h2><button type="button" class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+      '<div class="sheet-sub">앱을 닫아 두어도 <b>잠금 화면</b>에 알림이 와요. 알림을 누르면 이 방이 바로 열립니다.</div>';
+    if (pwIOSBlocked()) {
+      html += '<div class="push-warn">📱 <b>아이폰은 공유(□↑) → 홈 화면에 추가</b>한 뒤 그 아이콘으로 열면 알림을 켤 수 있어요. (iOS 16.4 이상)</div>' +
+        '<button type="button" class="btn-ghost pw-wide" data-a="pw-guide">📱 홈 화면 추가 그림 보기</button>';
+    } else if (!sup) {
+      html += '<div class="push-warn">이 브라우저는 푸시 알림을 지원하지 않아요. 크롬(안드로이드)·사파리(아이폰 홈 화면 추가)에서 열어 주세요.</div>';
+    } else if (s.perm === 'denied') {
+      html += '<div class="push-warn">알림이 <b>차단</b>되어 있어요. 주소창 옆 자물쇠(사이트 설정) → 알림을 <b>허용</b>으로 바꾼 뒤 다시 눌러 주세요.</div>' +
+        '<button type="button" class="btn-ghost pw-wide" data-a="pw-on">🔁 권한 다시 확인</button>';
+    } else if (on) {
+      html += '<div class="pin-state">✓ 이 기기 알림이 켜져 있어요 — 약 시각이 지나면 잠금 화면에 알려 드려요.</div>' +
+        '<div class="btn-row"><button type="button" class="btn-ghost" data-a="pw-test">🧪 내 폰으로 테스트</button>' +
+        '<button type="button" class="btn-danger" style="min-height:52px" data-a="pw-off">🔕 끄기</button></div>';
+    } else {
+      html += '<button type="button" class="btn-primary pw-wide" data-a="pw-on"' + (s.busy ? ' disabled' : '') + '>' +
+        (s.busy ? '켜는 중…' : '🔔 이 폰 알림 켜기') + '</button>';
+    }
+    if (s.msg) html += '<div class="footnote" style="text-align:left;color:#a33;font-weight:700">' + esc(s.msg) + '</div>';
+    html += '<div class="wiz-note">알림에는 <b>약 시간</b>만 나와요. 함께 보는 사람은 <b>각자 폰에서</b> 한 번씩 켜 주세요.</div>' +
+      '<button type="button" class="btn-ghost pw-wide" data-a="push-more">⚙️ 알림 단계·조용한 시간 (설정)</button>' +
+      '</div>';
+    var sheet = document.getElementById('sheet');
+    if (!sheet) return;
+    sheet.innerHTML = html;
+    sheet.hidden = false;
+    App.pushSheetSig = pushSheetSig();
+  }
+  /* 자녀 첫 화면 — 복약 칸 바로 위 한 줄로 알림 시트를 엽니다(설정 탭에 들어가지 않아도) */
+  function hasLateUnchecked(st, day) {
+    if (day !== dayKey()) return false;
+    var d = st.days[day] || emptyDay();
+    return activeSlots(st.cfg, day).some(function (s) {
+      return !d.slots[s.id] && slotState(st.cfg, s.id).cls === 'late' && !slotBeforeRoom(st, s.id);
+    });
+  }
+  function pushQuickRow(st, day) {
+    if (Sync.room === DEMO_ROOM || App.mode !== 'family') return '';
+    if (viewOnly(st) || roleNow(st) !== 'family') return '';
+    var on = !!(App.pw && App.pw.sub) || !!lsGet(PW_KEY + Sync.room);   /* 아직 상태 확인 전이면 이 기기 기억으로 */
+    /* 「아직 안 드신 약」 카드에 같은 버튼이 있으면 두 번 보이지 않게 그쪽만 */
+    if (!on && hasLateUnchecked(st, day)) return '';
+    return '<button type="button" class="push-quick' + (on ? ' on' : '') + '" data-a="push-sheet">' +
+      '<span class="pq-t"><b>' + (on ? '🔔 알림 설정' : '🔔 알림 켜기') + '</b>' +
+        '<small>' + (on ? '이 폰 알림이 켜져 있어요' : '약 시각이 지나면 잠금 화면으로 알려 드려요') + '</small></span>' +
+      '<span class="pq-go" aria-hidden="true">›</span></button>';
+  }
+
   /* v6.5 자녀 5-1 모든 시트(#sheet)와 진료 요약서(#report)에 공통 포커스 관리.
      시트를 여는 곳이 15곳이 넘어, 각 함수를 고치는 대신 열림/닫힘·다시 그림을 지켜봅니다. */
   function setupDialogFocus() {
@@ -10451,6 +10706,8 @@
         : '[안심핑] 가족이 ' + whoOf(st) + ' 약 확인을 요청했어요\n' + inviteLink(shLink);
       shareText(shMsg, '링크를 복사했어요 — 카톡에 붙여넣어 보내 주세요');
       if (shRole === 'caregiver') lsSet(devKey('obshare'), '1');
+      /* v7.0.5 마법사에서 실제로 보냈으면 '첫 할 일' 카드를 닫습니다(같은 안내가 두 번 보이지 않게) */
+      if (App.wiz) { App.wiz.shared = true; lsSet(devKey('obshare'), '1'); }
       if (shRole === 'caregiver' || shRole === 'family') { try { render(); } catch (e) {} }
       return;
     }
@@ -11023,6 +11280,7 @@
       setTimeout(function () { t.textContent = '복사'; t.classList.remove('done'); }, 1600);
       if (ok) toast(v === 'caregiver' ? '요양보호사 링크를 복사했어요' : v === 'senior' ? '어르신 폰용 링크를 복사했어요' : '자녀 링크를 복사했어요');
       if (ok && v === 'caregiver') lsSet(devKey('obshare'), '1');
+      if (ok && App.wiz) { App.wiz.shared = true; lsSet(devKey('obshare'), '1'); }   /* v7.0.5 */
       return;
     }
     if (a === 'tab') {
@@ -12708,6 +12966,43 @@
       App.cfgSig = JSON.stringify(cfg);
       updateSaveBar();
       toast(Sync.room === DEMO_ROOM ? '✅ 설정을 저장했어요 — 체험이라 이 폰에서만 바뀌어요' : '✅ 설정을 저장했어요 — 모든 화면에 바로 반영돼요', 2600);   /* v6.5.3 트래블콘솔 15 */
+      return;
+    }
+    /* ---------------- v7.0.5 간편 설정 마법사 ---------------- */
+    if (a === 'wiz-open') { openWizard(); return; }
+    if (a === 'wiz-count') { if (!App.wiz) return; wizTimesRead(); App.wiz.count = /^[1-4]$/.test(String(v)) ? String(v) : '4'; renderWizard(); return; }
+    if (a === 'wiz-who') { if (!App.wiz) return; App.wiz.who = (v === 'senior' || v === 'family') ? v : 'caregiver'; renderWizard(); return; }
+    if (a === 'wiz-prev') { if (!App.wiz) return; wizTimesRead(); App.wiz.step = Math.max(1, App.wiz.step - 1); renderWizard(); return; }
+    if (a === 'wiz-next') {
+      if (!App.wiz) return;
+      if (App.wiz.step === 1) { wizTimesRead(); wizSendCfg(); App.wiz.step = 2; renderWizard(); return; }
+      if (App.wiz.step === 2) { App.wiz.step = 3; renderWizard(); return; }
+      wizFinish('done');
+      return;
+    }
+    if (a === 'wiz-later') { wizFinish('later'); return; }
+    if (a === 'wiz-skip') { wizFinish('skip'); return; }
+    if (a === 'wiz-shareall') {
+      var wsh = App.wiz ? App.wiz.who : 'caregiver';
+      App.wiz = null;   /* 공유 창으로 넘김 — 이어서 하기 줄이 남지 않게 완료로 */
+      wizSet('done');
+      closeSheet();
+      App.shareTab = wsh;
+      openSheet();
+      return;
+    }
+    /* ---------------- v7.0.5 알림 설정 시트 ---------------- */
+    if (a === 'push-sheet') { openPushSheet(); return; }
+    if (a === 'push-more') {
+      closeSheet();
+      App.tab = 'settings';
+      App.cfgDraft = clone(st.cfg);
+      App.cfgSig = JSON.stringify(st.cfg || {});
+      App.cfgInputs = {};
+      pwRefresh(false);
+      render();
+      var gpm = document.getElementById('set-noti');
+      if (gpm) { try { gpm.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch (e) { gpm.scrollIntoView(); } }
       return;
     }
     /* v5.5 '아직 안 드신 약' 카드 → 설정의 알림 묶음으로 바로 이동 */

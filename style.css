@@ -3650,3 +3650,84 @@ body.dark .dose-cf.early,body.dark .s-badge.early{background:#1E3A8A;color:#DBEA
 body.dark .dose-cf.em,body.dark .s-badge.em{background:#7C2D12;color:#FFEDD5}
 /* v7.0.3 못 드신 약 버튼의 보조 글씨 — 13px 미만 금지 */
 .cg-skip-open small{font-size:14px;font-weight:600}
+
+/* =========================================================
+   v7.0.5 — 간편 설정 마법사 · 공유 창 안내 · 알림 설정 한 줄
+   (시트 안쪽은 다크 모드에서도 흰 바탕이라 시트 요소는 한 가지 색만 씁니다)
+   ========================================================= */
+/* 공유 창·마법사 공통: 알림 조건·링크 보안 (탭·복사보다 먼저) */
+.sh-facts{display:grid;gap:8px;margin:0 0 12px;padding:11px 13px;border:1px solid #CBD5E1;border-radius:14px;background:#F8FAFC}
+.sh-facts .shf{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5;color:#1E293B;word-break:keep-all}
+.sh-facts .shf b{flex:0 0 auto;font-size:14px;font-weight:900;color:#0F172A}
+.sh-facts .shf span{flex:1;min-width:0}
+.sh-facts .shf b,.sh-facts .shf span b{color:#0F172A}
+/* 간편 설정 마법사 */
+.wiz-sheet{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.wiz-sheet .sheet-head h2{display:flex;align-items:center;gap:8px}
+.wiz-pg{font-size:14px;font-weight:800;color:#475569;background:#F1F5F9;border:1px solid #E2E8F0;border-radius:999px;padding:2px 9px}
+.wiz-dots{display:flex;gap:6px;margin:2px 0 10px}
+.wiz-dots i{flex:1;height:5px;border-radius:99px;background:#E2E8F0}
+.wiz-dots i.on{background:var(--green)}
+.wiz-q{font-size:18px;font-weight:900;color:#0F172A;margin:4px 0 10px;letter-spacing:-.3px;word-break:keep-all}
+.wiz-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.wiz-opts.one{grid-template-columns:1fr;gap:0}
+.wiz-opt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:64px;padding:10px 12px;font-size:15px;
+  border:2px solid #E2E8F0;border-radius:14px;background:#fff;color:#0F172A;font-family:inherit;text-align:left}
+.wiz-opt b{font-size:18px;font-weight:900;color:#0F172A}
+.wiz-opt span{font-size:14px;font-weight:700;color:#475569;overflow-wrap:anywhere}
+.wiz-opt.on{border-color:var(--green);background:var(--green-soft)}
+.wiz-opt.on b{color:var(--green-deep)}
+.wiz-times{display:grid;gap:2px;margin-bottom:6px}
+.wiz-time{border-top:1px solid #EEF2F7;padding:8px 0}
+.wiz-time .r-lab{font-size:16px;font-weight:800;color:#0F172A}
+.wiz-time .timeinp{min-height:48px}
+.wiz-who{display:flex;align-items:center;gap:10px;width:100%;min-height:64px;padding:10px 12px;margin-bottom:8px;font-size:15px;
+  border:2px solid #E2E8F0;border-radius:14px;background:#fff;font-family:inherit;text-align:left}
+.wiz-who .ww-ico{flex:none;font-size:24px;line-height:1}
+.wiz-who .ww-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.wiz-who .ww-t b{font-size:17px;font-weight:900;color:#0F172A;overflow-wrap:anywhere}
+.wiz-who .ww-t small{font-size:14px;font-weight:700;color:#475569;overflow-wrap:anywhere}
+.wiz-who .ww-ck{flex:none;width:28px;height:28px;border-radius:99px;border:2px solid #CBD5E1;color:#fff;
+  font-size:15px;font-weight:900;display:flex;align-items:center;justify-content:center}
+.wiz-who.on{border-color:var(--green);background:var(--green-soft)}
+.wiz-who.on .ww-ck{background:var(--green);border-color:var(--green)}
+.wiz-note{margin-top:10px;font-size:14px;font-weight:600;line-height:1.55;color:#475569;word-break:keep-all}
+.wiz-note b{color:#0F172A}
+.wiz-foot{display:flex;gap:8px;margin-top:14px}
+.wiz-foot .btn-ghost{flex:1;min-height:54px}
+.wiz-foot .btn-primary{flex:2;min-height:54px}
+.wiz-sheet .sh-card{margin-top:4px}
+.wiz-opt:focus-visible,.wiz-who:focus-visible{outline:3px solid rgba(5,150,105,.45);outline-offset:2px}
+/* 첫 화면: 마법사를 [나중에 하기]로 닫았을 때 이어서 하는 한 줄 */
+.wiz-resume{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0 0 14px;padding:9px 12px;font-size:15px;
+  border:1.5px dashed #A7F3D0;border-radius:16px;background:#F0FDF6;font-family:inherit;text-align:left}
+.wiz-resume .wr-ico{flex:none;font-size:20px;line-height:1}
+.wiz-resume .wr-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.wiz-resume .wr-t b{font-size:16px;font-weight:900;color:#065F46;overflow-wrap:anywhere}
+.wiz-resume .wr-t small{font-size:14px;font-weight:700;color:#065F46;overflow-wrap:anywhere}
+.wiz-resume .wr-go{flex:none;font-size:22px;font-weight:900;color:#047857}
+/* 첫 화면: 알림 설정 한 줄 (복약 칸 바로 위) */
+.push-quick{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:0 0 14px;padding:8px 14px;font-size:15px;
+  border:1.5px solid #FCD34D;border-radius:14px;background:#FFFBEB;font-family:inherit;text-align:left}
+.push-quick .pq-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.push-quick .pq-t b{font-size:16px;font-weight:900;color:#92400E;overflow-wrap:anywhere}
+.push-quick .pq-t small{font-size:14px;font-weight:700;color:#78350F;overflow-wrap:anywhere}
+.push-quick .pq-go{flex:none;font-size:22px;font-weight:900;color:#B45309}
+.push-quick.on{border-color:#A7F3D0;background:#F0FDF6}
+.push-quick.on .pq-t b{color:#065F46}
+.push-quick.on .pq-t small{color:#065F46}
+.push-quick.on .pq-go{color:#047857}
+/* 알림 설정 시트 */
+.push-sheet .push-warn{margin:0 0 10px}
+.pw-wide{width:100%;min-height:54px;margin-top:8px}
+body.dark .push-quick{background:#2A1F05;border-color:#A16207}
+body.dark .push-quick .pq-t b{color:#FCD34D}
+body.dark .push-quick .pq-t small{color:#FDE68A}
+body.dark .push-quick .pq-go{color:#FCD34D}
+body.dark .push-quick.on{background:#052E22;border-color:#10B981}
+body.dark .push-quick.on .pq-t b,body.dark .push-quick.on .pq-t small{color:#6EE7B7}
+body.dark .push-quick.on .pq-go{color:#34D399}
+body.dark .wiz-resume{background:#0B1F3A;border-color:#1E3A8A}
+body.dark .wiz-resume .wr-t b{color:#DBEAFE}
+body.dark .wiz-resume .wr-t small{color:#BFDBFE}
+body.dark .wiz-resume .wr-go{color:#93C5FD}
