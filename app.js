@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.0.3';
+  var BUILD = 'v7.0.4';
   var BUILD_AT = '2026-12-14';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -2727,6 +2727,7 @@
     gluWhen: '공복',
     vtrend: 'day',   /* v3.1 혈압·혈당 추이: day | month */
     viewDay: '',     /* v3.3 오늘 체크 탭에서 보고 있는 날짜 (기본 오늘) */
+    dutyEdit: false, /* v7.0.4 '오늘 밤 당번' 이름 적는 중 */
     pinBuf: '',      /* v3.4 잠금 화면에 누른 PIN 숫자 */
     pinErr: false,
     pinRecovery: false,
@@ -6553,6 +6554,85 @@
       ((App.pw && App.pw.sub) ? '' : '<button type="button" class="btn-ghost mc-go" data-a="goto-push">🔔 잠금 화면 알림 켜러 가기</button>') +
     '</div>';
   }
+  /* ---------------- v7.0.4 오늘 밤 당번 ----------------
+     자녀 화면 맨 위 한 줄. 서버 스키마를 바꾸지 않고, 방의 사람 명부(keys.people) 이름과
+     요양보호사 성함을 후보로 삼아 날짜마다 돌아가게 보여 줍니다([바꾸기]로 이 폰에서 고른 값은 이 폰에만).
+     명부가 없는 방은 [이름 적기]로 한 번 적으면 그 이름이 후보가 됩니다. 어르신 화면은 건드리지 않습니다. */
+  function dutyClean(n) { return String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 12); }
+  function dutyNames(st) {
+    var out = [], seen = {};
+    var put = function (n) {
+      n = dutyClean(n);
+      if (!n || seen[n] || out.length >= 6) return;
+      seen[n] = 1;
+      out.push(n);
+    };
+    var pp = (st && st.cfg && Array.isArray(st.cfg.people)) ? st.cfg.people : [];
+    pp.forEach(function (p) {
+      if (!p || typeof p !== 'object') return;
+      if (!/^(family|care|caregiver)$/.test(String(p.r || ''))) return;   /* 보기 전용은 당번 후보에서 뺌 */
+      put(p.n);
+    });
+    if (st && st.cfg) put(st.cfg.caregiverName);
+    var loc = [];
+    try { loc = JSON.parse(lsGet(devKey('dutynames')) || '[]'); } catch (e) { loc = []; }
+    (Array.isArray(loc) ? loc : []).forEach(put);
+    return out;
+  }
+  function dutySaved() {
+    var v = null;
+    try { v = JSON.parse(lsGet(devKey('duty')) || 'null'); } catch (e) { v = null; }
+    if (!v || typeof v !== 'object' || String(v.d || '') !== dayKey()) return null;
+    var n = dutyClean(v.n);
+    return n ? { d: String(v.d), n: n } : null;
+  }
+  function dutyPick(st) {
+    var names = dutyNames(st);
+    var saved = dutySaved();
+    if (saved) return { n: saved.n, names: names, saved: true };
+    if (!names.length) return { n: '', names: names, saved: false };
+    /* 날짜마다 한 사람씩 — 후보 목록이 같으면 가족 폰마다 같은 이름이 보입니다 */
+    var no = 0;
+    try { no = Math.floor(Date.parse(dayKey() + 'T00:00:00+09:00') / 864e5); } catch (e) { no = 0; }
+    if (!isFinite(no) || no < 0) no = 0;
+    return { n: names[no % names.length], names: names, saved: false };
+  }
+  function dutySave(name) {
+    var n = dutyClean(name);
+    if (!n) return false;
+    lsSet(devKey('duty'), JSON.stringify({ d: dayKey(), n: n }));
+    var loc = [];
+    try { loc = JSON.parse(lsGet(devKey('dutynames')) || '[]'); } catch (e) { loc = []; }
+    loc = (Array.isArray(loc) ? loc : []).map(dutyClean).filter(function (x) { return !!x; });
+    if (loc.indexOf(n) < 0) loc.push(n);
+    lsSet(devKey('dutynames'), JSON.stringify(loc.slice(-6)));
+    return true;
+  }
+  function dutyLine(st) {
+    if (App.mode !== 'family' || viewOnly(st)) return '';   /* v7.0.4 보기 전용·요양보호사·어르신 화면에는 없음 */
+    var p = dutyPick(st);
+    var canSwitch = p.names.length > 1;
+    var html = '<div class="duty-line" role="group" aria-label="오늘 밤 케어 담당자">' +
+      '<span class="dl-ico" aria-hidden="true">🌙</span>' +
+      '<span class="dl-t">오늘 밤 당번</span>';
+    if (App.dutyEdit) {
+      html += '<input id="dutyName" class="dl-in" type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="예: 지영" aria-label="오늘 밤 당번 이름" value="' + esc(p.n) + '">' +
+        '<button type="button" class="dl-sw" data-a="duty-save">저장</button>';
+    } else {
+      html += '<b class="dl-n">' + (p.n ? esc(p.n) : '아직 없음') + '</b>' +
+        (canSwitch ? '<button type="button" class="dl-sw" data-a="duty-next" aria-label="오늘 밤 당번 바꾸기 — 다음 사람으로">바꾸기</button>'
+          : '<button type="button" class="dl-sw" data-a="duty-edit" aria-label="오늘 밤 당번 이름 적기">이름 적기</button>');
+    }
+    return html + '</div>';
+  }
+  /* v7.0.4 이름 칸으로 바로 — 키보드가 올라와도 칸이 가려지지 않게 */
+  function dutyFocus() {
+    var el = document.getElementById('dutyName');
+    if (!el) return;
+    try { el.scrollIntoView({ block: 'center' }); } catch (e) {}
+    try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} }
+  }
+
   function familyToday(st) {    var day = curDay();
     var isToday = day === dayKey();
     var d = st.days[day] || emptyDay();
@@ -6565,6 +6645,8 @@
     var html = namePrompt(st) + pharmOrigin(st) + (fdNow ? '' : todayStrip(st, day));
     /* v6.5.2 작심 체험 12 — '아직 안 드신 약'은 자녀에게 가장 중요한 알림이라 오늘 상태 바로 아래로 */
     html += missCallout(st, day, slots, d);
+    /* v7.0.4 오늘 밤 당번 — 지난 약 알림 바로 아래 한 줄 (약 칸보다 먼저 눈에 들어오게) */
+    if (isToday) html += dutyLine(st);
     /* v7.0.2 첫 화면에서 약 칸이 바로 보이게 — '오늘 정규 복약' 카드를 오늘 상태 바로 아래로 올립니다
        (아래 카드들은 그 뒤에 이어 붙임: topHtml + 약 칸 + midHtml) */
     var topHtml = html; html = '';
@@ -6600,17 +6682,19 @@
       var meal = cfg.slots[s.id].meal;
       var preRoom = !rec && isToday && slotBeforeRoom(st, s.id);   /* v6.5.3 작심 실사용 2 — 방 만들기 전 시각은 '지남'으로 겁주지 않음 */
       var stq = (!rec && isToday && !preRoom) ? slotState(cfg, s.id) : null;
+      /* v7.0.4 지난 복약 시간인데 아직 체크가 없는 칸만 붉게 (아직 오지 않은 시간은 '예정' 그대로) */
+      var missNow = !!(stq && stq.cls === 'late');
       var tag = rec
         ? (rec.skip ? '못 먹음' + (rec.reason ? ' (' + rec.reason + ')' : '')
           : (rec.bf ? '보완 기록' : (rec.p ? pouchShort(rec.p, rec.pt || pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료' + (rec.by ? ' · ' + roleName(rec.by) : '') + svNote(rec)))
-        : (preRoom ? '지난 시간' : isToday ? '예정 ' + slotClock(cfg, s.id) : '눌러서 보완');   /* v7.0.2 '방 만들기 전 시각' → 쉬운 말 */
-      html += '<div class="slot-line' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (isToday ? '' : ' tap') + '"' +
+        : (preRoom ? '지난 시간' : missNow ? slotClock(cfg, s.id) + ' · ' + stq.text : isToday ? '예정 ' + slotClock(cfg, s.id) : '눌러서 보완');   /* v7.0.2 '방 만들기 전 시각' → 쉬운 말 · v7.0.4 '08:00 · 2시간 지남' */
+      html += '<div class="slot-line' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (missNow ? ' miss' : '') + (isToday ? '' : ' tap') + '"' +
         (isToday ? '' : ' data-a="slot" data-v="' + s.id + '" role="button" tabindex="0"') + '>' +
         '<span class="s-ico">' + s.ico + '</span>' +
         '<span class="s-name">' + s.label + '</span>' +
         (s.meal && meal ? '<span class="s-badge">' + esc(meal) + '</span>' : '') +
         (cycleLabel(cfg, s.id) ? '<span class="s-badge cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
-        (stq && stq.cls ? '<span class="s-badge wait">' + stq.text + '</span>' : '') +
+        (missNow ? '<span class="s-badge miss">기록 없음</span>' : (stq && stq.cls ? '<span class="s-badge wait">' + stq.text + '</span>' : '')) +   /* v7.0.4 */
         (rec && rec.cf ? '<span class="s-badge conflict">동시 기록</span>' : '') +
         (rec && rec.ed ? '<span class="s-badge edited">수정 ' + (rec.eby ? roleName(rec.eby) : '') + '</span>' : '') +
         (rec && !rec.skip && rec.early ? '<span class="s-badge early">이른 복용</span>' : '') +   /* v7.0.3 P1-2 */
@@ -10945,6 +11029,7 @@
       /* v5.5 설정에서 저장하지 않고 다른 탭으로 가면 한 번 묻습니다 */
       var goTab = function () {
         if (App.tab !== v) App.cfgInputs = {};
+        App.dutyEdit = false;   /* v7.0.4 탭을 옮기면 '오늘 밤 당번' 적던 칸은 접음 */
         App.tab = v;
         if (v === 'settings') {
           App.cfgDraft = clone(st.cfg);
@@ -12449,6 +12534,33 @@
       render();
       return;
     }
+    /* v7.0.4 오늘 밤 당번 — 이 폰에만 저장(서버·스키마 변경 없음) */
+    if (a === 'duty-next') {
+      var dnames = dutyNames(st);
+      var dcur = dutyPick(st).n;
+      var dix = dnames.indexOf(dcur);
+      if (dnames.length < 2) { App.dutyEdit = true; render(); dutyFocus(); return; }
+      var dnext = dnames[(dix + 1 + dnames.length) % dnames.length];
+      dutySave(dnext);
+      App.dutyEdit = false;
+      toast('오늘 밤 당번: ' + dnext);
+      render();
+      return;
+    }
+    if (a === 'duty-edit') {
+      App.dutyEdit = true;
+      render();
+      dutyFocus();
+      return;
+    }
+    if (a === 'duty-save') {
+      var dnEl = document.getElementById('dutyName');
+      if (!dutySave(dnEl ? dnEl.value : '')) { toast('이름을 한두 글자 적어 주세요'); if (dnEl) { try { dnEl.focus(); } catch (e) {} } return; }
+      App.dutyEdit = false;
+      toast('오늘 밤 당번을 저장했어요');
+      render();
+      return;
+    }
     if (a === 'goto-name') {
       App.tab = 'settings';
       App.cfgDraft = clone(st.cfg);
@@ -12933,6 +13045,11 @@
       return;
     }
     if (e.key === 'Enter' && e.target && e.target.id === 'memo') e.target.blur();
+    if (e.key === 'Enter' && e.target && e.target.id === 'dutyName') {   /* v7.0.4 오늘 밤 당번 이름 */
+      var db = document.querySelector('[data-a="duty-save"]');
+      if (db) db.click();
+      return;
+    }
     if (e.key === 'Enter' && e.target && e.target.id === 'handover') {
       var hb = document.querySelector('[data-a="handover-save"]');
       if (hb) hb.click();

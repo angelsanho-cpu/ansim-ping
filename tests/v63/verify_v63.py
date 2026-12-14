@@ -82,7 +82,7 @@ has('9. 한국어 음성 확인·안내', app, 'function koVoiceOk', '한국어 
 has('10. 스위치 44px 터치 영역', css, '.switch::before{content:"";position:absolute;inset:-6px -4px}')
 has('11. 다크 모드 보정 블록', css, 'v6.3 다크 모드', 'body.dark .tabs{background:#182335}', 'body.dark .chipbtn.on')
 has('12. 인쇄 키트 오프라인 안내', 'print-kit.html', '인터넷이 끊겨도 인쇄할 수 있어요')
-has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=115'")
+has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=116'")
 has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지는')
 has('15. 보기 열쇠 만들기 버튼', app, 'view-key-make')
 has('15. 보기 화면 서버 차단 안내', app, '서버에서도 바꿀 수 없게 막혀 있어요')
@@ -92,12 +92,12 @@ has('18. 꺼짐 표시 다크 대응(app)', app, 'class="v-off"')
 has('18. 꺼짐 표시 다크 대응(css)', css, '.v-off{color:var(--muted)')
 
 # ---------- 버전·캐시 ----------
-has('버전 v7.0', app, "var BUILD = 'v7.0.3';", "var BUILD_AT = '2026-12-14';")
+has('버전 v7.0', app, "var BUILD = 'v7.0.4';", "var BUILD_AT = '2026-12-14';")
 has('정책 판 갱신', app, "var POLICY_VER = '2026-12-11';")
 for f in ['index.html', 'sw.js', 'print-kit.html']:
-    has(f'{f}: 정적 자원 v=115', f, '?v=115')
+    has(f'{f}: 정적 자원 v=116', f, '?v=116')
 hasnot('남은 v=114 없음', 'index.html', '?v=114')
-has('서비스 워커 캐시 v703-3', 'sw.js', "var CACHE = 'ansim-v703-3';")
+has('서비스 워커 캐시 v704-1', 'sw.js', "var CACHE = 'ansim-v704-1';")
 has('v7.0.3 서비스워커 일시적 오류 때 캐시 앱', 'sw.js', 'res.status >= 500 || res.status === 408 || res.status === 429')
 has('v7.0.3 기록 한 곳·3연타 막기', app, 'function recordSlotTake(', 'App.slotJustDone', "'맞아요, 기록'")
 has('v7.0.3 요양보호사 성함 안내 1회', app, 'function cgFirstSnack(')
@@ -111,6 +111,9 @@ has('v7.0 보기 링크 끊기·타일 동작 라벨', app, "a === 'token-reissu
 has('v6.9.4 역할 전환 재동기화', app, 'function roleResync', 'serverModeTok')
 has('인쇄 키트 v7.0 표기', 'print-kit.html', 'v7.0</span>')
 has('v7.0.1 사람별 동의', app, 'function renderSeniorConsent', 'function renderCgConsentSheet', 'function srShareNoBand', "a === 'vbar-ok'", "by: cRole === 'family' ? 'proxy' : 'self'")
+has('v7.0.4 지난 시간 기록 없음', app, "missNow ? slotClock(cfg, s.id) + ' · ' + stq.text", 'class="s-badge miss"', "var missNow = !!(stq && stq.cls === 'late')")
+has('v7.0.4 오늘 밤 당번', app, 'function dutyLine(', 'function dutyPick(', 'function dutySave(', "a === 'duty-next'", "a === 'duty-save'", "devKey('duty')")
+has('v7.0.4 오늘 밤 당번 스타일', css, '.duty-line{', '.slot-line.miss{', '.s-badge.miss{')
 has('v7.0.2 킬러 테스트 반영', app, 'function firstDoShown', 'function saveElderNameNow', "a === 'sr-take-empty'", 'function peopleCard', "a === 'cgcs-more'", "a === 'famtip-go'", 'function lastLinkRole')
 
 # ---------- v6.5.1 출시 마감 (화면 감사에서 찾은 것) ----------

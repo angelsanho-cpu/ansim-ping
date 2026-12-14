@@ -240,6 +240,23 @@ ul{margin:0;padding:0;list-style:none}
 .slot-line .s-badge{font-size:14px;font-weight:800;padding:3px 9px;border-radius:7px;background:#F1F4F8;color:#475569}
 .slot-line.done .s-badge{background:var(--green-soft);color:var(--green-deep)}
 .slot-line.wait .s-badge{background:var(--amber-soft);color:var(--amber)}
+/* v7.0.4 지난 복약 시간인데 기록이 없는 칸 — 붉은 계열 (글자로도 알 수 있게 '기록 없음' 배지, 4.5:1 이상) */
+.slot-line.miss{background:#FFF1F2;border-radius:10px;padding-left:8px;padding-right:8px;margin-left:-8px;margin-right:-8px}
+.slot-line.miss .s-time{color:#B91C1C;font-weight:900}
+.slot-line .s-badge.miss{background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5}
+
+/* v7.0.4 오늘 밤 당번 — 자녀 화면 한 줄 (요양보호사·어르신·보기 전용 화면에는 없음) */
+.duty-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 14px;padding:6px 12px;
+  border-radius:14px;background:#EEF2FF;border:1.5px solid #C7D2FE;font-size:15px;font-weight:800;color:#3730A3}
+.duty-line .dl-ico{font-size:17px;line-height:1}
+.duty-line .dl-t{font-weight:800}
+.duty-line .dl-n{font-size:16px;font-weight:900;color:#1E1B4B;overflow-wrap:anywhere}
+.duty-line .dl-sw{margin-left:auto;min-height:44px;padding:0 14px;border-radius:10px;background:#fff;border:1px solid #A5B4FC;
+  color:#3730A3;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer}
+.duty-line .dl-sw:active{background:#E0E7FF}
+.duty-line .dl-in{flex:1;min-width:96px;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid #A5B4FC;
+  background:#fff;color:#1E1B4B;font-size:16px;font-weight:800;font-family:inherit}
+.duty-line .dl-sw:focus-visible,.duty-line .dl-in:focus-visible{outline:3px solid #4338CA;outline-offset:2px}
 
 .kv{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-top:1px solid #EDF1F6;font-size:17px}
 .kv:first-of-type{border-top:0}
@@ -2561,6 +2578,14 @@ body.dark .kv .v{color:#E8EEF7}
 body.dark .elder-date,body.dark .footnote,body.dark .sec-title span.count{color:#9FB0C4}
 body.dark .slot-line{background:#131C2B;border-color:#25344A}
 body.dark .slot-line .s-name{color:#E8EEF7}
+/* v7.0.4 지난 시간 기록 없음 · 오늘 밤 당번 — 다크 모드 대비 */
+body.dark .slot-line.miss{background:#3A1218}
+body.dark .slot-line.miss .s-time{color:#FCA5A5}
+body.dark .slot-line .s-badge.miss{background:#4C1D24;color:#FECACA;border-color:#7F1D1D}
+body.dark .duty-line{background:#1C2340;border-color:#3B4A7A;color:#C7D2FE}
+body.dark .duty-line .dl-n{color:#E0E7FF}
+body.dark .duty-line .dl-sw{background:#0F172A;border-color:#4C5FA8;color:#DBEAFE}
+body.dark .duty-line .dl-in{background:#0F172A;border-color:#4C5FA8;color:#E0E7FF}
 body.dark .dose{background:#131C2B;border-color:#25344A;color:#E8EEF7}
 body.dark .dose .dose-lab{color:#E8EEF7}
 body.dark .card h3{color:#E8EEF7}
