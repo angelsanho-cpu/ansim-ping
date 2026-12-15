@@ -32,7 +32,7 @@ def cfg(**kw):
          'vitals': {'on': True}, 'careNotes': ['dm', 'bp'],
          'famMsg': '오늘도 잘 챙겨 드세요. 사랑해요',
          'caregiverName': '이정희',
-         'pharmacy': {'name': '감성약국', 'phone': '032-000-0000', 'addr': '인천 연수구'},
+         'pharmacy': {'name': '밍기적약국', 'phone': '032-000-0000', 'addr': '인천 연수구'},
          'care': {'mealAsk': True, 'escOn': True, 'escCare': 15, 'escFam': 60, 'nudgeOn': True, 'nudgeAt': '12:00'}}
     c.update(kw)
     return c

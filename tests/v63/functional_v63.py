@@ -55,7 +55,7 @@ def cfg(elder='김순자', tokens=None, **kw):
         'alarm': {'fast': {'on': False, 'time': '06:30'}, 'am': {'on': True, 'time': '00:01'},
                   'lunch': {'on': True, 'time': '12:30'}, 'dinner': {'on': True, 'time': '19:00'}, 'bed': {'on': True, 'time': '21:00'}},
         'pouch': {'on': False},
-        'pharmacy': {'name': '감성약국', 'phone': '032-000-0000'},
+        'pharmacy': {'name': '밍기적약국', 'phone': '032-000-0000'},
         'tokens': tokens or {'s': 'senior0001', 'c': 'caregiver1', 'f': 'family0001', 'v': 'view000001'},
         'tokenOnly': True,
     }
@@ -173,7 +173,7 @@ def main():
         errs = errwatch(pg)
         pg.goto(f'{BASE}/index.html?mode=pharmacy', wait_until='load')
         pg.wait_for_timeout(900)
-        pg.fill('#phgName', '감성약국')
+        pg.fill('#phgName', '밍기적약국')
         pg.fill('#phgElder', '김순자')
         pg.click('[data-a="ph-create"]', force=True)
         pg.wait_for_selector('text=방을 만들었어요', timeout=8000)

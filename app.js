@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.0.8';
+  var BUILD = 'v7.0.9';
   var BUILD_AT = '2026-12-15';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -4010,7 +4010,7 @@
       '<p class="ph-lead">약국 이름·어르신 성함·약 시간만 넣으면 <b>가족 링크와 QR 카드</b>가 바로 나옵니다. 카운터에서 출력해 건네기만 하세요. 앱 설치·회원가입은 없습니다.</p>' +
       '<div class="card"><h3>💊 우리 약국</h3>' +
         '<label class="field"><span class="lab">약국 이름 *</span>' +
-          '<input id="phgName" type="text" maxlength="30" placeholder="예: 감성약국" value="' + esc(f.name) + '"></label>' +
+          '<input id="phgName" type="text" maxlength="30" placeholder="예: 밍기적약국" value="' + esc(f.name) + '"></label>' +
         '<label class="field" style="margin-bottom:0"><span class="lab">전화번호 (어르신 화면 전화 버튼·인쇄물)</span>' +
           '<input id="phgTel" type="tel" maxlength="20" inputmode="tel" placeholder="예: 032-000-0000" value="' + esc(f.tel) + '"></label>' +
       '</div>' +
@@ -6580,7 +6580,7 @@
   }
 
   /* v4.7 약국 꼬리말 — 설정에 약국 이름이 있을 때만 (v4.9 전화·길찾기·상담 문자) */
-  /* v4.9 약국이 만든 방 — 가족이 처음 열었을 때 "감성약국에서 보냈어요"를 보여 줍니다 */
+  /* v4.9 약국이 만든 방 — 가족이 처음 열었을 때 "○○약국에서 보냈어요"를 보여 줍니다 (v7.0.9 주석 예시도 비식별) */
   function pharmOrigin(st) {
     var ph = (st.cfg && st.cfg.pharmacy) || {};
     if (ph.from !== 'pharmacy' || lsGet(devKey('phnote'))) return '';
@@ -7490,11 +7490,11 @@
       '&tel=' + encodeURIComponent(ph.phone || '') + '#k=' + encodeURIComponent(tk.f || tk.c) : '';
     return '<div class="card"><h3>💊 우리 약국<span class="side">' + (ph.name ? esc(ph.name) : '입력 전') + '</span></h3>' +
       '<label class="field"><span class="lab">약국 이름</span>' +
-        '<input id="phName" type="text" maxlength="30" placeholder="예: 감성약국" value="' + esc(ph.name) + '"></label>' +
+        '<input id="phName" type="text" maxlength="30" placeholder="예: 밍기적약국" value="' + esc(ph.name) + '"></label>' +
       '<label class="field"><span class="lab">전화번호 (어르신 화면에 전화 버튼)</span>' +
         '<input id="phPhone" type="tel" maxlength="20" inputmode="tel" placeholder="예: 032-000-0000" value="' + esc(ph.phone) + '"></label>' +
       '<label class="field"><span class="lab">주소 (선택 — 길찾기에 씀)</span>' +
-        '<input id="phAddr" type="text" maxlength="60" placeholder="예: 인천 연수구 송도동 …" value="' + esc(ph.addr || '') + '"></label>' +
+        '<input id="phAddr" type="text" maxlength="60" placeholder="예: 서울 마포구 ○○동 …" value="' + esc(ph.addr || '') + '"></label>' +
       '<label class="field"><span class="lab">약사 상담 기록 (진료 요약서 칸 · 선택)</span>' +
         '<textarea id="phNote" class="memo" maxlength="200" style="min-height:72px;padding:10px 12px" placeholder="예: 변비 지속되어 3일째, 수분 섭취 권장 · 당뇨약 식후 복용 재안내">' + esc(cfg.pharmNote || '') + '</textarea></label>'+
       '<div class="footnote" style="text-align:left">적으면 화면 아래와 진료 요약서에 <b>약국 이름·전화</b>가 나와요.<br>[설정 저장]을 눌러야 반영돼요.</div>' +

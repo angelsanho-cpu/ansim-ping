@@ -69,7 +69,7 @@ def cfg(elder='김정자', **kw):
                   'bed': {'on': True, 'time': '21:00'}},
         'pouch': {'on': False},
         'vitals': {'on': True},
-        'pharmacy': {'name': '감성약국', 'phone': '032-000-0000'},
+        'pharmacy': {'name': '밍기적약국', 'phone': '032-000-0000'},
     }
     c.update(kw)
     return c
