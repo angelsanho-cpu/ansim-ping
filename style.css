@@ -3758,7 +3758,7 @@ body.dark .rv-stars{color:#FBBF24}
 /* 후기 모달 */
 .rv-sheet .field{margin-bottom:14px}
 .rv-star-pick{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.rv-star{min-width:48px;min-height:48px;border:1.5px solid var(--line-strong);background:var(--surface);border-radius:12px;font-size:26px;line-height:1;color:#B9C4D3;cursor:pointer}
+.rv-star{min-width:48px;min-height:48px;border:1.5px solid var(--line-strong);background:var(--surface);border-radius:12px;font-size:26px;line-height:1;color:#7A8798;cursor:pointer}
 .rv-star.on{color:#B45309;border-color:#F59E0B;background:var(--amber-soft)}
 body.dark .rv-star.on{color:#FBBF24}
 .rv-star-lab{margin-left:8px;font-size:15px;font-weight:800;color:var(--muted)}
@@ -3768,6 +3768,9 @@ body.dark .rv-star.on{color:#FBBF24}
 .rv-done{padding:8px 2px 2px;text-align:center;font-size:17px;line-height:1.55}
 .rv-done b{display:block;padding:14px 12px;background:var(--green-soft);border:1px solid #A7F3D0;border-radius:14px;color:var(--green-deep);font-size:16.5px;font-weight:900}
 /* 성공 순간 1회 부탁 (화면 아래 붙는 띠) */
+/* 띠가 떠 있는 동안 토스트가 띠 글씨를 가리지 않게 위로 올립니다 */
+body.rvask-on .toast{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+body.rvask-on .snack{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .rv-ask{position:sticky;bottom:10px;z-index:30;margin:14px var(--gutter,16px) 6px;padding:13px 14px;background:var(--surface);border:1.5px solid var(--green);border-radius:16px;box-shadow:0 8px 24px rgba(15,23,42,.16)}
 .rv-ask-t b{display:block;font-size:17px;letter-spacing:-.01em}
 .rv-ask-t span{display:block;margin-top:2px;font-size:14.5px;color:var(--muted)}

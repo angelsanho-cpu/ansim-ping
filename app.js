@@ -10696,6 +10696,7 @@
     '</div>';
   }
   function rvAskPaint() {
+    try { document.body.classList.toggle('rvask-on', !!App.rvAsk); } catch (eTc) {}
     if (!App.rvAsk) return;
     var app = document.getElementById('app');
     if (!app || document.getElementById('rvAsk')) return;
@@ -11866,6 +11867,7 @@
       App.rvAsk = null;
       lsSet(RV_ASK_KEY, '1');
       var rvAg = document.getElementById('rvAsk'); if (rvAg && rvAg.parentNode) rvAg.parentNode.removeChild(rvAg);
+      document.body.classList.remove('rvask-on');
       openReviewSheet();
       return;
     }
@@ -11873,6 +11875,7 @@
       lsSet(RV_ASK_KEY, '1');   /* 닫으면 다시 안 묻습니다 */
       App.rvAsk = null;
       var rvAc = document.getElementById('rvAsk'); if (rvAc && rvAc.parentNode) rvAc.parentNode.removeChild(rvAc);
+      document.body.classList.remove('rvask-on');
       return;
     }
     if (a === 'room-purge') {
