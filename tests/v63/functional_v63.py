@@ -12,6 +12,8 @@
   python3 tests/v63/functional_v63.py
 """
 import http.server, socketserver, threading, json, os, sys, time
+# 앱은 하루를 서울 시간으로 셉니다 — 테스트가 넣는 날짜도 서울 기준으로(컨테이너가 UTC여도 00~09시 KST에 어긋나지 않게)
+os.environ['TZ'] = 'Asia/Seoul'; time.tzset()
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
