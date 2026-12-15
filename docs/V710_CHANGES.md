@@ -87,15 +87,24 @@
 - **총점검**: 360·390px 라이트·다크 넘침 0, 글씨 200% 넘침 0, 첫 화면·자녀·요양보호사·어르신·약국·처리방침·도움말
   JS 오류 0, `sw.js`·`print-kit.js` 문법, 자산 파일 존재, CSS 중괄호 균형
 
-## ⑦ 검증
+## ⑦ 검증 (2026-12-15)
 
-(아래는 이번 실행에서 확인한 값입니다.)
-
-- `tests/v710` **156/156**
-- 기존 회귀: `tests/v709` · `tests/v708` · `tests/v707` · `tests/v704` · `tests/v63/verify_v63` ·
-  `tests/ui/test_v6` · `tests/security/static_check`
-- GitHub Actions `security`(static: 자체 보안 점검 + `node --check`) · `pages build and deployment`
-- 라이브(https://angelsanho-cpu.github.io/ansim-ping/)에서 `v7.1.0`·`ansim-v710-1`·데모 07~10/11 확인
+- `tests/v710` **156/156** (새 점검)
+- 기존 회귀: `tests/v709` 42/42 · `tests/v708` 93/93 · `tests/v707` 50/50 · `tests/v706` 65/65 ·
+  `tests/v705` 94/94 · `tests/v704` 50/50 · `tests/ui/test_v6` 62/62 · `tests/v63/functional_v63` 23/23 ·
+  `tests/v63/verify_v63` 143/143 · `tests/v63/audit_v63` 전 항목 · `tests/security/static_check` 실패 0·주의 0
+- 커밋 `5639eba` → `main` 푸시. GitHub Actions `security`(static: 자체 보안 점검 + `node --check`) **success** ·
+  `pages build and deployment` **success**
+- 라이브 확인(https://angelsanho-cpu.github.io/ansim-ping/, 2026-12-15 20:00 KST):
+  `sw.js` `ansim-v710-1` · `app.js` `v7.1.0` · 정적 자원 `?v=122` · `style.css`에 `.s-badge.ph`
+- 라이브 첫 방문(빈 기기): `👀 가입 없이 체험해 보기`가 맨 앞 큰 버튼, `마지막으로 열었던 방 열기` 없음,
+  꼬리말 `안심핑 v7.1.0 · 2026-12-15`
+- 라이브 데모(옛 기록 `17:10/04:23/06:21`을 심어 둔 브라우저로 열기): 그 기록 0건 · 오늘 칸
+  `07/60 · 08:10` / `08/60 · 12:40` / `09/60 · 19:10` / 취침전 배지 **10/60 · 예정 21:00** ·
+  안내 `지금 드실 약포지는 10/60번`
+- 라이브 요양보호사 화면: 타일 `10/60 · 예정 21:00`, 약포지 카드 `지금 드실 약포지 10/60`
+- 라이브 처리방침: 모호 문장 0건, `요금 안내 화면(도움말` 문장 반영, 판 표기 `v7.1.0`
+- 화면 캡처: `reports/ansim-ping-v710/live-v710-*.png`
 
 ## 남은 것 (사용자 결정 필요)
 
