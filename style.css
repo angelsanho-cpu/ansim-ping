@@ -2430,6 +2430,14 @@ body.bigtext2 .elder-name{font-size:36px}
 .pc-revisit{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--green-soft);color:#065F46;font-size:13.5px;font-weight:800;line-height:1.5}
 .pc-revisit a{color:#065F46;font-weight:900;margin-left:6px;text-decoration:underline}
 
+/* v7.0.7 지금 시각 기준 다음 복용 약 — 맨 위로 올린 칸에 '다음 약/지금 약' 표시 (글씨 14px, 4.5:1 이상) */
+.dose .dose-nx{position:absolute;top:6px;left:6px;font-size:14px;font-weight:900;line-height:1.2;
+  color:#065F46;background:var(--green-soft);border:1px solid #A7F3D0;border-radius:8px;padding:2px 7px}
+.dose.done .dose-nx{background:rgba(255,255,255,.9);color:#065F46;border-color:#fff}
+.slot-line.nx{background:#F0FDF4;border-radius:10px;padding-left:8px;padding-right:8px;margin-left:-8px;margin-right:-8px}
+body.dark .dose .dose-nx{background:#064E3B;color:#D1FAE5;border-color:#065F46}
+body.dark .slot-line.nx{background:#0F2A21}
+
 /* #8 동시 기록 · #51 수정 표시 */
 .dose-cf{position:absolute;right:6px;bottom:6px;font-size:13px;font-weight:900;color:#92400E;background:#FEF3C7;
   border-radius:999px;padding:2px 6px}

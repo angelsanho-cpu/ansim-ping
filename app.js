@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.0.6';
+  var BUILD = 'v7.0.7';
   var BUILD_AT = '2026-12-15';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1233,6 +1233,41 @@
     if (diff < 60) return { cls: 'late', text: '조금 지남' };
     var h = Math.floor(diff / 60), m = diff % 60;
     return { cls: 'late', text: (h >= 1 ? h + '시간' + (m >= 30 ? ' ' + m + '분' : '') : m + '분') + ' 지남' };
+  }
+
+  /* ---------------- v7.0.7 지금 시각 기준 다음 복용 약 우선 노출 --------------
+     밤 9시에 화면을 열면 이미 지난 점심약이 맨 위에 있고 지금 드실 밤약이 아래에 있던 불편(사용자 제보).
+     · 아직 안 드셨고 시각이 지나지 않은 가장 가까운 칸을 맨 위로 (지금·다음 복용 약)
+     · 그 뒤에 오늘 남은 칸(시간 순), 맨 아래에 이미 기록한 칸(시간 순)
+     · 아직 안 드신 '지난(30분 넘게 지난)' 약이 하나라도 있으면 순서를 바꾸지 않습니다 —
+       그 칸이 먼저 보여야 하고(붉은 '기록 없음'), 몰아 드시지 않게 하는 안내와도 어긋나지 않습니다
+     · 지난 날짜는 그 날 시간 순서 그대로 (기록 확인용)
+     기록·공유·알림·관리자 기능은 순서와 무관하게 그대로 동작합니다(같은 칸, 같은 data-v).
+     return { list: 보여 줄 순서, moved: 맨 위로 올린 칸 id 또는 null } */
+  function doseOrderNow(slots, cfg, day, dayRec) {
+    var same = { list: slots || [], moved: null };
+    if (!slots || slots.length < 2) return same;
+    if (day && day !== dayKey()) return same;
+    var recOf = function (id) { return (dayRec && dayRec.slots) ? dayRec.slots[id] : null; };
+    var nowM = nowMins();
+    var pending = slots.filter(function (s) { return !recOf(s.id); });
+    if (!pending.length) return same;   /* 오늘 약을 모두 기록했으면 시간 순서 그대로 */
+    /* 아직 안 드신 지난 약이 있으면 그 칸이 먼저 — 순서를 그대로 둡니다 */
+    if (pending.some(function (s) { return nowM - slotStartMin(cfg, s.id) >= 30; })) return same;
+    var next = pending[0];              /* 남은 칸 중 가장 가까운(가장 이른) 시간대 */
+    if (slots[0].id === next.id) return same;   /* 이미 맨 위 */
+    var rest = slots.filter(function (s) { return s.id !== next.id; });
+    return {
+      list: [next].concat(
+        rest.filter(function (s) { return !recOf(s.id); }),   /* 오늘 남은 약 */
+        rest.filter(function (s) { return !!recOf(s.id); })   /* 이미 기록한 약 */
+      ),
+      moved: next.id
+    };
+  }
+  /* 맨 위로 올린 칸에 붙이는 이름 — 아직 시각 전이면 '다음 약', 시각이 되었으면 '지금 약' */
+  function doseNowLabel(cfg, sid) {
+    return slotStartMin(cfg, sid) <= nowMins() ? '지금 약' : '다음 약';
   }
 
   function clampInt(v, lo, hi, dflt) {
@@ -5568,10 +5603,13 @@
         html += '<div class="tile-hint" role="note"><span>👆 드린 약 칸을 <b>한 번</b> 누르세요 · 다시 누르면 취소</span>' +
           '<button type="button" class="btn-ghost" data-a="tilehint-ok">알겠어요</button></div>';
       }
+      /* v7.0.7 지금 시각 기준 다음 복용 약을 맨 위로 — 밤 9시에 지난 점심약 대신 지금 드실 약이 먼저 (칸·기록·취소는 그대로) */
+      var ordC = doseOrderNow(slots, cfg, day, d);
       html += '<div class="grid2">';
-      slots.forEach(function (s) {
+      ordC.list.forEach(function (s) {
         var rec = d.slots[s.id];
         var meal = cfg.slots[s.id].meal;
+        var isNowTop = ordC.moved === s.id;   /* 맨 위로 올린 칸 — 왜 순서가 다른지 타일에서 알 수 있게 */
         var stq = (!rec && isToday) ? slotState(cfg, s.id) : null;
         /* v6.5 사유는 사람이 적은 글 — 반드시 esc (가짜 링크·버튼이 그려지지 않게) · 누가 남겼는지도 함께 */
         var doneTxt = rec
@@ -5584,6 +5622,7 @@
         html += '<div class="dose-cell">';
         html += '<button class="dose' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (rec && rec.bf ? ' bf' : '') + (stq && stq.cls ? ' ' + stq.cls : '') +
           '" data-a="slot" data-v="' + s.id + '" aria-pressed="' + (rec ? 'true' : 'false') + '" aria-label="' + s.label + (s.meal && meal ? ' ' + esc(meal) : '') + '약, ' + doneTxt.replace(/<[^>]+>/g, '').replace(/"/g, '') + (rec && !rec.skip ? ', 두 번 누르면 취소' : (!rec ? ', 눌러서 체크' : '')) + '">' +
+          (isNowTop ? '<span class="dose-nx">' + doseNowLabel(cfg, s.id) + '</span>' : '') +
           '<span class="dose-ico" aria-hidden="true">' + s.ico + '</span>' +
           '<span class="dose-lab">' + s.label + '</span>' +
           (s.meal && meal ? '<span class="meal">' + esc(meal) + '</span>' : '') +
@@ -6694,7 +6733,9 @@
     if (!slots.length) html += '<div class="empty">' + (rxStopOf(st.cfg)
       ? '복약을 중단한 방이에요. [⚙️ 설정 → 📅 처방 기간]에서 <b>다시 시작</b>을 누르면 알림도 함께 돌아와요.'
       : '[⚙️ 설정]에서 복약 시간을 켜 주세요.') + '</div>';
-    slots.forEach(function (s) {
+    /* v7.0.7 지금 시각 기준 다음 복용 약을 맨 위로 (밤 9시에 지난 점심약이 맨 위에 보이던 것) — 확인·보완 체크는 그대로 */
+    var ordF = doseOrderNow(slots, cfg, day, d);
+    ordF.list.forEach(function (s) {
       var rec = d.slots[s.id];
       var meal = cfg.slots[s.id].meal;
       var preRoom = !rec && isToday && slotBeforeRoom(st, s.id);   /* v6.5.3 작심 실사용 2 — 방 만들기 전 시각은 '지남'으로 겁주지 않음 */
@@ -6705,7 +6746,7 @@
         ? (rec.skip ? '못 먹음' + (rec.reason ? ' (' + rec.reason + ')' : '')
           : (rec.bf ? '보완 기록' : (rec.p ? pouchShort(rec.p, rec.pt || pouchCfg(st).total) + ' · ' : '') + fmtHM(rec.t) + ' 완료' + (rec.by ? ' · ' + roleName(rec.by) : '') + svNote(rec)))
         : (preRoom ? '지난 시간' : missNow ? slotClock(cfg, s.id) + ' · ' + stq.text : isToday ? '예정 ' + slotClock(cfg, s.id) : '눌러서 보완');   /* v7.0.2 '방 만들기 전 시각' → 쉬운 말 · v7.0.4 '08:00 · 2시간 지남' */
-      html += '<div class="slot-line' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (missNow ? ' miss' : '') + (isToday ? '' : ' tap') + '"' +
+      html += '<div class="slot-line' + (rec ? (rec.skip ? ' skip' : ' done') : '') + (missNow ? ' miss' : '') + (ordF.moved === s.id ? ' nx' : '') + (isToday ? '' : ' tap') + '"' +
         (isToday ? '' : ' data-a="slot" data-v="' + s.id + '" role="button" tabindex="0"') + '>' +
         '<span class="s-ico">' + s.ico + '</span>' +
         '<span class="s-name">' + s.label + '</span>' +
