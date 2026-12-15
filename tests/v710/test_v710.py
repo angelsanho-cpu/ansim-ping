@@ -210,21 +210,21 @@ def main():
     rdm = read('README.md')
     check('app.js BUILD v7.1.0', "var BUILD = 'v7.1.0';" in app)
     check('app.js BUILD_AT', "var BUILD_AT = '2026-12-15';" in app)
-    check('sw.js CACHE ansim-v710-1', "var CACHE = 'ansim-v710-1';" in sw)
+    check('sw.js CACHE ansim-v710-2', "var CACHE = 'ansim-v710-2';" in sw)
     check('sw.js 변경 이력에 v7.1.0', '- v7.1.0:' in sw)
     assets_txt = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=122', './style.css?v=122', './boot.js?v=122', './print-kit.js?v=122'):
+    for f in ('./app.js?v=123', './style.css?v=123', './boot.js?v=123', './print-kit.js?v=123'):
         check('sw.js 자산 목록 %s' % f, f in assets_txt)
     check('sw.js 자산 목록에 옛 v=121 없음', 'v=121' not in assets_txt, assets_txt[:160])
     for tag, txt in (('index.html', idx), ('print-kit.html', pk), ('sw.js', assets_txt)):
-        check('%s: 정적 자원 v=122' % tag, '?v=122' in txt and '?v=121' not in txt, txt[:120])
+        check('%s: 정적 자원 v=123' % tag, '?v=123' in txt and '?v=122' not in txt, txt[:120])
     # 자산 파일이 실제로 있는지
     for rel in ('app.js', 'style.css', 'boot.js', 'print-kit.js', 'print-kit.html', 'privacy.html',
                 'help.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
                 'icon-512-maskable.png', 'invite/index.html', 'invite/go.js'):
         check('자산 파일 존재: ' + rel, os.path.exists(os.path.join(ROOT, rel)))
-    check('README: v=122 · ansim-v710-1 · v7.1.0',
-          'v=122' in rdm and 'ansim-v710-1' in rdm and 'v7.1.0' in rdm)
+    check('README: v=123 · ansim-v710-2 · v7.1.0',
+          'v=123' in rdm and 'ansim-v710-2' in rdm and 'v7.1.0' in rdm)
     check('docs/V710_CHANGES.md 있음', os.path.exists(os.path.join(ROOT, 'docs/V710_CHANGES.md')))
     check('데모 표시 키 v710', "var DEMO_LOCAL_MARK = 'ansim:demo-local:v710';" in app)
     check('pouchPlanToday 정의', 'function pouchPlanToday(st)' in app)
@@ -241,7 +241,7 @@ def main():
           '요금 안내에 따른 범위' not in pv and '요금 안내에 따른 범위' not in hl and '요금 안내에 따른 범위' not in app)
     check('처리방침 ⑤: 요금 안내 화면 기준으로 명시', '요금 안내 화면(도움말' in pv and '적힌 범위</b>대로 제공됩니다' in pv)
     check('처리방침 ⑤: 지금은 무료', '지금은 모든 기록 기능을 무료로 쓰고' in pv)
-    check('도움말: 결제 기능 없음이 분명함', '결제 기능 자체가 없어' in hl and '돈이 나가는 곳은 없습니다' in hl)
+    check('도움말: 결제 기능 없음이 분명함', '지금은 모든 기능이 무료예요' in hl and '돈이 나갈 일이 없습니다' in hl and '시작 30일 전' in hl)
     check('처리방침 판 표기 v7.1.0 (머리)', '시행 2026-12-11 · 안심핑 v7.1.0' in pv)
     check('처리방침 판 표기 v7.1.0 (꼬리)', '<footer>안심핑 v7.1.0 · 2026-12-11 시행</footer>' in pv)
     check('처리방침 바뀐 내용에 v7.1.0', '<b>v7.1.0 (2026-12-15)</b>' in pv)
@@ -427,7 +427,7 @@ def main():
 
         c, pg, errs = open_plain(b, '/help.html', now=NOW)
         body = pg.inner_text('body')
-        check('도움말 화면: 결제 기능 없음 안내', '결제 기능 자체가 없어' in body and '돈이 나가는 곳은 없습니다' in body)
+        check('도움말 화면: 결제 기능 없음 안내', '지금은 모든 기능이 무료예요' in body and '돈이 나갈 일이 없습니다' in body and '시작 30일 전' in body)
         check('도움말 화면: 모호한 문장 없음', '요금 안내에 따른 범위' not in body)
         check('도움말 화면: 390px 넘침 없음', overflow(pg) <= 0, overflow(pg))
         check('도움말 화면: JS 오류 없음', not errs, errs[:2])
@@ -477,7 +477,7 @@ def main():
         pg.wait_for_timeout(600)
         pg.evaluate("""() => new Promise(res => {
           let n = 0;
-          ['sw.js?v=122', 'print-kit.js?v=122'].forEach(src => {
+          ['sw.js?v=123', 'print-kit.js?v=123'].forEach(src => {
             const s = document.createElement('script');
             s.src = src;
             s.onload = s.onerror = () => { if (++n === 2) res(true); };

@@ -8083,7 +8083,7 @@
         '<div class="kv"><span class="k">가족 플러스</span><span class="v">월 2,900원 / 연 29,000원</span></div>' +
         '<div class="kv"><span class="k">방문요양센터</span><span class="v">월 150,000원 (얼리버드 99,000원)</span></div>' +
         '<div class="kv"><span class="k">동료 약국</span><span class="v">월 50,000원</span></div>' +
-        '<div class="footnote" style="text-align:left;margin:6px 0 0">아직 결제 기능은 없어요. 지금 쓰는 기능은 계속 무료예요.</div>' +
+        '<div class="footnote" style="text-align:left;margin:6px 0 0"><b>지금은 모든 기능이 무료예요.</b> 앱 안에 결제하는 곳이 없어 돈이 나갈 일이 없습니다. 유료 기능이 생기면 <b>시작 30일 전</b>에 앱과 도움말에서 먼저 알려 드리고, 지금 쓰는 방 1개와 모든 기능은 <b>계속 무료</b>로 둡니다.</div>' +
       '</details>' +
       '<details class="app-more"><summary>자세히 (문의할 때 필요해요)</summary>' +
         '<div class="kv"><span class="k">빌드</span><span class="v">' + BUILD + ' · ' + BUILD_AT + '</span></div>' +
