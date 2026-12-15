@@ -210,21 +210,21 @@ def main():
     rdm = read('README.md')
     check('app.js BUILD v7.1.0', "var BUILD = 'v7.1.0';" in app)
     check('app.js BUILD_AT', "var BUILD_AT = '2026-12-15';" in app)
-    check('sw.js CACHE ansim-v710-2', "var CACHE = 'ansim-v710-2';" in sw)
+    check('sw.js CACHE ansim-v710-3', "var CACHE = 'ansim-v710-3';" in sw)
     check('sw.js 변경 이력에 v7.1.0', '- v7.1.0:' in sw)
     assets_txt = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=123', './style.css?v=123', './boot.js?v=123', './print-kit.js?v=123'):
+    for f in ('./app.js?v=124', './style.css?v=124', './boot.js?v=124', './print-kit.js?v=124'):
         check('sw.js 자산 목록 %s' % f, f in assets_txt)
     check('sw.js 자산 목록에 옛 v=121 없음', 'v=121' not in assets_txt, assets_txt[:160])
     for tag, txt in (('index.html', idx), ('print-kit.html', pk), ('sw.js', assets_txt)):
-        check('%s: 정적 자원 v=123' % tag, '?v=123' in txt and '?v=122' not in txt, txt[:120])
+        check('%s: 정적 자원 v=124' % tag, '?v=124' in txt and '?v=123' not in txt, txt[:120])
     # 자산 파일이 실제로 있는지
     for rel in ('app.js', 'style.css', 'boot.js', 'print-kit.js', 'print-kit.html', 'privacy.html',
                 'help.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
                 'icon-512-maskable.png', 'invite/index.html', 'invite/go.js'):
         check('자산 파일 존재: ' + rel, os.path.exists(os.path.join(ROOT, rel)))
-    check('README: v=123 · ansim-v710-2 · v7.1.0',
-          'v=123' in rdm and 'ansim-v710-2' in rdm and 'v7.1.0' in rdm)
+    check('README: v=124 · ansim-v710-3 · v7.1.0',
+          'v=124' in rdm and 'ansim-v710-3' in rdm and 'v7.1.0' in rdm)
     check('docs/V710_CHANGES.md 있음', os.path.exists(os.path.join(ROOT, 'docs/V710_CHANGES.md')))
     check('데모 표시 키 v710', "var DEMO_LOCAL_MARK = 'ansim:demo-local:v710';" in app)
     check('pouchPlanToday 정의', 'function pouchPlanToday(st)' in app)
@@ -477,7 +477,7 @@ def main():
         pg.wait_for_timeout(600)
         pg.evaluate("""() => new Promise(res => {
           let n = 0;
-          ['sw.js?v=123', 'print-kit.js?v=123'].forEach(src => {
+          ['sw.js?v=124', 'print-kit.js?v=124'].forEach(src => {
             const s = document.createElement('script');
             s.src = src;
             s.onload = s.onerror = () => { if (++n === 2) res(true); };

@@ -1486,6 +1486,8 @@ body.rep-open{overflow:hidden}
 .land-demo{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;margin-top:10px;text-decoration:none;font-weight:900;font-size:17px;color:var(--green-deep)}
 /* v7.0.8 첫 방문 기기 — '가입 없이 체험해 보기'를 큰 버튼으로 (초록 버튼 위 글씨를 흰색으로) */
 .land-demo.land-demo-first{margin-top:0;margin-bottom:8px;min-height:58px;font-size:18px;letter-spacing:-.3px;color:#fff}
+/* v7.1.0-3 첫 화면 체험 버튼 — 밝은 초록(#059669) 위 흰 글씨가 3.77:1 이던 것을 다크 모드와 같은 진한 초록으로(약 5.5:1 이상) */
+.land-demo.land-demo-first{background:linear-gradient(180deg,#047857 0%,#065F46 100%)}
 .land-demo-note{margin:0 0 10px;font-size:14px;font-weight:700;color:var(--muted);line-height:1.45}
 .land-who{display:grid;gap:8px;margin:18px 0 6px;text-align:left}
 .land-who .lw{display:grid;grid-template-columns:34px 82px 1fr;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:15px;line-height:1.45}
