@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.0.9';
+  var BUILD = 'v7.1.0';
   var BUILD_AT = '2026-12-15';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1379,6 +1379,32 @@
     return n > tr.cfg.total ? null : n;        /* 이번 봉투의 마지막 포를 넘으면 번호를 말하지 않음 */
   }
 
+  /* v7.1.0 — 오늘 아직 기록이 없는 칸에 붙일 '예정 약포지 번호'.
+     아침 07/60 · 점심 08/60 을 기록했으면 저녁 09/60 · 취침전 10/60 처럼 시각 순서대로 이어집니다.
+     '못 먹음 · 번호 그대로'(p 없음) 칸도 오늘 쓸 포로 세므로, 마지막 예정 번호 + 1 = pouchTomorrow 와
+     항상 같은 규칙이 됩니다. 이미 기록에 붙은 번호는 건너뜁니다. */
+  function pouchPlanToday(st) {
+    var out = {};
+    var p = pouchCfg(st);
+    if (!p.on) return out;
+    var tr = pouchTrack(st);
+    if (tr.empty) return out;
+    var tk = dayKey(), td = st.days[tk] || emptyDay();
+    /* 오늘 기록에 이미 붙은 번호는 다시 쓰지 않습니다 (칸 번호와 기록 번호가 겹치지 않게) */
+    var used = {};
+    Object.keys(td.slots || {}).forEach(function (id) { var r = td.slots[id]; if (r && r.p) used[r.p] = 1; });
+    var n = tr.next;
+    activeSlots(st.cfg, tk).forEach(function (s) {
+      var r = td.slots[s.id];
+      if (r && (!r.skip || r.p)) return;   /* 기록도 있고 번호도 있는 칸은 그 번호 그대로 */
+      while (used[n]) n++;
+      if (n > p.total) return;
+      out[s.id] = n;
+      n++;
+    });
+    return out;
+  }
+
   /* ---------------- 사진으로 찾는 약 · 월간 복용 횟수 ---------------- */
   function monthKeyOf(ts) {
     var d = kd(ts);
@@ -1941,7 +1967,10 @@
 
   /* ---------------- 데모 방(pouchdemo77) 체험 데이터 ---------------- */
   var DEMO_ROOM = 'pouchdemo77';
-  var DEMO_LOCAL_MARK = 'ansim:demo-local:v47';
+  /* v7.1.0 키 이름을 올렸습니다 — 예전(v6.x·v7.0.x)에 이 기기에 남은 데모 기록(아침약 17:10 완료·
+     저녁약 04:23 완료처럼 시각이 뒤집힌 기록)을 지우고 오늘 기준으로 다시 시드하기 위해서입니다.
+     이 기기에서 v7.1.0을 처음 열면 아래 mark 가 없으므로 데모를 한 번 비우고 새로 넣습니다. */
+  var DEMO_LOCAL_MARK = 'ansim:demo-local:v710';
   var DEMO_SEED_DAY = 'ansim:demo-seed-day';   /* v7.0.8 데모를 마지막으로 새로 시드한 날 — 날이 바뀌면 다시 */
   function demoAt(daysAgo, h, m) {
     var d = new Date();
@@ -2029,6 +2058,10 @@
        찍히거나 미래 시각 기록이 생겨 시각이 뒤집혀 보이지 않게 합니다. */
     if (demoAt(0, 8, 10) <= nowT) list.push({ id: 'v47-demo-am-slot', t: demoAt(0, 8, 10), k: 'slot', date: dayKey(), slot: 'am', v: true, p: 7, pt: 60, by: 'caregiver' });
     if (demoAt(0, 12, 40) <= nowT) list.push({ id: 'v708-demo-lunch-slot', t: demoAt(0, 12, 40), k: 'slot', date: dayKey(), slot: 'lunch', v: true, p: 8, pt: 60, by: 'caregiver' });
+    /* v7.1.0 오늘 저녁(09/60 · 19:10)·취침전(10/60 · 21:05)도 그 시각이 지난 때만 — 네 칸 번호가
+       07 → 08 → 09 → 10 으로 이어지고, 밤 9시가 지나면 '내일 첫 약포지 11/60'이 됩니다. */
+    if (demoAt(0, 19, 10) <= nowT) list.push({ id: 'v710-demo-dinner-slot', t: demoAt(0, 19, 10), k: 'slot', date: dayKey(), slot: 'dinner', v: true, p: 9, pt: 60, by: 'caregiver' });
+    if (demoAt(0, 21, 5) <= nowT) list.push({ id: 'v710-demo-bed-slot', t: demoAt(0, 21, 5), k: 'slot', date: dayKey(), slot: 'bed', v: true, p: 10, pt: 60, by: 'senior' });
     /* v6.5 자녀 T14·T60·1-12·[78] 지난 6일 복약 기록 — 체험 첫 화면이 '순응도 4%'로 보이지 않게.
        낮 시각에만, 하루 한 번 정도는 빠지거나 못 먹은 날을 섞어 실제처럼 보입니다. 약포지 번호는 오늘부터라 넣지 않습니다. */
     var demoSlots = [['am', 8, 5], ['lunch', 12, 40], ['dinner', 19, 10], ['bed', 21, 5]];
@@ -2054,6 +2087,10 @@
     ].forEach(function (x) {
       list.push(Object.assign({ id: x[0], t: x[1], k: 'vital', date: dayKey(kd(x[1])) }, x[2]));
     });
+    /* v7.1.0 마지막 안전장치 — 지금보다 뒤 시각 기록은 어떤 경로로도 넣지 않습니다.
+       (새벽·아침에 열어도 '저녁 04:23 완료' 같은 미래 기록이 생기지 않게) */
+    var nowCut = Date.now();
+    list = list.filter(function (op) { return !(op && op.t && op.t > nowCut); });
     list.forEach(function (op) { if (!Sync.ops.has(op.id)) Sync.send(op); });
     seedDemoSchedule();
   }
@@ -3628,7 +3665,9 @@
       return;
     }
     /* 이 기기의 마지막 방 기억 — 홈 화면 아이콘·새로고침용 */
-    saveLastRoom(Sync.room, App.famPreview || App.k || storedToken());   /* v6.5 자녀 4-5 미리 보기 중엔 가족 열쇠를 기억 */
+    /* v7.1.0 데모 방은 '마지막으로 열었던 방'으로 기억하지 않습니다 — 체험만 해 본 사람의 첫 화면이
+       "마지막으로 열었던 방 열기 · 김순자"로 바뀌어 진짜 방이 있는 것처럼 보이던 것을 막습니다. */
+    if (Sync.room !== DEMO_ROOM) saveLastRoom(Sync.room, App.famPreview || App.k || storedToken());   /* v6.5 자녀 4-5 미리 보기 중엔 가족 열쇠를 기억 */
     /* v7.0.2 확인된 역할을 기억 — 나중에 링크가 끊기면 '보기 링크가 끊겼어요'처럼 맞는 안내를 띄웁니다 */
     if (!App.famPreview) noteLinkRole(viewOnly(st) ? 'view' : roleNow(st));
     cgFirstSnack(st);
@@ -3882,6 +3921,10 @@
   function renderLanding() {
     var last = lastRoomUrl();
     var lastId = roomOfUrl(last);
+    /* v7.1.0 체험(데모) 방은 '마지막 방'으로 열지 않습니다 — 예전에 데모를 열어 두었던 기기에는
+       ?room=pouchdemo77 이 남아 있어, 첫 화면이 "마지막으로 열었던 방 열기 · 김순자"로 바뀝니다.
+       지우고 새로 온 사람처럼 체험 버튼을 보여 줍니다. */
+    if (last && lastId === DEMO_ROOM) { lsDel(LAST_ROOM); last = ''; lastId = ''; }
     /* v7.0.8 사라졌거나 이 기기에 없는 방 주소가 남아 메인 버튼이 오류 방으로 가던 것 — 지우고 새 방문처럼 */
     if (last && !roomOpenable(lastId)) { lsDel(LAST_ROOM); last = ''; lastId = ''; }
     var lastNm = last ? lastRoomName(lastId) : '';
@@ -5686,6 +5729,9 @@
       }
       /* v7.0.7 지금 시각 기준 다음 복용 약을 맨 위로 — 밤 9시에 지난 점심약 대신 지금 드실 약이 먼저 (칸·기록·취소는 그대로) */
       var ordC = doseOrderNow(slots, cfg, day, d);
+      /* v7.1.0 아직 기록이 없는 칸에도 오늘 예정 약포지 번호 — '예정 19:00' 앞에 09/60 */
+      var pcC = pouchCfg(st);
+      var planC = (isToday && pcC.on) ? pouchPlanToday(st) : {};
       html += '<div class="grid2">';
       ordC.list.forEach(function (s) {
         var rec = d.slots[s.id];
@@ -5697,7 +5743,9 @@
           ? (rec.skip
             ? '못 드심' + (rec.reason ? ' · ' + esc(rec.reason) : '') + (rec.by ? ' · ' + roleName(rec.by) : '')
             : (rec.bf ? '보완 기록' : (rec.p ? '<span class="dp">' + pouchShort(rec.p, rec.pt || pc.total) + '</span> · ' + fmtHM(rec.t) : fmtHM(rec.t) + ' 완료')))
-          : (stq ? stq.text : (isToday ? '체크 전' : '눌러서 보완'));
+          : (isToday && planC[s.id]
+            ? '<span class="dp">' + pouchShort(planC[s.id], pc.total) + '</span> · ' + (stq ? stq.text : '체크 전')
+            : (stq ? stq.text : (isToday ? '체크 전' : '눌러서 보완')));
         var phRec = dayPhoto(d, s.id);
         var phOn = medPhotoOn(st);
         html += '<div class="dose-cell">';
@@ -6817,6 +6865,10 @@
       : '[⚙️ 설정]에서 복약 시간을 켜 주세요.') + '</div>';
     /* v7.0.7 지금 시각 기준 다음 복용 약을 맨 위로 (밤 9시에 지난 점심약이 맨 위에 보이던 것) — 확인·보완 체크는 그대로 */
     var ordF = doseOrderNow(slots, cfg, day, d);
+    /* v7.1.0 오늘 아직 기록이 없는 칸에도 예정 약포지 번호를 붙입니다
+       (아침 07/60 · 점심 08/60 뒤에 저녁 09/60 · 취침전 10/60 — 번호가 비어 보이지 않게) */
+    var pcF = pouchCfg(st);
+    var planF = (isToday && pcF.on) ? pouchPlanToday(st) : {};
     ordF.list.forEach(function (s) {
       var rec = d.slots[s.id];
       var meal = cfg.slots[s.id].meal;
@@ -6833,6 +6885,7 @@
         '<span class="s-ico">' + s.ico + '</span>' +
         '<span class="s-name">' + s.label + '</span>' +
         (s.meal && meal ? '<span class="s-badge">' + esc(meal) + '</span>' : '') +
+        (planF[s.id] ? '<span class="s-badge ph">' + pouchShort(planF[s.id], pcF.total) + '</span>' : '') +
         (cycleLabel(cfg, s.id) ? '<span class="s-badge cyc">' + cycleLabel(cfg, s.id) + '</span>' : '') +
         (missNow ? '<span class="s-badge miss">기록 없음</span>' : (stq && stq.cls ? '<span class="s-badge wait">' + stq.text + '</span>' : '')) +   /* v7.0.4 */
         (rec && rec.cf ? '<span class="s-badge conflict">동시 기록</span>' : '') +
@@ -15248,8 +15301,9 @@
     if (!App.room) {
       if (App.pharm) { render(); track('pharmacy_view', true, true); return; }
       var last = lastRoomUrl();
-      /* v7.0.8 홈 화면 아이콘으로 열었어도 이 기기에 없는 방이면 랜딩에 머물게 (오류 방으로 바로 가지 않게) */
-      if (last && !roomOpenable(roomOfUrl(last))) { lsDel(LAST_ROOM); last = ''; }
+      /* v7.0.8 홈 화면 아이콘으로 열었어도 이 기기에 없는 방이면 랜딩에 머물게 (오류 방으로 바로 가지 않게)
+         v7.1.0 체험(데모) 방은 '마지막 방'으로 기억하지 않습니다 — 홈 아이콘으로 열어도 체험 화면에 갇히지 않게. */
+      if (last && (roomOfUrl(last) === DEMO_ROOM || !roomOpenable(roomOfUrl(last)))) { lsDel(LAST_ROOM); last = ''; }
       /* v4.0 홈 화면 아이콘(설치 모드)으로 열었으면 마지막에 연 방을 바로 엽니다 */
       if (last && (App.standalone || q.get('src') === 'pwa')) {
         /* v6.5 [1:1 문의] 링크(?support=1)로 열었으면 방으로 옮겨도 문의 창이 열리게 */
@@ -15404,5 +15458,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  window.__ansim = { Sync: Sync, App: App, render: render };
+  /* v7.1.0 점검용 — 약포지 계산 함수를 밖에서 단위 테스트할 수 있게 함께 내보냅니다 (화면 동작과 무관) */
+  window.__ansim = { Sync: Sync, App: App, render: render,
+    pouchTrack: pouchTrack, pouchTomorrow: pouchTomorrow, pouchPlanToday: pouchPlanToday, pouchCfg: pouchCfg };
 })();

@@ -244,6 +244,8 @@ ul{margin:0;padding:0;list-style:none}
 .slot-line.miss{background:#FFF1F2;border-radius:10px;padding-left:8px;padding-right:8px;margin-left:-8px;margin-right:-8px}
 .slot-line.miss .s-time{color:#B91C1C;font-weight:900}
 .slot-line .s-badge.miss{background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5}
+/* v7.1.0 아직 기록이 없는 오늘 칸의 예정 약포지 번호(저녁 09/60) — 번호가 비어 보이지 않게 */
+.slot-line .s-badge.ph{background:#DCFCE7;color:#065F46;border:1px solid #86EFAC;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* v7.0.4 오늘 밤 당번 — 자녀 화면 한 줄 (요양보호사·어르신·보기 전용 화면에는 없음) */
 .duty-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 14px;padding:6px 12px;
@@ -2812,6 +2814,7 @@ body.dark .push-sub,body.dark .vt-when,body.dark .pl-cur{background:#182335;bord
 body.dark .seg button,body.dark .segsel button,body.dark .tabs.v32 .tab{color:#C7D2E0}
 body.dark .seg button.on,body.dark .segsel button.on,body.dark .tabs.v32 .tab.on{background:#1F2C40;color:#E8EEF7}
 body.dark .meal,body.dark .s-badge{background:#1F2C40;color:#C7D2E0;border-color:#25344A}
+body.dark .slot-line .s-badge.ph{background:#064E3B;color:#D1FAE5;border-color:#065F46}
 body.dark .dn-arr,body.dark .dn-pick,body.dark .cyc-btn,body.dark .rc-chip,
 body.dark .pt-btn,body.dark .vi-edit,body.dark .pg-b{background:#182335;border-color:#3A4C66;color:#E8EEF7}
 body.dark .dose-sticky,body.dark .save-bar{background:rgba(19,28,43,.97);border-color:#25344A;color:#E8EEF7}

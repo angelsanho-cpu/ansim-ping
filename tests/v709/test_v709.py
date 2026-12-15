@@ -149,7 +149,7 @@ def main():
           [l for l in app.split('\n') if 'phAddr' in l][:1])
     pk = read('print-kit.html')
     check('print-kit.html: 약국 이름 placeholder', 'placeholder="예: 밍기적약국"' in pk)
-    check('print-kit.html: 인쇄 키트 JS v=121', 'print-kit.js?v=121' in pk)
+    check('print-kit.html: 인쇄 키트 JS v=122', 'print-kit.js?v=122' in pk)
 
     pv = read('privacy.html')
     check('처리방침: 운영자 = 밍기적약사 (운영자)', '<tr><th>운영자</th><td>밍기적약사 (운영자)</td></tr>' in pv)
@@ -161,19 +161,19 @@ def main():
     # ================= ③ 버전 정합 =================
     sw = read('sw.js')
     idx = read('index.html')
-    check('app.js BUILD v7.0.9', "var BUILD = 'v7.0.9'" in app)
-    check('sw.js CACHE ansim-v709-1', "var CACHE = 'ansim-v709-1'" in sw)
+    check('app.js BUILD v7.1.0', "var BUILD = 'v7.1.0'" in app)
+    check('sw.js CACHE ansim-v710-1', "var CACHE = 'ansim-v710-1'" in sw)
     check('sw.js 변경 이력에 v7.0.9', '- v7.0.9:' in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=121', './style.css?v=121', './boot.js?v=121', './print-kit.js?v=121'):
+    for f in ('./app.js?v=122', './style.css?v=122', './boot.js?v=122', './print-kit.js?v=122'):
         check('sw.js 자산 목록 %s' % f, f in assets)
     check('sw.js 자산 목록에 옛 v=120 없음', 'v=120' not in assets, assets[:200])
-    check('index.html app.js?v=121', 'app.js?v=121' in idx)
-    check('index.html boot.js?v=121', 'boot.js?v=121' in idx)
-    check('index.html style.css?v=121', 'style.css?v=121' in idx)
+    check('index.html app.js?v=122', 'app.js?v=122' in idx)
+    check('index.html boot.js?v=122', 'boot.js?v=122' in idx)
+    check('index.html style.css?v=122', 'style.css?v=122' in idx)
     check('index.html 옛 자산 v=120 없음', 'v=120' not in idx)
     rdm = read('README.md')
-    check('README: 캐시 ansim-v709-1 · 빌드 v7.0.9', 'ansim-v709-1' in rdm and 'v7.0.9' in rdm)
+    check('README: 캐시 ansim-v710-1 · 빌드 v7.1.0', 'ansim-v710-1' in rdm and 'v7.1.0' in rdm)
 
     with sync_playwright() as p:
         b = p.chromium.launch()
