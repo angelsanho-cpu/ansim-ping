@@ -46,7 +46,9 @@
 ## ⑤ 검증
 
 - `tests/v709` **42/42** · `tests/v708` 93/93 · `tests/v707` 50/50 · `tests/v706` 65/65 · `tests/v706/test_admin_reviews` 22/22 · `tests/v705` 94/94 · `tests/v704` 50/50 · `tests/v63/functional_v63` 23/23 · `tests/v63/verify_v63` 143/143 · `tests/v63/audit_v63` 전 항목 · `tests/ui/test_v6` 62/62 · `tests/security/static_check` 실패 0 · 주의 0
-- 라이브 반영 후: 첫 화면·`?mode=pharmacy`·`privacy.html`에서 옛 표기 0건, `sw.js` `ansim-v709-1` 서빙 확인
+- 라이브 반영 확인(커밋 `368248f`, 2026-12-15 17:40 KST): 첫 화면 `안심핑 v7.0.9 · 2026-12-15`, `?mode=pharmacy`·인쇄 키트 placeholder `예: 밍기적약국`, `privacy.html` 운영자 `밍기적약사 (운영자)`, `sw.js` `ansim-v709-1` 서빙
+- 라이브 전 파일(index·app.js·sw.js·help·privacy·print-kit·preview·invite·admin·manifest·sitemap)에서 `최산호`·`감성약국` **0건**
+- GitHub Actions: `security`(static: 자체 보안 점검 + `node --check`) success · `pages build and deployment` success · 배포 후 `workflow_run` ZAP 점검 success
 
 ## 남은 것 (사용자 몫)
 
