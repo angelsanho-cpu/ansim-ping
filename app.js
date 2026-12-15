@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.0.5';
-  var BUILD_AT = '2026-12-14';
+  var BUILD = 'v7.0.6';
+  var BUILD_AT = '2026-12-15';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -3572,6 +3572,8 @@
     if (App.csSheet && roleNow(st) === 'caregiver') {
       try { $('#app').insertAdjacentHTML('beforeend', renderCgConsentSheet()); } catch (eCs) {}
     }
+    /* v7.0.6 첫 복약 기록 직후 한 번만 — 한 줄 후기 부탁 (닫으면 다시 안 물음) */
+    try { rvAskPaint(); } catch (eRv) {}
     updateSyncChip();
     if (App.mode === 'senior') { try { srAfterRender(active); } catch (eSr) {} }   /* v6.5 어르신 5-01·5-02 포커스 */
     if (keep) {
@@ -3778,6 +3780,7 @@
   }
   function renderLanding() {
     var last = lastRoomUrl();
+    rvEnsureLoad();   /* v7.0.6 첫 화면 후기 벽 — 처음 한 번만 서버에 물어봄 */
     return netBanner() + inAppBanner() +
       '<div class="landing">' +
         '<div class="logo">💊</div>' +
@@ -3808,6 +3811,7 @@
         '</div>' +
         '<div class="land-trust">💊 약포지에 인쇄된 <b>순번(01/60)</b>과 맞춰 확인하도록, <b>현직 약사</b>가 약국 현장에서 만들었습니다.</div>' +
         '<div class="land-note">복약·일정 기록 도구이며, 진단·처방을 대신하지 않습니다.</div>' +
+        rvWallHtml() +   /* v7.0.6 써보신 분의 한 줄 (승인된 공개 후기 최대 3장 · 0건이면 정직한 빈 상태) */
         '<nav class="land-links" aria-label="안내 링크"><a href="help.html">자주 묻는 질문</a><a href="print-kit.html">약국 인쇄 키트</a><button type="button" class="land-link" data-a="support-open">🛠️ 1:1 오류 문의</button><a href="' + PRIVACY_URL + '">개인정보 처리방침·이용약관</a></nav>' +   /* v6.5 자녀 1-16 모두 같은 탭 */
         '<div class="land-ver">안심핑 ' + BUILD + ' · ' + BUILD_AT + '</div>' +
       '</div>';
@@ -10453,6 +10457,8 @@
       (pendBefore.length ? ' · ' + pendBefore.map(function (s) { return s.label; }).join('·') + '약은 아직 기록이 없어요' : ''), pendBefore.length ? 4500 : undefined);
     /* v3.4 폰 푸시 — 실패해도 체크는 그대로 저장됩니다 */
     if (vis) pushWebNotify(st, 'take', { slot: v, label: slotLabel(v), who: pushWho(st) });
+    /* v7.0.6 첫 복약 확인 직후 한 번 — 한 줄 후기 부탁 ('복약 확인이 기록됐어요') */
+    rvAskAfterRecord();
   }
 
   async function copyText(text) {
@@ -10472,6 +10478,233 @@
         return ok;
       } catch (e2) { return false; }
     }
+  }
+
+  /* ---------------- v7.0.6 한 줄 후기 (공용 표 app_reviews · 공개 뷰 public_app_reviews) --------------
+     - 후기 벽: 방이 없는 첫 화면 맨 아래. 승인된 공개 후기만 최대 3장.
+     - 후기 모달: 별점 · 한 줄(2~160자) · 역할 · 공개 동의(직접 고르기) · 아쉬운 점(선택·비공개)
+     - 성공 순간 1회성 요청: 부모님 복약 체크를 기록한 직후 이 기기에서 한 번만 (닫으면 다시 안 물음)
+     - 가짜 후기·가짜 이용자 수는 쓰지 않습니다. 0건이면 정직한 빈 상태만 보여 줍니다. */
+  var RV_APP = 'ansim-ping';
+  var RV_VIEW = '/rest/v1/public_app_reviews';
+  var RV_INSERT = '/rest/v1/app_reviews';
+  var RV_ROLES = ['부모님을 챙기는 자녀', '요양보호사·돌봄 담당', '스스로 기록', '기타'];
+  var RV_ASK_KEY = 'ansim:review:ask';    /* 이 기기에서 물어본 적 있으면 다시 묻지 않음 */
+  var RV_DONE_KEY = 'ansim:review:done';  /* 이 기기에서 남긴 적 있으면 다시 묻지 않음 */
+  var RV_EMPTY = '아직 첫 후기를 기다리고 있어요. 써보신 분의 한 줄이 이 자리의 첫 번째가 됩니다.';
+
+  function rvState() {
+    if (!App.rv) App.rv = { list: null, err: '', busy: false, stars: 0, text: '', role: '', consent: '', note: '', sendErr: '', done: '' };
+    return App.rv;
+  }
+  function rvHeaders(extra) {
+    var h = { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key };
+    if (extra) h['Content-Type'] = 'application/json';
+    return h;
+  }
+  function rvStars(n) {
+    var k = Math.max(0, Math.min(5, Number(n) || 0));
+    return '★★★★★'.slice(0, k) + '☆☆☆☆☆'.slice(0, 5 - k);
+  }
+  /* 공개 후기 3장 — 서버가 없거나 실패하면 '못 불러왔어요'만 (가짜로 채우지 않음) */
+  async function rvLoad() {
+    var s = rvState();
+    if (s.busy) return;
+    s.busy = true;
+    s.err = '';
+    if (!s.list) rvWallPaint();
+    var ac = (typeof AbortController === 'function') ? new AbortController() : null;
+    var tm = ac ? setTimeout(function () { try { ac.abort(); } catch (e0) {} }, 12000) : 0;
+    try {
+      var url = SUPA.url.replace(/\/$/, '') + RV_VIEW + '?select=id,app_id,stars,content,role,display_month,is_event,created_at' +
+        '&app_id=eq.' + encodeURIComponent(RV_APP) + '&limit=3';
+      var opt = { method: 'GET', cache: 'no-store', headers: rvHeaders() };
+      if (ac) opt.signal = ac.signal;
+      var r = await fetch(url, opt);
+      var rows = null;
+      try { rows = await r.json(); } catch (e) { rows = null; }
+      if (r.ok && Array.isArray(rows)) s.list = rows.slice(0, 3);   /* 한 번 더 — 서버가 더 보내도 첫 화면엔 3장까지만 */
+      else { s.list = s.list || []; s.err = '후기를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'; }
+    } catch (e) {
+      s.list = s.list || [];
+      s.err = '후기를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
+    } finally { if (tm) clearTimeout(tm); }
+    s.busy = false;
+    rvWallPaint();
+  }
+  function rvCardHtml(r) {
+    var stars = Math.max(1, Math.min(5, Number(r && r.stars) || 0));
+    return '<article class="rv-card">' +
+      '<div class="rv-card-top"><span class="rv-stars" role="img" aria-label="별점 5점 중 ' + stars + '점">' + rvStars(stars) + '</span>' +
+        '<span class="rv-month">' + esc(r && r.display_month || '') + '</span></div>' +
+      '<p class="rv-text">' + esc((r && r.content) || '') + '</p>' +
+      '<div class="rv-meta">' + (r && r.is_event ? '<span class="rv-event">🎁 이벤트 참여 후기</span>' : '') +
+        (r && r.role ? '<span class="rv-role">' + esc(r.role) + '</span>' : '') + '</div>' +
+    '</article>';
+  }
+  function rvWallHtml() {
+    var s = rvState();
+    var body;
+    if (s.list === null) body = '<div class="rv-empty">후기를 불러오는 중…</div>';
+    else if (!s.list.length) body = '<div class="rv-empty">' + (s.err ? esc(s.err) : RV_EMPTY) + '</div>';
+    else body = '<div class="rv-cards">' + s.list.map(rvCardHtml).join('') + '</div>';
+    return '<section class="rv-wall" id="review-wall" aria-labelledby="rvWallH">' +
+      '<div class="rv-wall-head"><h2 id="rvWallH">💬 써보신 분의 한 줄</h2>' +
+        (s.list && s.list.length ? '<span class="rv-who">확인 후 올라온 후기</span>' : '') + '</div>' +
+      body +
+      (s.err && s.list && s.list.length ? '' : '') +
+      '<button type="button" class="rv-write" data-a="review-open">한 줄 후기 남기기 (30초)</button>' +
+      (s.err ? '<button type="button" class="rv-retry" data-a="review-reload">다시 불러오기</button>' : '') +
+      '<p class="rv-fine">후기는 남겨 주신 분이 공개에 동의하고 확인을 마친 글만 보여요. 광고·가짜 후기는 올리지 않습니다.</p>' +
+    '</section>';
+  }
+  /* 첫 화면이 매번 다시 그려지므로 자리(#review-wall)만 새로 채웁니다 */
+  function rvWallPaint() {
+    var el = document.getElementById('review-wall');
+    if (!el) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = rvWallHtml();
+    var next = tmp.firstChild;
+    if (next) el.parentNode.replaceChild(next, el);
+  }
+  function rvEnsureLoad() {
+    var s = rvState();
+    if (s.list !== null || s.busy) return;
+    rvLoad();
+  }
+
+  /* ---- 후기 모달 ---- */
+  function rvCollect() {
+    var s = rvState();
+    var t = document.getElementById('rvText');
+    if (t) s.text = t.value;
+    var n = document.getElementById('rvNote');
+    if (n) s.note = n.value;
+  }
+  function rvSheetVisible() {
+    var sh = document.getElementById('sheet');
+    return !!(sh && !sh.hidden && sh.querySelector('.rv-sheet'));
+  }
+  function rvSheetHtml() {
+    var s = rvState();
+    var len = String(s.text || '').length;
+    var starsPick = [1, 2, 3, 4, 5].map(function (n) {
+      return '<button type="button" class="rv-star' + (s.stars >= n ? ' on' : '') + '" data-a="rv-star" data-v="' + n + '" aria-pressed="' + (s.stars === n ? 'true' : 'false') + '" aria-label="별 ' + n + '개">★</button>';
+    }).join('');
+    var roles = RV_ROLES.map(function (r) {
+      return '<button type="button" class="chipbtn' + (s.role === r ? ' on' : '') + '" data-a="rv-role" data-v="' + esc(r) + '" aria-pressed="' + (s.role === r ? 'true' : 'false') + '">' + esc(r) + '</button>';
+    }).join('');
+    var cons = [['1', '네, 공개해도 돼요'], ['0', '아니요, 참고만 해주세요']].map(function (c) {
+      return '<button type="button" class="chipbtn' + (s.consent === c[0] ? ' on' : '') + '" data-a="rv-consent" data-v="' + c[0] + '" aria-pressed="' + (s.consent === c[0] ? 'true' : 'false') + '">' + c[1] + '</button>';
+    }).join('');
+    return '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner rv-sheet" role="dialog" aria-modal="true" aria-labelledby="rvH" tabindex="-1">' +
+        '<div class="sheet-head"><h2 id="rvH">💬 한 줄 후기</h2><button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+        (s.done
+          ? '<div class="rv-done" role="status"><b>' + esc(s.done) + '</b>' +
+              '<button type="button" class="btn-primary" style="width:100%;min-height:50px;margin-top:12px" data-a="rv-done-close">닫기</button></div>'
+          : '<div class="sheet-sub">써 보신 그대로 한 줄만 남겨 주세요. 확인한 뒤 첫 화면에 올라가요.</div>' +
+            '<div class="field"><span class="lab">별점</span><div class="rv-star-pick" role="group" aria-label="별점">' + starsPick +
+              '<span class="rv-star-lab">' + (s.stars ? s.stars + '점' : '눌러서 고르기') + '</span></div></div>' +
+            '<label class="field"><span class="lab">한 줄 후기 <small class="rv-cnt" id="rvCnt">' + len + '/160</small></span>' +
+              '<textarea id="rvText" maxlength="160" placeholder="예: 아침 약 챙기는 게 훨씬 쉬워졌어요">' + esc(s.text) + '</textarea></label>' +
+            '<div class="field"><span class="lab">어떤 입장에서 쓰셨어요?</span><div class="rv-chips" role="group" aria-label="역할">' + roles + '</div></div>' +
+            '<div class="field"><span class="lab">첫 화면에 공개해도 될까요?</span><div class="rv-chips" role="group" aria-label="공개 여부">' + cons + '</div></div>' +
+            '<label class="field"><span class="lab">아쉬웠던 점 한 줄 (선택 · 비공개)</span>' +
+              '<input id="rvNote" type="text" maxlength="200" autocomplete="off" placeholder="고쳐졌으면 하는 점" value="' + esc(s.note) + '"></label>' +
+            '<div class="rv-fine" style="text-align:left">아쉬웠던 점은 앱 화면에 보이지 않아요. 만든 사람만 확인합니다.</div>' +
+            '<button type="button" class="btn-primary" style="width:100%;min-height:52px;margin-top:8px" data-a="rv-send"' + (s.busy ? ' disabled' : '') + '>' +
+              (s.busy ? '보내는 중…' : '후기 보내기') + '</button>' +
+            (s.sendErr ? '<div class="sup-err" role="alert">' + esc(s.sendErr) + '</div>' : ''));
+  }
+  function renderReviewSheet() {
+    var sheet = document.getElementById('sheet');
+    if (!sheet) return;
+    var prev = sheet.querySelector('.rv-sheet');
+    var keepY = prev ? prev.scrollTop : 0;
+    sheet.innerHTML = rvSheetHtml() + '</div>';
+    sheet.hidden = false;
+    var inner = sheet.querySelector('.rv-sheet');
+    if (inner) { if (keepY) inner.scrollTop = keepY; }
+  }
+  function openReviewSheet() {
+    var s = rvState();
+    if (!rvSheetVisible()) App.sheetOpener = document.activeElement;
+    s.sendErr = '';
+    s.done = '';
+    /* 한 번 물어본 것으로 기록 — 성공 순간 안내가 다시 뜨지 않게 */
+    lsSet(RV_ASK_KEY, '1');
+    App.rvAsk = null;
+    renderReviewSheet();
+    var sh = document.querySelector('#sheet .rv-sheet');
+    if (sh) { try { sh.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  async function rvSend() {
+    var s = rvState();
+    rvCollect();
+    if (s.busy) return;
+    var text = String(s.text || '').trim();
+    if (!s.stars) { s.sendErr = '별점을 먼저 골라 주세요.'; renderReviewSheet(); return; }
+    if (text.length < 2) { s.sendErr = '한 줄 후기는 2자 이상 적어 주세요.'; renderReviewSheet(); document.getElementById('rvText').focus(); return; }
+    if (text.length > 160) { s.sendErr = '한 줄 후기는 160자까지예요.'; renderReviewSheet(); return; }
+    if (!s.role) { s.sendErr = '어떤 입장에서 쓰셨는지 골라 주세요.'; renderReviewSheet(); return; }
+    if (s.consent !== '1' && s.consent !== '0') { s.sendErr = '첫 화면 공개 여부를 골라 주세요.'; renderReviewSheet(); return; }
+    if (!navigator.onLine) { s.sendErr = '인터넷이 끊겼어요. 적은 내용은 그대로 있으니 연결되면 다시 눌러 주세요.'; renderReviewSheet(); return; }
+    s.busy = true; s.sendErr = '';
+    renderReviewSheet();
+    var ok = false;
+    try {
+      var r = await fetch(SUPA.url.replace(/\/$/, '') + RV_INSERT, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: rvHeaders(true),
+        body: JSON.stringify({
+          app_id: RV_APP, stars: Number(s.stars), content: text, role: String(s.role),
+          consent_public: s.consent === '1', improvement_note: String(s.note || '').trim() || null,
+          approved: false, is_event: false
+        })
+      });
+      ok = r.ok;
+    } catch (e) { ok = false; }
+    s.busy = false;
+    if (ok) {
+      lsSet(RV_DONE_KEY, '1');
+      lsSet(RV_ASK_KEY, '1');
+      App.rvAsk = null;
+      s.done = '소중한 한 줄 고맙습니다! 확인 후 첫 화면에 반영돼요.';
+      s.stars = 0; s.text = ''; s.role = ''; s.consent = ''; s.note = '';
+      toast('후기를 보냈어요', 3500);
+      renderReviewSheet();
+      return;
+    }
+    s.sendErr = '보내지 못했어요 — 잠시 뒤 다시 눌러 주세요. 적은 내용은 그대로 있어요.';
+    renderReviewSheet();
+  }
+
+  /* ---- 성공 순간 1회성 요청 ---- */
+  function rvAskDue() {
+    if (!Sync.room || Sync.room === DEMO_ROOM) return false;
+    if (lsGet(RV_ASK_KEY) || lsGet(RV_DONE_KEY)) return false;
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    return roleNow(st) !== 'view';
+  }
+  function rvAskHtml() {
+    return '<div class="rv-ask" id="rvAsk" role="region" aria-label="한 줄 후기 부탁">' +
+      '<div class="rv-ask-t"><b>' + esc(App.rvAsk || '') + '</b><span>한 줄 후기로 다른 가족에게도 알려 주실래요? (30초)</span></div>' +
+      '<div class="rv-ask-b"><button type="button" class="btn-primary" data-a="rv-ask-go">한 줄 남기기</button>' +
+        '<button type="button" class="btn-ghost" data-a="rv-ask-close">나중에</button></div>' +
+    '</div>';
+  }
+  function rvAskPaint() {
+    if (!App.rvAsk) return;
+    var app = document.getElementById('app');
+    if (!app || document.getElementById('rvAsk')) return;
+    app.insertAdjacentHTML('beforeend', rvAskHtml());
+  }
+  function rvAskAfterRecord() {
+    if (App.rvAsk || !rvAskDue()) return;
+    App.rvAsk = '복약 확인이 기록됐어요';
+    rvAskPaint();
   }
 
   /* ---------------- 이벤트 ---------------- */
@@ -11615,6 +11848,31 @@
       spr.list = null; spr.listErr = '';
       renderSupportSheet();
       supportLoadMine();
+      return;
+    }
+    /* v7.0.6 한 줄 후기 */
+    if (a === 'review-open') { openReviewSheet(); return; }
+    if (a === 'review-reload') {
+      var rvL = rvState(); rvL.list = null; rvL.err = '';
+      rvWallPaint(); rvLoad();
+      return;
+    }
+    if (a === 'rv-star') { rvCollect(); var rvS = rvState(); rvS.stars = Math.max(1, Math.min(5, Number(v) || 0)); rvS.sendErr = ''; renderReviewSheet(); return; }
+    if (a === 'rv-role') { rvCollect(); rvState().role = String(v || ''); rvState().sendErr = ''; renderReviewSheet(); return; }
+    if (a === 'rv-consent') { rvCollect(); rvState().consent = (v === '1' || v === '0') ? v : ''; rvState().sendErr = ''; renderReviewSheet(); return; }
+    if (a === 'rv-send') { rvSend(); return; }
+    if (a === 'rv-done-close') { closeSheet(); return; }
+    if (a === 'rv-ask-go') {
+      App.rvAsk = null;
+      lsSet(RV_ASK_KEY, '1');
+      var rvAg = document.getElementById('rvAsk'); if (rvAg && rvAg.parentNode) rvAg.parentNode.removeChild(rvAg);
+      openReviewSheet();
+      return;
+    }
+    if (a === 'rv-ask-close') {
+      lsSet(RV_ASK_KEY, '1');   /* 닫으면 다시 안 묻습니다 */
+      App.rvAsk = null;
+      var rvAc = document.getElementById('rvAsk'); if (rvAc && rvAc.parentNode) rvAc.parentNode.removeChild(rvAc);
       return;
     }
     if (a === 'room-purge') {
@@ -13287,7 +13545,16 @@
       }
       return;
     }
-    /* v5.5 설정 입력칸에 적은 글자를 기억 — 저장 전에 스위치를 눌러 화면이 다시 그려져도 남습니다 */
+    /* v7.0.6 한 줄 후기 — 다시 그려도 적은 글이 남게 + 글자 수 */
+    if (el.id === 'rvText' || el.id === 'rvNote') {
+      var rv0 = rvState();
+      if (el.id === 'rvText') {
+        rv0.text = el.value;
+        var rc0 = document.getElementById('rvCnt');
+        if (rc0) rc0.textContent = String(el.value || '').length + '/160';
+      } else { rv0.note = el.value; }
+      return;
+    }
     if (App.tab === 'settings' && SET_INPUT_IDS.test(el.id)) {
       App.cfgInputs = App.cfgInputs || {};
       App.cfgInputs[el.id] = el.value;

@@ -3731,3 +3731,46 @@ body.dark .wiz-resume{background:#0B1F3A;border-color:#1E3A8A}
 body.dark .wiz-resume .wr-t b{color:#DBEAFE}
 body.dark .wiz-resume .wr-t small{color:#BFDBFE}
 body.dark .wiz-resume .wr-go{color:#93C5FD}
+
+/* =========================================================
+   v7.0.6 한 줄 후기 — 첫 화면 후기 벽 · 후기 모달 · 성공 순간 1회 부탁
+   (승인된 공개 후기만 · 0건이면 정직한 빈 상태 · 가짜 후기·가짜 숫자 없음)
+   ========================================================= */
+.rv-wall{margin:22px 0 6px;padding:16px 14px 14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm)}
+.rv-wall-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.rv-wall-head h2{margin:0;font-size:18px;letter-spacing:-.02em}
+.rv-who{margin-left:auto;font-size:14px;font-weight:800;color:var(--muted)}
+.rv-cards{display:grid;gap:10px}
+.rv-card{padding:12px 13px;background:var(--surface-2);border:1px solid var(--line-soft);border-radius:14px}
+.rv-card-top{display:flex;align-items:center;gap:8px}
+.rv-stars{color:#B45309;font-size:17px;letter-spacing:2px}
+body.dark .rv-stars{color:#FBBF24}
+.rv-month{margin-left:auto;font-size:14px;font-weight:700;color:var(--muted)}
+.rv-text{margin:6px 0 8px;font-size:16.5px;font-weight:650;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.rv-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rv-role{font-size:14px;font-weight:800;color:var(--muted)}
+.rv-event{font-size:14px;font-weight:900;color:var(--green-deep);background:var(--green-soft);border:1px solid #A7F3D0;border-radius:999px;padding:3px 9px}
+.rv-empty{padding:14px 12px;background:var(--surface-2);border:1px dashed var(--line-strong);border-radius:14px;font-size:15.5px;line-height:1.55;color:var(--muted);text-align:center}
+.rv-write{display:block;width:100%;margin-top:12px;min-height:52px;border-radius:14px;border:1.5px solid var(--green);background:var(--green);color:#fff;font-size:17px;font-weight:900;cursor:pointer}
+.rv-write:active{transform:translateY(1px)}
+.rv-retry{display:block;width:100%;margin-top:8px;min-height:46px;border-radius:12px;border:1.5px solid var(--line-strong);background:var(--surface);color:var(--ink);font-size:15px;font-weight:800;cursor:pointer}
+.rv-fine{margin:10px 0 0;font-size:14px;line-height:1.5;color:var(--muted);text-align:center}
+/* 후기 모달 */
+.rv-sheet .field{margin-bottom:14px}
+.rv-star-pick{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.rv-star{min-width:48px;min-height:48px;border:1.5px solid var(--line-strong);background:var(--surface);border-radius:12px;font-size:26px;line-height:1;color:#B9C4D3;cursor:pointer}
+.rv-star.on{color:#B45309;border-color:#F59E0B;background:var(--amber-soft)}
+body.dark .rv-star.on{color:#FBBF24}
+.rv-star-lab{margin-left:8px;font-size:15px;font-weight:800;color:var(--muted)}
+.rv-chips{display:flex;gap:8px;flex-wrap:wrap}
+.rv-chips .chipbtn{min-height:44px;font-size:15px;padding:0 12px}
+.rv-cnt{font-weight:800;color:var(--muted)}
+.rv-done{padding:8px 2px 2px;text-align:center;font-size:17px;line-height:1.55}
+.rv-done b{display:block;padding:14px 12px;background:var(--green-soft);border:1px solid #A7F3D0;border-radius:14px;color:var(--green-deep);font-size:16.5px;font-weight:900}
+/* 성공 순간 1회 부탁 (화면 아래 붙는 띠) */
+.rv-ask{position:sticky;bottom:10px;z-index:30;margin:14px var(--gutter,16px) 6px;padding:13px 14px;background:var(--surface);border:1.5px solid var(--green);border-radius:16px;box-shadow:0 8px 24px rgba(15,23,42,.16)}
+.rv-ask-t b{display:block;font-size:17px;letter-spacing:-.01em}
+.rv-ask-t span{display:block;margin-top:2px;font-size:14.5px;color:var(--muted)}
+.rv-ask-b{display:flex;gap:8px;margin-top:10px}
+.rv-ask-b .btn-primary,.rv-ask-b .btn-ghost{flex:1;min-height:46px;font-size:15.5px}
+body.dark .rv-ask{box-shadow:0 8px 24px rgba(0,0,0,.5)}

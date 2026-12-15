@@ -32,12 +32,26 @@
     pwOpen: false,
     metOpen: false,      /* v6.7 공유 유입(익명 집계) */
     met: null,
-    metErr: ''
+    metErr: '',
+    /* v7.0.6 한 줄 후기 승인 */
+    view: 'tickets',     /* tickets | reviews */
+    rv: [],
+    rvLoading: false,
+    rvErr: '',
+    rvApp: 'all',
+    rvSt: 'pending',     /* pending | approved | all */
+    rvBusy: {}
   };
 
   var CAT_LABEL = { screen: '화면 오류', notify: '알림', sync: '기록·동기화', tree: '나무·편지', witness: '증인·공유', other: '기타' };
   var APP_LABEL = { ansim: '안심핑', jaksim: '작심삼공일' };
   var ST_LABEL = { open: '접수됨', answered: '답변 완료', closed: '종료' };
+  /* v7.0.6 한 줄 후기 — 앱 이름은 후기 표의 app_id 값 그대로 */
+  var RV_APP_LABEL = { 'all': '전체', 'ansim-ping': '안심핑', 'jaksim301': '작심삼공일', 'travel-console': '여행 콘솔' };
+  function rvStars(n) {
+    var k = Math.max(0, Math.min(5, Number(n) || 0));
+    return '★★★★★'.slice(0, k) + '☆☆☆☆☆'.slice(0, 5 - k);
+  }
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -196,6 +210,112 @@
     render();
   }
 
+  /* ---------------- v7.0.6 한 줄 후기 승인 (3개 앱 공용 표) ---------------- */
+  async function loadReviews() {
+    if (!S.authed || S.rvLoading) return;
+    S.rvLoading = true;
+    S.rvErr = '';
+    render();
+    try {
+      var res = await rpc('review_admin_list', { p_token: S.tok, p_app: S.rvApp });
+      if (res.ok && Array.isArray(res.data)) S.rv = res.data;
+      else if (serverMsg(res) === 'auth') { S.authed = false; S.tok = ''; S.rv = []; S.err = '다시 로그인해 주세요 (2시간이 지났거나 비밀번호가 바뀌었어요).'; }
+      else if (res.status === 404) S.rvErr = '서버에 후기 SQL(supabase/app_reviews_v1.sql)을 먼저 실행해 주세요.';
+      else S.rvErr = res.status === 0 ? '서버에 연결하지 못했어요.' : '후기를 불러오지 못했어요 (' + res.status + ').';
+    } catch (e) { S.rvErr = '후기를 불러오지 못했어요.'; }
+    S.rvLoading = false;
+    render();
+  }
+
+  /* 승인/숨김 · 이벤트 표시 — 바꾸지 않는 칸은 null 로 보냅니다 */
+  async function reviewSet(id, approved, isEvent) {
+    if (!S.authed || S.rvBusy[id]) return;
+    S.rvBusy[id] = true;
+    render();
+    try {
+      var res = await rpc('review_admin_update', { p_token: S.tok, p_id: id, p_approved: approved, p_is_event: isEvent });
+      if (res.ok && res.data === true) {
+        S.rvBusy[id] = false;
+        toast(approved === true ? '첫 화면에 올렸어요' : approved === false ? '첫 화면에서 숨겼어요' : (isEvent === true ? '이벤트 참여 후기로 표시했어요' : '이벤트 표시를 껐어요'));
+        await loadReviews();
+        return;
+      }
+      if (res.ok && res.data === false) toast('그 후기를 찾지 못했어요 (이미 지워졌을 수 있어요)');
+      else if (serverMsg(res) === 'auth') { S.authed = false; S.tok = ''; toast('다시 로그인해 주세요'); }
+      else toast('저장하지 못했어요 (' + (res.status || '연결') + ')');
+    } catch (e) { toast('저장하지 못했어요'); }
+    S.rvBusy[id] = false;
+    render();
+  }
+
+  function rvFiltered() {
+    return S.rv.filter(function (r) {
+      if (S.rvSt === 'pending') return !r.approved;
+      if (S.rvSt === 'approved') return !!r.approved;
+      return true;
+    });
+  }
+
+  function rvFilterBar() {
+    var apps = ['all', 'ansim-ping', 'jaksim301', 'travel-console'];
+    var sts = [['pending', '미승인'], ['approved', '승인됨'], ['all', '전체']];
+    var pending = S.rv.filter(function (r) { return !r.approved; }).length;
+    var shown = rvFiltered().length;
+    return '<div class="bar">' +
+      '<span class="bar-g"><span class="seg-lab">앱</span><div class="seg" role="group" aria-label="앱">' + apps.map(function (a) {
+        return '<button type="button" data-rvapp="' + a + '" aria-pressed="' + (S.rvApp === a ? 'true' : 'false') + '">' + esc(RV_APP_LABEL[a] || a) + '</button>';
+      }).join('') + '</div></span>' +
+      '<span class="bar-g"><span class="seg-lab">상태</span><div class="seg" role="group" aria-label="상태">' + sts.map(function (a) {
+        return '<button type="button" data-rvst="' + a[0] + '" aria-pressed="' + (S.rvSt === a[0] ? 'true' : 'false') + '">' + a[1] + '</button>';
+      }).join('') + '</div></span>' +
+      '<span class="count">' + (S.rvLoading ? '불러오는 중…' : shown + '건' + (pending ? ' · 미승인 ' + pending + '건' : '') + (S.rv.length >= 300 ? ' · 최신 300건까지' : '')) + '</span>' +
+      '<button type="button" class="btn ghost sm" id="rvReload">🔄 새로고침</button>' +
+    '</div>';
+  }
+
+  function reviewCard(r) {
+    var id = String(r.id || '');
+    var busy = !!S.rvBusy[id];
+    var stars = Math.max(1, Math.min(5, Number(r.stars) || 0));
+    return '<article class="card ticket rv-item' + (r.approved ? ' answered' : '') + '">' +
+      '<div class="t-head">' +
+        '<span class="badge ' + (r.app === 'jaksim301' ? 'jaksim' : 'ansim') + '">' + esc(RV_APP_LABEL[r.app] || r.app || '') + '</span>' +
+        '<span class="badge ' + (r.approved ? 'answered' : 'open') + '">' + (r.approved ? '승인됨' : '미승인') + '</span>' +
+        (r.isEvent ? '<span class="badge jaksim">🎁 이벤트 표시</span>' : '') +
+        (r.consent ? '' : '<span class="badge closed">공개 동의 안 함</span>') +
+        '<span class="t-when">' + esc(when(r.at)) + '</span>' +
+      '</div>' +
+      '<div class="rv-stars-line"><span class="rv-st">' + rvStars(stars) + '</span><span class="muted">' + stars + '점 · ' + esc(r.month || '') + '</span></div>' +
+      '<div class="t-body">' + esc(r.content || '') + '</div>' +
+      '<div class="muted" style="font-size:13.5px;font-weight:800">' + esc(r.role || '—') + '</div>' +
+      (r.note
+        ? '<div class="rv-note"><b>아쉬웠던 점 (비공개)</b>' + esc(r.note) + '</div>'
+        : '<div class="muted" style="font-size:13.5px">아쉬웠던 점: 적지 않음</div>') +
+      '<div class="row" style="margin-top:4px">' +
+        (r.approved
+          ? '<button type="button" class="btn ghost sm" data-rv-hide="' + esc(id) + '"' + (busy ? ' disabled' : '') + '>첫 화면에서 숨기기</button>'
+          : '<button type="button" class="btn primary sm" data-rv-show="' + esc(id) + '"' + (busy ? ' disabled' : '') + '>첫 화면에 올리기</button>') +
+        '<button type="button" class="btn ghost sm" data-rv-event="' + esc(id) + '" data-on="' + (r.isEvent ? '1' : '0') + '"' + (busy ? ' disabled' : '') + '>' +
+          (r.isEvent ? '🎁 이벤트 표시 끄기' : '🎁 이벤트 참여 표시') + '</button>' +
+      '</div>' +
+    '</article>';
+  }
+
+  function reviewsView() {
+    var list = rvFiltered();
+    return (S.rvErr ? '<div class="err">' + esc(S.rvErr) + '</div>' : '') +
+      rvFilterBar() +
+      (S.rvLoading && !S.rv.length ? '<div class="empty">불러오는 중…</div>' : '') +
+      (!S.rvLoading && !list.length && !S.rvErr
+        ? '<div class="card empty"><b>' + (S.rvSt === 'pending' ? '새 후기가 없어요' : '이 조건에 맞는 후기가 없어요') + '</b>' +
+            '앱 첫 화면에는 남겨 주신 분이 공개에 동의하고 여기서 올린 글만 보입니다.</div>'
+        : '<div class="list">' + list.map(reviewCard).join('') + '</div>') +
+      '<div class="foot">' +
+        '후기 원본은 <b>public.app_reviews</b> 표에 있고, 앱은 승인+공개 동의 글만 <b>public.public_app_reviews</b> 뷰로 읽습니다.<br>' +
+        '아쉬웠던 점은 비공개 칸이라 앱 화면·공개 뷰에 나오지 않고 여기서만 보입니다.' +
+      '</div>';
+  }
+
   function filterBar() {
     var apps = [['all', '전체'], ['ansim', '안심핑'], ['jaksim', '작심삼공일']];
     var sts = [['open', '미답변'], ['answered', '답변완료'], ['closed', '종료'], ['all', '전체']];
@@ -294,8 +414,9 @@
   function authedView() {
     var counts = { open: 0, answered: 0, closed: 0 };
     S.list.forEach(function (t) { if (counts[t.status] != null) counts[t.status]++; });
+    var pend = S.rv.filter(function (r) { return !r.approved; }).length;
     return '<div class="top">' +
-        '<h1>🛠️ 문의 관리자<small>안심핑 · 작심삼공일 1:1 오류 문의</small></h1>' +
+        '<h1>🛠️ 문의 관리자<small>안심핑 · 작심삼공일 1:1 오류 문의 · 한 줄 후기</small></h1>' +
         '<span class="sp"></span>' +
         '<button type="button" class="btn ghost sm" id="metToggle" aria-expanded="' + (S.metOpen ? 'true' : 'false') + '">📈 공유 유입</button>' +
         '<button type="button" class="btn ghost sm" id="pwToggle" aria-expanded="' + (S.pwOpen ? 'true' : 'false') + '">🔑 비밀번호 바꾸기</button>' +
@@ -305,15 +426,21 @@
       metPanel() +
       (S.msg ? '<div class="ok">' + esc(S.msg) + '</div>' : '') +
       (S.err ? '<div class="err">' + esc(S.err) + '</div>' : '') +
-      filterBar() +
-      (S.loading && !S.list.length ? '<div class="empty">불러오는 중…</div>' : '') +
-      (!S.loading && !S.list.length && !S.err
-        ? '<div class="card empty"><b>문의가 없어요</b>' + (S.st === 'open' ? '미답변 문의가 모두 끝났습니다.' : '이 조건에 맞는 문의가 없습니다.') + '</div>'
-        : '<div class="list">' + S.list.map(ticketCard).join('') + '</div>') +
-      '<div class="foot">' +
-        '문의·사진은 접수 30일 뒤 자동 삭제됩니다 (매일 04:40 UTC).<br>' +
-        '이 화면은 검색에 나오지 않습니다. 로그인은 2시간 유지되고 새로고침하면 다시 물어봅니다.' +
-      '</div>';
+      '<div class="vtabs" role="tablist" aria-label="관리 항목">' +
+        '<button type="button" role="tab" class="vtab' + (S.view === 'tickets' ? ' on' : '') + '" data-view="tickets" aria-selected="' + (S.view === 'tickets' ? 'true' : 'false') + '">🛠️ 1:1 문의</button>' +
+        '<button type="button" role="tab" class="vtab' + (S.view === 'reviews' ? ' on' : '') + '" data-view="reviews" aria-selected="' + (S.view === 'reviews' ? 'true' : 'false') + '">⭐ 한 줄 후기 승인' + (pend ? '<span class="vtab-n">' + pend + '</span>' : '') + '</button>' +
+      '</div>' +
+      (S.view === 'reviews'
+        ? reviewsView()
+        : filterBar() +
+          (S.loading && !S.list.length ? '<div class="empty">불러오는 중…</div>' : '') +
+          (!S.loading && !S.list.length && !S.err
+            ? '<div class="card empty"><b>문의가 없어요</b>' + (S.st === 'open' ? '미답변 문의가 모두 끝났습니다.' : '이 조건에 맞는 문의가 없습니다.') + '</div>'
+            : '<div class="list">' + S.list.map(ticketCard).join('') + '</div>') +
+          '<div class="foot">' +
+            '문의·사진은 접수 30일 뒤 자동 삭제됩니다 (매일 04:40 UTC).<br>' +
+            '이 화면은 검색에 나오지 않습니다. 로그인은 2시간 유지되고 새로고침하면 다시 물어봅니다.' +
+          '</div>');
   }
 
   function viewerOverlay() {
@@ -368,10 +495,47 @@
     var lo = document.getElementById('logout');
     if (lo) lo.addEventListener('click', function () {
       if (S.tok) rpc('support_admin_logout', { p_token: S.tok });
-      S.authed = false; S.tok = ''; S.list = []; S.draft = {}; S.err = ''; S.msg = ''; S.pwOpen = false; S.metOpen = false; S.met = null; render();
+      S.authed = false; S.tok = ''; S.list = []; S.draft = {}; S.err = ''; S.msg = ''; S.pwOpen = false; S.metOpen = false; S.met = null; S.view = 'tickets'; S.rv = []; S.rvErr = ''; S.rvBusy = {}; render();
     });
     var rl = document.getElementById('reload');
     if (rl) rl.addEventListener('click', loadList);
+
+    /* v7.0.6 한 줄 후기 승인 탭 */
+    Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function (b) {
+      b.addEventListener('click', function () {
+        var v = b.getAttribute('data-view');
+        if (S.view === v) return;
+        S.view = v;
+        if (v === 'reviews' && !S.rv.length) loadReviews();
+        else render();
+      });
+    });
+    var rvr = document.getElementById('rvReload');
+    if (rvr) rvr.addEventListener('click', loadReviews);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rvapp]'), function (b) {
+      b.addEventListener('click', function () {
+        if (S.rvApp === b.getAttribute('data-rvapp')) return;
+        if (S.rvLoading) { toast('불러오는 중이에요 — 잠시 뒤 눌러 주세요'); return; }
+        S.rvApp = b.getAttribute('data-rvapp');
+        loadReviews();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rvst]'), function (b) {
+      b.addEventListener('click', function () {
+        if (S.rvSt === b.getAttribute('data-rvst')) return;
+        S.rvSt = b.getAttribute('data-rvst');
+        render();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rv-show]'), function (b) {
+      b.addEventListener('click', function () { reviewSet(b.getAttribute('data-rv-show'), true, null); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rv-hide]'), function (b) {
+      b.addEventListener('click', function () { reviewSet(b.getAttribute('data-rv-hide'), false, null); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-rv-event]'), function (b) {
+      b.addEventListener('click', function () { reviewSet(b.getAttribute('data-rv-event'), null, b.getAttribute('data-on') !== '1'); });
+    });
 
     Array.prototype.forEach.call(document.querySelectorAll('[data-app]'), function (b) {
       b.addEventListener('click', function () {

@@ -94,6 +94,15 @@
   pre.sql{background:#0F172A;color:#E2E8F0;border-radius:10px;padding:12px;font-size:13px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:10px 0}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0F172A;color:#fff;padding:11px 16px;border-radius:999px;font-size:14px;font-weight:800;opacity:0;pointer-events:none;transition:opacity .18s;z-index:60;max-width:90vw;text-align:center}
   .toast.on{opacity:1}
+  /* v7.0.6 한 줄 후기 승인 탭 */
+  .vtabs{display:flex;gap:6px;margin:4px 0 2px;border-bottom:1.5px solid var(--line)}
+  .vtab{min-height:48px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:none;font-weight:900;font-size:15px;color:var(--muted);cursor:pointer}
+  .vtab.on{color:var(--green-deep);border-bottom-color:var(--green)}
+  .vtab-n{display:inline-block;margin-left:6px;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--amber-soft);color:var(--amber);font-size:13px;font-weight:900}
+  .rv-stars-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .rv-st{color:#B45309;font-size:17px;letter-spacing:2px}
+  .rv-note{background:var(--surface-2);border:1px dashed var(--line-strong);border-radius:10px;padding:9px 11px;font-size:14px;overflow-wrap:anywhere}
+  .rv-note b{display:block;font-size:12.5px;color:var(--muted);font-weight:900;margin-bottom:2px}
   /* v6.7 공유 유입 */
   .card.met{padding:18px;margin-top:18px}
   .met-t{width:100%;border-collapse:collapse;font-size:15px}
@@ -104,6 +113,6 @@
 <body>
 <div class="wrap" id="app"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="admin.js?v=5"></script>
+<script src="admin.js?v=6"></script>
 </body>
 </html>
