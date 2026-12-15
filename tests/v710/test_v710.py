@@ -137,6 +137,9 @@ STALE = {
         {'id': 'old-dn', 't': ms(datetime(2026, 12, 15, 4, 23, tzinfo=KST)), 'k': 'slot', 'date': DAY, 'slot': 'dinner', 'v': True, 'p': 8, 'pt': 60, 'by': 'caregiver'},
         {'id': 'old-bd', 't': ms(datetime(2026, 12, 15, 6, 21, tzinfo=KST)), 'k': 'slot', 'date': DAY, 'slot': 'bed', 'v': True, 'p': 9, 'pt': 60, 'by': 'caregiver'}
     ], ensure_ascii=False),
+    'ansim:failed:pouchdemo77': json.dumps([
+        {'id': 'old-failed', 't': ms(NOW), 'k': 'slot', 'date': DAY, 'slot': 'am', 'v': True, '_code': '42501'}
+    ], ensure_ascii=False),
     'ansim:queue:pouchdemo77': json.dumps([
         {'id': 'old-queued', 't': ms(NOW), 'k': 'slot', 'date': DAY, 'slot': 'lunch', 'v': True, 'p': 8, 'pt': 60}
     ], ensure_ascii=False),
@@ -253,6 +256,8 @@ def main():
         ids = [o.get('id') for o in ops]
         check('옛 데모 기록 비움 (17:10/04:23/06:21)', not any(i in ('old-am', 'old-dn', 'old-bd') for i in ids), ids[:6])
         check('옛 대기 큐도 비움', 'old-queued' not in (pg.evaluate("() => (localStorage.getItem('ansim:queue:pouchdemo77') || '')") or ''))
+        check('옛 거절 기록도 비움',
+              'old-failed' not in (pg.evaluate("() => (localStorage.getItem('ansim:failed:pouchdemo77') || '')") or ''))
         check('새 표시 키 저장', pg.evaluate("() => localStorage.getItem('ansim:demo-local:v710')") == '1')
         check('시드 날짜 오늘', pg.evaluate("() => localStorage.getItem('ansim:demo-seed-day')") == DAY)
         today = [o for o in ops if o.get('k') == 'slot' and o.get('date') == DAY]

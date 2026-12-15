@@ -2267,7 +2267,7 @@
            시각이 어긋나 보이던 것을 막고, 시드 시각도 오늘 기준으로 다시 맞춥니다. */
         var demoFresh = !lsGet(DEMO_LOCAL_MARK) || (lsGet(DEMO_SEED_DAY) || '') !== dayKey();
         if (demoFresh) {
-          lsDel(this.storeKey()); lsDel(this.qKey()); lsDel(this.cKey());
+          lsDel(this.storeKey()); lsDel(this.qKey()); lsDel(this.cKey()); lsDel(this.fKey());   /* v7.1.0 거절 기록까지 함께 비움 */
           lsSet(DEMO_LOCAL_MARK, '1');
           lsSet(DEMO_SEED_DAY, dayKey());
         }
