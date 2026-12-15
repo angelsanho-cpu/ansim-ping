@@ -1,0 +1,37 @@
+# 안심핑 전체 검사 — main·작업 브랜치에 올릴 때마다 tests/run_all.py 를 돌립니다.
+# 실제 DB·실제 사이트는 건드리지 않습니다(가짜 서버로만 검사). 외부 유료 서비스·키가 필요 없습니다.
+# 실패하면 Actions 화면의 '전체 검사' 단계 맨 아래에 실패한 검사와 이유가 모여 나옵니다.
+name: tests
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  all:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 한글 글꼴 (화면 넘침·대비 측정이 실제와 같게)
+        run: sudo apt-get update -q && sudo apt-get install -y -q fonts-noto-cjk fonts-noto-color-emoji
+      - name: Playwright 설치
+        run: |
+          pip install -q playwright==1.63.0 openpyxl pillow
+          python -m playwright install --with-deps chromium
+      - name: 전체 검사
+        run: python3 tests/run_all.py
