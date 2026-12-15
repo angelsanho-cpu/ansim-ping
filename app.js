@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.0.7';
+  var BUILD = 'v7.0.8';
   var BUILD_AT = '2026-12-15';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -1354,6 +1354,31 @@
     };
   }
 
+  /* v7.0.8 오늘 드실 약을 모두 기록했는지 (못 먹음으로 남긴 칸 포함) */
+  function pouchTodayDone(st) {
+    var tk = dayKey(), td = st.days[tk] || emptyDay();
+    var en = activeSlots(st.cfg, tk);
+    if (!en.length) return false;
+    return en.every(function (s) { return !!td.slots[s.id]; });
+  }
+  /* v7.0.8 — 내일 첫 약의 약포지 번호.
+     tr.next 는 '오늘 드실 다음 포'라서, 오늘 남은 포(아직 기록 없는 칸 · 못 먹음으로 남은 칸)를
+     세지 않고 그대로 쓰면 내일 첫 약이 오늘 포 번호(예: 02번)로 보입니다.
+     오늘 남은 포 수를 더해 '내일 처음 열 포' 번호를 냅니다. 남은 포가 없으면 tr.next 그대로. */
+  function pouchTomorrow(st) {
+    var tr = pouchTrack(st);
+    if (tr.empty) return null;
+    var tk = dayKey(), td = st.days[tk] || emptyDay();
+    var left = 0;
+    activeSlots(st.cfg, tk).forEach(function (s) {
+      var r = td.slots[s.id];
+      if (!r) { left++; return; }              /* 아직 기록이 없는 오늘 칸 = 오늘 쓸 포 */
+      if (r.skip && !r.p) left++;              /* '못 먹음 · 번호 그대로'로 남긴 칸 = 오늘 포가 안 쓰인 채 남음 */
+    });
+    var n = tr.next + left;
+    return n > tr.cfg.total ? null : n;        /* 이번 봉투의 마지막 포를 넘으면 번호를 말하지 않음 */
+  }
+
   /* ---------------- 사진으로 찾는 약 · 월간 복용 횟수 ---------------- */
   function monthKeyOf(ts) {
     var d = kd(ts);
@@ -1917,6 +1942,7 @@
   /* ---------------- 데모 방(pouchdemo77) 체험 데이터 ---------------- */
   var DEMO_ROOM = 'pouchdemo77';
   var DEMO_LOCAL_MARK = 'ansim:demo-local:v47';
+  var DEMO_SEED_DAY = 'ansim:demo-seed-day';   /* v7.0.8 데모를 마지막으로 새로 시드한 날 — 날이 바뀌면 다시 */
   function demoAt(daysAgo, h, m) {
     var d = new Date();
     d.setDate(d.getDate() - daysAgo);
@@ -1998,8 +2024,11 @@
       list.push({ id: x[0], t: x[2], k: 'medtake', date: dayKey(kd(x[2])), mid: x[1], delta: 1 });
     });
     /* v4.7 — 오늘 아침약 1건(07/60, 08:10). 자녀·요양보호사 첫 화면이 0/4가 아니라 실제처럼 보입니다
-       v6.5 자녀 T23·[79] 아직 08:10 전이면(새벽 체험) 미래 기록을 넣지 않습니다 */
+       v6.5 자녀 T23·[79] 아직 08:10 전이면(새벽 체험) 미래 기록을 넣지 않습니다
+       v7.0.8 오늘 점심약(08/60, 12:40)도 그 시각이 지난 때만 — 오후 4시에 저녁·취침전이 완료로
+       찍히거나 미래 시각 기록이 생겨 시각이 뒤집혀 보이지 않게 합니다. */
     if (demoAt(0, 8, 10) <= nowT) list.push({ id: 'v47-demo-am-slot', t: demoAt(0, 8, 10), k: 'slot', date: dayKey(), slot: 'am', v: true, p: 7, pt: 60, by: 'caregiver' });
+    if (demoAt(0, 12, 40) <= nowT) list.push({ id: 'v708-demo-lunch-slot', t: demoAt(0, 12, 40), k: 'slot', date: dayKey(), slot: 'lunch', v: true, p: 8, pt: 60, by: 'caregiver' });
     /* v6.5 자녀 T14·T60·1-12·[78] 지난 6일 복약 기록 — 체험 첫 화면이 '순응도 4%'로 보이지 않게.
        낮 시각에만, 하루 한 번 정도는 빠지거나 못 먹은 날을 섞어 실제처럼 보입니다. 약포지 번호는 오늘부터라 넣지 않습니다. */
     var demoSlots = [['am', 8, 5], ['lunch', 12, 40], ['dinner', 19, 10], ['bed', 21, 5]];
@@ -2021,7 +2050,7 @@
       ['v3-bp-3', demoMonthAt(1, 6, 8, 50), { kind: 'bp', sys: 132, dia: 85 }],
       ['v3-glu-3', demoMonthAt(1, 17, 7, 35), { kind: 'glu', val: 121, when: '공복' }],
       ['v3-bp-4', demoMonthAt(1, 27, 9, 30), { kind: 'bp', sys: 129, dia: 83 }],
-      ['v3-bp-5', Math.min(demoMonthAt(0, 2, 9, 45), demoAt(1, 9, 45)), { kind: 'bp', sys: 126, dia: 81 }]   /* v6.5 자녀 T75 00:45 → 09:45 */
+      ['v3-bp-5', Math.min(demoMonthAt(0, 2, 9, 45), demoAt(1, 9, 45)), { kind: 'bp', sys: 126, dia: 81 }]   /* v6.5 자녀 T75 00:45 → 09:45 · v7.0.8 오늘 2일인데 아직 09:45 전이면(미래) 어제로 */
     ].forEach(function (x) {
       list.push(Object.assign({ id: x[0], t: x[1], k: 'vital', date: dayKey(kd(x[1])) }, x[2]));
     });
@@ -2196,9 +2225,15 @@
       this.room = room;
       /* v4.6 데모 방은 서버와 주고받지 않는 '이 기기 체험 모드'입니다.
          예전(서버 공유 시절)에 이 기기에 쌓인 데모 기록·대기 큐는 한 번 비웁니다. */
-      if (room === DEMO_ROOM && !lsGet(DEMO_LOCAL_MARK)) {
-        lsDel(this.storeKey()); lsDel(this.qKey()); lsDel(this.cKey());
-        lsSet(DEMO_LOCAL_MARK, '1');
+      if (room === DEMO_ROOM) {
+        /* v7.0.8 데모는 날마다 새로 시드합니다 — 어제 시드한 기록이 오늘 화면에 남아
+           시각이 어긋나 보이던 것을 막고, 시드 시각도 오늘 기준으로 다시 맞춥니다. */
+        var demoFresh = !lsGet(DEMO_LOCAL_MARK) || (lsGet(DEMO_SEED_DAY) || '') !== dayKey();
+        if (demoFresh) {
+          lsDel(this.storeKey()); lsDel(this.qKey()); lsDel(this.cKey());
+          lsSet(DEMO_LOCAL_MARK, '1');
+          lsSet(DEMO_SEED_DAY, dayKey());
+        }
       }
       this.load();
       this.loadQueue();
@@ -3000,6 +3035,33 @@
     if (lsGet(LAST_ROOM) !== url) lsSet(LAST_ROOM, url);
   }
   function lastRoomUrl() { return lsGet(LAST_ROOM) || ''; }
+  /* v7.0.8 — 주소에 담긴 방 번호 */
+  function roomOfUrl(u) {
+    var m = /[?&]room=([^&#]+)/.exec(String(u || ''));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  /* v7.0.8 — 이 기기에 남은 흔적이 없는 방은 '마지막 방'으로 열지 않습니다.
+     저장소가 지워졌거나 열지도 않은 방 주소가 남아 있으면 메인 버튼이 '방을 찾지 못했어요'로
+     떨어졌습니다. 이 기기에 기록·열쇠·발급 기록·동의 중 하나라도 있을 때만 다시 열 수 있게 합니다. */
+  function roomOpenable(id) {
+    if (!id) return false;
+    if (id === DEMO_ROOM) return true;
+    var val = lsGet('ansimping:' + id);
+    if (val && val !== '[]') return true;                 /* 이 기기에 방 기록이 있음 */
+    var qu = lsGet('ansim:queue:' + id);
+    if (qu && qu !== '[]') return true;                   /* 아직 못 보낸 기록이 있음 */
+    /* 이 기기에서 서버와 한 번이라도 주고받은 흔적 — 커서·등록 확인·역할 열쇠·발급 기록·동의 */
+    return !!lsGet('ansim:cursor:' + id) || !!lsGet('ansim:reg:' + id) || !!lsGet('ansim:ktoken:' + id) ||
+      !!lsGet('ansim:phissued:' + id) || !!lsGet('ansim:consent:room:' + id) || !!lsGet('ansim:bio:' + id);
+  }
+  function lastRoomName(id) {
+    try {
+      var arr = JSON.parse(lsGet('ansimping:' + id) || '[]') || [];
+      var nm = '';
+      arr.forEach(function (o) { if (o && o.k === 'config' && o.v && o.v.elder) nm = String(o.v.elder); });
+      return nm;
+    } catch (e) { return ''; }
+  }
 
   /* 새 방 만들기 — 동의 후, 전용 토큰 링크로 바로 들어갑니다 (tokenOnly 기본 켜짐) */
   function createRoom() {
@@ -3222,7 +3284,11 @@
       (gateAutoRetry() ? '<div class="gate-s gate-auto">방금 만든 방이면 곧 열려요 — 자동으로 다시 확인하고 있어요</div>' : '') +
       '<div class="gate-room">방 번호 ' + esc(Sync.room) + '</div>' +
       rcGateBlock('링크가 잘렸다면 종이에 적어 둔 <b>가족 복구 코드</b>로 방을 다시 열 수 있어요.') +
-      '<button type="button" class="btn-ghost gate-retry" data-a="retry-now">다시 확인</button></div>';
+      '<button type="button" class="btn-ghost gate-retry" data-a="retry-now">다시 확인</button>' +
+      /* v7.0.8 링크로 들어온 없는 방이 막다른 길이 되지 않게 — 처음 화면·체험으로 돌아가는 길 */
+      (App.k ? '' : '<a class="btn-ghost gate-away" href="./">처음 화면으로</a>') +
+      (App.k ? '<a class="btn-ghost gate-away" href="?room=' + DEMO_ROOM + '&mode=' + landingDemoMode() + '&src=gate">가입 없이 체험해 보기</a>' : '') +
+      '</div>';
   }
   /* v6.8.3 실전 매트릭스 R9 — 느린 폰에서 가족이 방 등록(약 20초) 전에 링크를 보내면
      받은 폰에 '방을 찾지 못했어요'가 떴습니다. 열쇠(#k)로 들어온 폰은 약 2분 동안 12초마다 다시 확인합니다. */
@@ -3815,15 +3881,25 @@
   }
   function renderLanding() {
     var last = lastRoomUrl();
+    var lastId = roomOfUrl(last);
+    /* v7.0.8 사라졌거나 이 기기에 없는 방 주소가 남아 메인 버튼이 오류 방으로 가던 것 — 지우고 새 방문처럼 */
+    if (last && !roomOpenable(lastId)) { lsDel(LAST_ROOM); last = ''; lastId = ''; }
+    var lastNm = last ? lastRoomName(lastId) : '';
+    var demoHref = '?room=' + DEMO_ROOM + '&mode=' + landingDemoMode() + '&src=landing';
     rvEnsureLoad();   /* v7.0.6 첫 화면 후기 벽 — 처음 한 번만 서버에 물어봄 */
     return netBanner() + inAppBanner() +
       '<div class="landing">' +
         '<div class="logo">💊</div>' +
         '<h1>안심핑</h1>' +
         '<p class="sub">오늘 부모님 약, 드셨는지<br><b>멀리서도 한눈에</b> 확인하세요.<br><small class="land-sub2">약이 떨어지기 전에 · 밤에는 조용히 알려 드려요</small></p>' +
-        (last ? '<button class="btn-primary land-main" data-a="open-last">마지막으로 열었던 방 열기</button>' : '') +
-        '<button class="' + (last ? 'btn-ghost land-new' : 'btn-primary land-main') + '" data-a="newroom">새로 시작하기</button>' +
-        '<a class="btn-ghost land-demo" href="?room=' + DEMO_ROOM + '&mode=' + landingDemoMode() + '&src=landing">👀 가입 없이 체험해 보기</a>' +
+        (last ? '<button class="btn-primary land-main" data-a="open-last">마지막으로 열었던 방 열기' + (lastNm ? ' · ' + esc(lastNm) : '') + '</button>' : '') +
+        /* v7.0.8 첫 방문 — '가입 없이 체험해 보기'를 맨 앞 큰 버튼으로 (묻혀서 새로 시작하기만 보이던 것) */
+        (last
+          ? '<button class="btn-ghost land-new" data-a="newroom">새로 시작하기</button>' +
+            '<a class="btn-ghost land-demo" href="' + demoHref + '">👀 가입 없이 체험해 보기</a>'
+          : '<a class="btn-primary land-main land-demo land-demo-first" href="' + demoHref + '">👀 가입 없이 체험해 보기</a>' +
+            '<div class="land-demo-note">예시 화면(김순자 어르신)을 30초만 둘러보세요 · 가입·설치 없이 바로 열려요</div>' +
+            '<button class="btn-ghost land-new" data-a="newroom">내 부모님 방 새로 시작하기</button>') +
         landingRooms() +
         '<details class="land-rc"><summary>🔑 복구 코드로 방 열기</summary>' +
           '<div class="rc-sub">링크를 잃었지만 종이에 적어 둔 <b>가족 복구 코드</b>가 있다면 여기서 열 수 있어요.</div>' +
@@ -4116,9 +4192,12 @@
         '<div class="ph-sub">새 처방을 받으시면 약국에 문의해 주세요</div>' +
       '</div>';
     }
+    /* v7.0.8 오늘 약을 다 기록했으면 '지금 드실' 대신 '내일 첫 약포지' — 오늘 남은 포까지 세어 안내 */
+    var tmP = pouchTodayDone(st) ? pouchTomorrow(st) : null;
+    var num = tmP || tr.next;
     return '<div class="pouch-hero">' +
-      '<div class="ph-lab">지금 드실 약포지</div>' +
-      '<div class="ph-num">' + padTo(tr.next, p.total) + '<span class="ph-sl">/ ' + p.total + '</span></div>' +
+      '<div class="ph-lab">' + (tmP ? '내일 첫 약포지' : '지금 드실 약포지') + '</div>' +
+      '<div class="ph-num">' + padTo(num, p.total) + '<span class="ph-sl">/ ' + p.total + '</span></div>' +
       '<div class="ph-sub">약포지에 인쇄된 번호와 같은 번호입니다</div>' +
       (p.pack !== 'none' ? '<div class="ph-pack">' + esc(pouchPackLabel(p.pack)) + '</div>' : '') +
       (p.memo ? '<div class="ph-memo">처방: ' + esc(p.memo) + '</div>' : '') +
@@ -5277,7 +5356,9 @@
       html += '<div class="tsum-skip">✕ 못 먹음 · ' + skipS.map(function (s) { return s.label + (d.slots[s.id].reason ? '(' + esc(d.slots[s.id].reason) + ')' : ''); }).join(' · ') + '</div>';
     }
     if (tr.cfg.on && !tr.empty && isToday && slots.length) {
-      html += '<div class="kv"><span class="k">약포지</span><span class="v"><b class="tsum-pouch">' + padTo(tr.next, tr.cfg.total) + '</b> / ' + tr.cfg.total + ' 번</span></div>';
+      /* v7.0.8 오늘 약을 다 기록했으면 '내일 약포지'로 — 오늘 남은 포를 건너뛰지 않게 */
+      var tmSum = pouchTodayDone(st) ? pouchTomorrow(st) : null;
+      html += '<div class="kv"><span class="k">' + (tmSum ? '내일 약포지' : '약포지') + '</span><span class="v"><b class="tsum-pouch">' + padTo(tmSum || tr.next, tr.cfg.total) + '</b> / ' + tr.cfg.total + ' 번</span></div>';
     }
     if (lastV) {
       html += '<div class="kv"><span class="k">' + (lastV.kind === 'bp' ? '최근 혈압' : '최근 혈당') + '</span><span class="v">' + vitalText(lastV) +
@@ -6194,6 +6275,7 @@
          (요양보호사·가족이 적은 기록을 어르신 화면에서 한 번에 지우지 않게) */
     } else {
       var tmK = addDays(dayKey(), 1), tmS = activeSlots(st.cfg, tmK)[0];
+      var tmP = tmS ? pouchTomorrow(st) : null;   /* v7.0.8 오늘 남은 포까지 세어 '내일 처음 열 포' */
       html += '<div class="sr-main">' +
         /* v6.2 '못 먹음'이 있으면 '다 드셨어요'라고 단정하지 않음 */
         (Object.keys(d.slots || {}).some(function (id) { return d.slots[id] && d.slots[id].skip; })
@@ -6203,7 +6285,7 @@
       /* v6.5 어르신 10-20 — 약포지 번호가 없는 방에도 내일 첫 약 시각 */
       if (tmS) {
         html += '<div class="sr-next">내일 첫 약은 ' + tmS.ico + ' <b>' + esc(tmS.label) + koSep(st.cfg, tmS.id) + esc(koClock(st.cfg, tmS.id)) + '</b>' +
-          (p.on && !tr.empty ? '<br>약포지 ' + padTo(tr.next, p.total) + '번' : '') + '</div>';
+          (tmP ? '<br>약포지 ' + padTo(tmP, p.total) + '번' : '') + '</div>';
       }
       html += '</div>';
     }
@@ -6764,7 +6846,15 @@
     if (slots.length) html += '<div class="footnote" style="text-align:left">' + (isToday
       ? '혈압·혈당·사진 약은 여기서도 적을 수 있어요.'   /* v6.5 자녀 1-8·T25 · v6.5.2 체크 안내는 칸 위로 옮김 */
       : '지난 날짜는 여기서 눌러 보완 체크할 수 있어요.') +
-      (function () { var pc2 = pouchCfg(st), tr2 = pouchTrack(st); return (pc2.on && !tr2.empty) ? '<br>지금 드실 약포지는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>번이에요 (약포지에 인쇄된 번호와 같아요).'   /* v6.5 자녀 T84 조사 */ : ''; })() + '</div>';
+      /* v7.0.8 오늘 약을 다 기록했으면 '내일 첫 약포지' — 오늘 남은 포를 건너뛰지 않게 */
+      (function () {
+        var pc2 = pouchCfg(st), tr2 = pouchTrack(st);
+        if (!pc2.on || tr2.empty) return '';
+        var tm2 = isToday && pouchTodayDone(st) ? pouchTomorrow(st) : null;
+        return tm2
+          ? '<br>오늘 약은 다 기록했어요 — 내일 첫 약포지는 <b>' + pouchShort(tm2, pc2.total) + '</b>번이에요.'
+          : '<br>지금 드실 약포지는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>번이에요 (약포지에 인쇄된 번호와 같아요).';
+      })() + '</div>';
     html += '</div>';
     html = topHtml + html + (fdNow ? todayStrip(st, day) : '') + midHtml;   /* v7.0.2 약 칸을 위로 */
 
@@ -10886,7 +10976,14 @@
     }
     if (a === 'open-last') {
       var lu = lastRoomUrl();
-      if (lu) location.href = location.pathname + lu; else render();
+      /* v7.0.8 이 기기에 남지 않은 방(사라졌거나 다른 폰에서만 연 방)으로 보내지 않습니다 */
+      if (lu && roomOpenable(roomOfUrl(lu))) { location.href = location.pathname + lu; return; }
+      if (lu) {
+        lsDel(LAST_ROOM);
+        toast('이 기기에 남아 있지 않은 방이에요 — 체험해 보거나 새로 시작해 주세요', 4000);
+      }
+      render();
+      window.scrollTo({ top: 0 });
       return;
     }
     if (a === 'open-room') {
@@ -15151,6 +15248,8 @@
     if (!App.room) {
       if (App.pharm) { render(); track('pharmacy_view', true, true); return; }
       var last = lastRoomUrl();
+      /* v7.0.8 홈 화면 아이콘으로 열었어도 이 기기에 없는 방이면 랜딩에 머물게 (오류 방으로 바로 가지 않게) */
+      if (last && !roomOpenable(roomOfUrl(last))) { lsDel(LAST_ROOM); last = ''; }
       /* v4.0 홈 화면 아이콘(설치 모드)으로 열었으면 마지막에 연 방을 바로 엽니다 */
       if (last && (App.standalone || q.get('src') === 'pwa')) {
         /* v6.5 [1:1 문의] 링크(?support=1)로 열었으면 방으로 옮겨도 문의 창이 열리게 */

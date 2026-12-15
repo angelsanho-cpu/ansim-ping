@@ -1249,6 +1249,8 @@ body.rep-open{overflow:hidden}
 
 /* 안내 화면 재시도 · 잠금 복구 안내 */
 .gate-retry{margin-top:14px;min-height:48px;padding:0 18px}
+/* v7.0.8 방을 찾지 못한 화면에서 돌아갈 길 — 큰 글씨·높이 48px 이상 */
+.gate-away{display:flex;align-items:center;justify-content:center;margin-top:10px;min-height:48px;padding:0 18px;width:auto;text-decoration:none;font-weight:800}
 .lr-hint{margin-top:8px;font-size:13px;line-height:1.5;font-weight:700;color:var(--muted)}
 
 /* =========================================================
@@ -1480,6 +1482,9 @@ body.rep-open{overflow:hidden}
 
 /* ---- v4.6 랜딩: 체험 버튼·역할별 가치·신뢰 문구 ---- */
 .land-demo{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;margin-top:10px;text-decoration:none;font-weight:900;font-size:17px;color:var(--green-deep)}
+/* v7.0.8 첫 방문 기기 — '가입 없이 체험해 보기'를 큰 버튼으로 (초록 버튼 위 글씨를 흰색으로) */
+.land-demo.land-demo-first{margin-top:0;margin-bottom:8px;min-height:58px;font-size:18px;letter-spacing:-.3px;color:#fff}
+.land-demo-note{margin:0 0 10px;font-size:14px;font-weight:700;color:var(--muted);line-height:1.45}
 .land-who{display:grid;gap:8px;margin:18px 0 6px;text-align:left}
 .land-who .lw{display:grid;grid-template-columns:34px 82px 1fr;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:15px;line-height:1.45}
 .land-who .lw-i{font-size:22px}
