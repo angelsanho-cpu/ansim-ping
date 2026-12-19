@@ -230,8 +230,15 @@ def main():
         pg2.click('[data-a="rv-done-close"]')
         pg2.wait_for_timeout(300)
         check('안내 뒤 [닫기]로 닫힌다', not sheet_open(pg2))
-        check('보낸 뒤에도 첫 화면 후기 벽은 서버 값 그대로(가짜로 채우지 않음)',
-              pg2.evaluate("() => document.querySelectorAll('.rv-card').length") == 0)
+        mine_card = pg2.evaluate("""() => {
+            const cards = Array.from(document.querySelectorAll('.rv-card'));
+            return { n: cards.length, mine: cards.filter(c => c.classList.contains('rv-card-mine')).length,
+                     text: (document.getElementById('rvMineCard') || {}).innerText || '' };
+        }""")
+        # v7.1.1: 보낸 뒤에는 공개 목록 카드 대신 이 기기에만 보이는 '확인 중' 미리보기 카드 1장
+        check('보낸 뒤 내 기기에만 \'내가 남긴 후기 · 확인 중\' 카드',
+              mine_card['n'] == 1 and mine_card['mine'] == 1
+              and '내가 남긴 후기 · 확인 중' in mine_card['text'] and '아침 약 챙기기가 쉬워졌어요' in mine_card['text'], mine_card)
         check('후기 화면 JS 오류 없음', not errs2, errs2[:3])
 
         # ================= 3) 후기 3장 — 카드·이벤트 표기·최대 3장 =================
