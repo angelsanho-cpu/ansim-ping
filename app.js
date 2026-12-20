@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.1.1';
+  var BUILD = 'v7.1.2';
   var BUILD_AT = '2026-12-20';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -10691,7 +10691,8 @@
     var k = Math.max(0, Math.min(5, Number(n) || 0));
     return '★★★★★'.slice(0, k) + '☆☆☆☆☆'.slice(0, 5 - k);
   }
-  /* v7.1.1 내가 남긴 후기 — 승인 전에도 이 기기에서만 '확인 중'으로 보여 주려고 localStorage에 둡니다.
+  /* v7.1.1 내가 남긴 후기 — 승인 전에도 이 기기에서만 보여 주려고 localStorage에 둡니다.
+     v7.1.2: 공개 동의(consent '1' 공개 · '0' 비공개)를 함께 기억하고, 예전에 저장된 값(필드 없음)은 공개 동의로 봅니다.
      저장 실패가 제출 성공을 깨지 않게 모두 try/catch로 감쌉니다. */
   function rvMineGet() {
     try {
@@ -10699,7 +10700,8 @@
       if (!m || typeof m !== 'object') return null;
       var content = String(m.content || '').trim();
       if (content.length < 2) return null;
-      return { stars: Math.max(1, Math.min(5, Number(m.stars) || 0)), content: content, role: String(m.role || ''), at: Number(m.at) || 0 };
+      var consent = (m.consent === '0' || m.consent === 0 || m.consent === false || m.publicConsent === false) ? '0' : '1';
+      return { stars: Math.max(1, Math.min(5, Number(m.stars) || 0)), content: content, role: String(m.role || ''), at: Number(m.at) || 0, consent: consent };
     } catch (e) { return null; }
   }
   function rvMineSet(o) {
@@ -10736,7 +10738,7 @@
         s.list = rows.slice(0, 3);   /* 한 번 더 — 서버가 더 보내도 첫 화면엔 3장까지만 */
         /* v7.1.1 승인되어 공개 목록에 올라왔으면 내 저장값은 지워 '확인 중' 카드가 겹치지 않게 */
         var mineNow = rvMineGet();
-        if (mineNow && rvMineInList(mineNow, s.list)) rvMineDrop();
+        if (mineNow && mineNow.consent === '1' && rvMineInList(mineNow, s.list)) rvMineDrop();   /* v7.1.2: 공개 동의 후기만 승인으로 봅니다 */
       }
       else { s.list = s.list || []; s.err = '후기를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'; }
     } catch (e) {
@@ -10756,22 +10758,24 @@
         (r && r.role ? '<span class="rv-role">' + esc(r.role) + '</span>' : '') + '</div>' +
     '</article>';
   }
-  /* v7.1.1 내가 남긴 후기 카드 — 이 기기에만 보이는 미리보기 (승인 전 '확인 중') */
+  /* v7.1.1 내가 남긴 후기 카드 — 이 기기에만 보이는 미리보기 (승인 전 '확인 중')
+     v7.1.2: 공개 동의('아니요, 참고만 해주세요')로 보낸 후기는 '전달완료' · '후기는 공개되지 않아요' */
   function rvMineCardHtml(m) {
     var stars = Math.max(1, Math.min(5, Number(m && m.stars) || 0));
+    var priv = !!(m && m.consent === '0');
     return '<article class="rv-card rv-card-mine" id="rvMineCard">' +
       '<div class="rv-card-top"><span class="rv-stars" role="img" aria-label="별점 5점 중 ' + stars + '점">' + rvStars(stars) + '</span>' +
-        '<span class="rv-mine-badge">내가 남긴 후기 · 확인 중</span></div>' +
+        '<span class="rv-mine-badge">' + (priv ? '내가 남긴 후기 · 전달완료' : '내가 남긴 후기 · 확인 중') + '</span></div>' +
       '<p class="rv-text">' + esc(m.content) + '</p>' +
       '<div class="rv-meta">' +
         (m.role ? '<span class="rv-role">' + esc(m.role) + '</span>' : '') +
-        '<span class="rv-pending">확인 후 첫 화면에 올라가요</span></div>' +
+        '<span class="rv-pending">' + (priv ? '후기는 공개되지 않아요' : '확인 후 첫 화면에 올라가요') + '</span></div>' +
     '</article>';
   }
   function rvWallHtml() {
     var s = rvState();
     var mine = rvMineGet();
-    if (mine && rvMineInList(mine, s.list)) mine = null;   /* 공개 목록에 이미 있으면 목록 카드로만 보임 */
+    if (mine && mine.consent === '1' && rvMineInList(mine, s.list)) mine = null;   /* 공개 목록에 이미 있으면 목록 카드로만 보임(공개 동의 후기만) */
     var body;
     if (s.list === null) body = '<div class="rv-empty">후기를 불러오는 중…</div>';
     else if (!s.list.length) body = '<div class="rv-empty">' + (s.err ? esc(s.err) : RV_EMPTY) + '</div>';
@@ -10900,8 +10904,9 @@
       lsSet(RV_DONE_KEY, '1');
       lsSet(RV_ASK_KEY, '1');
       App.rvAsk = null;
-      /* v7.1.1 방금 보낸 후기를 이 기기에 저장 — 승인 전에도 후기 벽에 '확인 중'으로 보입니다 */
-      try { rvMineSet({ stars: Number(s.stars), content: text, role: String(s.role), at: Date.now() }); } catch (eM) {}
+      /* v7.1.1 방금 보낸 후기를 이 기기에 저장 — 승인 전에도 후기 벽에 '확인 중'으로 보입니다
+         v7.1.2: 공개 동의('1' 공개 · '0' 비공개)를 함께 저장 — 비공개는 '전달완료'로 보여 줍니다 */
+      try { rvMineSet({ stars: Number(s.stars), content: text, role: String(s.role), consent: s.consent === '0' ? '0' : '1', at: Date.now() }); } catch (eM) {}
       s.done = '소중한 한 줄 고맙습니다! 확인 후 첫 화면에 반영돼요.';
       s.stars = 0; s.text = ''; s.role = ''; s.consent = ''; s.note = '';
       /* 시트 안 안내와 겹치지 않게 토스트는 띄우지 않습니다 */

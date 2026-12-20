@@ -142,19 +142,19 @@ def main():
     pk = read('print-kit.html')
     css = read('style.css')
     rdm = read('README.md')
-    check('app.js BUILD v7.1.1', "var BUILD = 'v7.1.1';" in app)
+    check('app.js BUILD v7.1.2', "var BUILD = 'v7.1.2';" in app)
     check('app.js BUILD_AT 2026-12-20', "var BUILD_AT = '2026-12-20';" in app)
-    check('sw.js CACHE ansim-v711-1', "var CACHE = 'ansim-v711-1';" in sw)
+    check('sw.js CACHE ansim-v712-1', "var CACHE = 'ansim-v712-1';" in sw)
     check('sw.js 변경 이력에 v7.1.1', '- v7.1.1:' in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=125', './style.css?v=125', './boot.js?v=125', './print-kit.js?v=125'):
+    for f in ('./app.js?v=126', './style.css?v=126', './boot.js?v=126', './print-kit.js?v=126'):
         check('sw.js 자산 목록 ' + f, f in assets)
-    check('index.html ?v=125', idx.count('?v=125') == 3 and '?v=124' not in idx, idx[:200])
-    check('print-kit.html ?v=125', 'print-kit.js?v=125' in pk)
-    check('README: v=125 · ansim-v711-1 · v7.1.1', 'v=125' in rdm and 'ansim-v711-1' in rdm and 'v7.1.1' in rdm)
+    check('index.html ?v=126', idx.count('?v=126') == 3 and '?v=124' not in idx, idx[:200])
+    check('print-kit.html ?v=126', 'print-kit.js?v=126' in pk)
+    check('README: v=126 · ansim-v712-1 · v7.1.2', 'v=126' in rdm and 'ansim-v712-1' in rdm and 'v7.1.2' in rdm)
     check('docs/V711_CHANGES.md 있음', os.path.exists(os.path.join(ROOT, 'docs/V711_CHANGES.md')))
     check('저장 키 ansim:review:mine', "var RV_MINE_KEY = 'ansim:review:mine';" in app)
-    check('타임라인: 보내기 성공 자리에서 저장', 'rvMineSet({ stars: Number(s.stars), content: text, role: String(s.role), at: Date.now() })' in app)
+    check('타임라인: 보내기 성공 자리에서 저장', 'rvMineSet({ stars: Number(s.stars), content: text, role: String(s.role), consent: s.consent === \'0\' ? \'0\' : \'1\', at: Date.now() })' in app)
     check('승인 목록에서 중복 제거', 'rvMineInList(mineNow, s.list)) rvMineDrop();' in app)
     check('CSS 중괄호 균형', css.count('{') == css.count('}'), (css.count('{'), css.count('}')))
     check('CSS: 내 카드 스타일', '.rv-card-mine{' in css and '.rv-mine-badge{' in css)
@@ -178,10 +178,10 @@ def main():
         send_review(pg, 4, '아침 약 챙기기가 쉬워졌어요', '부모님을 챙기는 자녀')
         check('보내면 1건 저장 요청', len(state.get('posted', [])) == 1, state.get('posted'))
         stored = pg.evaluate("(k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }", MINE)
-        check('성공하면 localStorage에 {stars, content, role, at} 저장', isinstance(stored, dict) and stored.get('stars') == 4
+        check('성공하면 localStorage에 {stars, content, role, consent, at} 저장', isinstance(stored, dict) and stored.get('stars') == 4
               and stored.get('content') == '아침 약 챙기기가 쉬워졌어요' and stored.get('role') == '부모님을 챙기는 자녀'
-              and isinstance(stored.get('at'), (int, float)) and stored.get('at') > 0, stored)
-        check('저장값은 네 칸만', sorted((stored or {}).keys()) == ['at', 'content', 'role', 'stars'], stored)
+              and stored.get('consent') == '1' and isinstance(stored.get('at'), (int, float)) and stored.get('at') > 0, stored)
+        check('저장값은 다섯 칸(별점·한 줄·역할·공개 동의·시각)', sorted((stored or {}).keys()) == ['at', 'consent', 'content', 'role', 'stars'], stored)
         pg.click('[data-a="rv-done-close"]')
         pg.wait_for_timeout(300)
 
