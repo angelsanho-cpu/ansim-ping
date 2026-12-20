@@ -208,23 +208,23 @@ def main():
     idx = read('index.html')
     pk = read('print-kit.html')
     rdm = read('README.md')
-    check('app.js BUILD v7.1.2', "var BUILD = 'v7.1.2';" in app)
-    check('app.js BUILD_AT', "var BUILD_AT = '2026-12-20';" in app)
-    check('sw.js CACHE ansim-v712-1', "var CACHE = 'ansim-v712-1';" in sw)
+    check('app.js BUILD v7.1.3', "var BUILD = 'v7.1.3';" in app)
+    check('app.js BUILD_AT', "var BUILD_AT = '2026-12-21';" in app)
+    check('sw.js CACHE ansim-v713-1', "var CACHE = 'ansim-v713-1';" in sw)
     check('sw.js 변경 이력에 v7.1.0', '- v7.1.0:' in sw)
     assets_txt = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=126', './style.css?v=126', './boot.js?v=126', './print-kit.js?v=126'):
+    for f in ('./app.js?v=127', './style.css?v=127', './boot.js?v=127', './print-kit.js?v=127'):
         check('sw.js 자산 목록 %s' % f, f in assets_txt)
     check('sw.js 자산 목록에 옛 v=121 없음', 'v=121' not in assets_txt, assets_txt[:160])
     for tag, txt in (('index.html', idx), ('print-kit.html', pk), ('sw.js', assets_txt)):
-        check('%s: 정적 자원 v=126' % tag, '?v=126' in txt and '?v=124' not in txt, txt[:120])
+        check('%s: 정적 자원 v=127' % tag, '?v=127' in txt and '?v=124' not in txt, txt[:120])
     # 자산 파일이 실제로 있는지
     for rel in ('app.js', 'style.css', 'boot.js', 'print-kit.js', 'print-kit.html', 'privacy.html',
                 'help.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
                 'icon-512-maskable.png', 'invite/index.html', 'invite/go.js'):
         check('자산 파일 존재: ' + rel, os.path.exists(os.path.join(ROOT, rel)))
-    check('README: v=126 · ansim-v712-1 · v7.1.2',
-          'v=126' in rdm and 'ansim-v712-1' in rdm and 'v7.1.2' in rdm)
+    check('README: v=127 · ansim-v713-1 · v7.1.2',
+          'v=127' in rdm and 'ansim-v713-1' in rdm and 'v7.1.2' in rdm)
     check('docs/V710_CHANGES.md 있음', os.path.exists(os.path.join(ROOT, 'docs/V710_CHANGES.md')))
     check('데모 표시 키 v710', "var DEMO_LOCAL_MARK = 'ansim:demo-local:v710';" in app)
     check('pouchPlanToday 정의', 'function pouchPlanToday(st)' in app)
@@ -477,7 +477,7 @@ def main():
         pg.wait_for_timeout(600)
         pg.evaluate("""() => new Promise(res => {
           let n = 0;
-          ['sw.js?v=126', 'print-kit.js?v=126'].forEach(src => {
+          ['sw.js?v=127', 'print-kit.js?v=127'].forEach(src => {
             const s = document.createElement('script');
             s.src = src;
             s.onload = s.onerror = () => { if (++n === 2) res(true); };

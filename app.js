@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.1.2';
-  var BUILD_AT = '2026-12-20';
+  var BUILD = 'v7.1.3';
+  var BUILD_AT = '2026-12-21';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -3918,6 +3918,18 @@
     try { m = new URLSearchParams(location.search).get('mode') || ''; } catch (e) {}
     return (m === 'caregiver' || m === 'senior') ? m : 'family';
   }
+  /* v7.1.3 첫 화면 접기 — 설정 탭 set-fold 와 같은 방식(펼친 상태는 다시 그려도 유지).
+     내 후기(이 기기 미리보기)가 있으면 후기 접기는 펼쳐 둡니다 — 남긴 직후 '확인 중' 카드가 숨지 않게 */
+  function landFold(id, title, sub) {
+    var o = App.landOpen || {};
+    var open = (id in o) ? !!o[id] : (id === 'rv' && !!rvMineGet());
+    return '<details class="land-fold" id="lf-' + id + '" data-lfold="' + id + '"' + (open ? ' open' : '') + '>' +
+      '<summary><span class="lf-t"><b>' + title + '</b><small>' + sub + '</small></span></summary>';
+  }
+  document.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (d && d.classList && d.classList.contains('land-fold')) { App.landOpen = App.landOpen || {}; App.landOpen[d.getAttribute('data-lfold')] = d.open; }
+  }, true);
   function renderLanding() {
     var last = lastRoomUrl();
     var lastId = roomOfUrl(last);
@@ -3944,28 +3956,33 @@
             '<div class="land-demo-note">예시 화면(김순자 어르신)을 30초만 둘러보세요 · 가입·설치 없이 바로 열려요</div>' +
             '<button class="btn-ghost land-new" data-a="newroom">내 부모님 방 새로 시작하기</button>') +
         landingRooms() +
-        '<details class="land-rc"><summary>🔑 복구 코드로 방 열기</summary>' +
-          '<div class="rc-sub">링크를 잃었지만 종이에 적어 둔 <b>가족 복구 코드</b>가 있다면 여기서 열 수 있어요.</div>' +
-          '<input id="rcCode" class="rc-inp" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="예: 7K2P-9XM4-Q3HT-···">' +
-          '<button type="button" class="btn-ghost" style="width:100%;min-height:50px;margin-top:8px" data-a="rc-open" data-inp="rcCode">이 코드로 열기</button>' +
-        '</details>' +
-        '<a class="land-pharm" href="?mode=pharmacy">🏪 약국용 — 단골 어르신 방 발급 도우미</a>' +
         '<p class="hint">앱 설치·회원가입 없이 <b>카톡 링크 하나</b>로 열립니다.</p>' +
+        /* v6.5 자녀 T22 어르신이 첫 화면에 들어왔을 때 — v7.1.3 접기 위로(어르신이 스크롤 없이 보도록) */
+        '<p class="land-senior">👵 어르신이시라면 가족에게 받은 <b>링크를 다시 눌러</b> 주세요.</p>' +
+        /* v7.1.3 첫 화면 스크롤 줄이기 — 보호자 안내 · 복구 코드·약국용 · 한 줄 후기를 접기 3개로 */
+        landFold('guide', '👨‍👩‍👧 보호자 안내', '누가 어떻게 쓰나요 · 3단계 사용법') +
         /* v6.5 자녀 1-15·10-7·T21·T73 역할 카드가 눌릴 것처럼 보이던 것 — 실제로 각 역할 체험 화면으로 엽니다 */
         '<div class="land-who">' +
           '<a class="lw" href="?room=' + DEMO_ROOM + '&mode=family&src=landing"><span class="lw-i" aria-hidden="true">👨‍👩‍👧</span><b>자녀</b><span>회사에서도 오늘 복약·리필 시기를 바로 확인</span><em class="lw-go">자녀 화면 체험 ›</em></a>' +
           '<a class="lw" href="?room=' + DEMO_ROOM + '&mode=caregiver&src=landing"><span class="lw-i" aria-hidden="true">🧑‍⚕️</span><b>요양보호사</b><span>큰 버튼 한 번이면 기록 끝</span><em class="lw-go">요양보호사 화면 체험 ›</em></a>' +
           '<a class="lw" href="?room=' + DEMO_ROOM + '&mode=senior&src=landing"><span class="lw-i" aria-hidden="true">👵</span><b>어르신</b><span>지금 드실 약 하나만 크게 — 헷갈리지 않게</span><em class="lw-go">어르신 화면 체험 ›</em></a>' +
         '</div>' +
-        /* v6.5 자녀 T22 어르신이 첫 화면에 들어왔을 때 */
-        '<p class="land-senior">👵 어르신이시라면 가족에게 받은 <b>링크를 다시 눌러</b> 주세요.</p>' +
         '<div class="demo">' +
           '<b>이렇게 씁니다</b>' +
           '<div style="font-size:16px;line-height:1.6">1. [새로 시작하기]로 방을 만듭니다.<br>2. 요양보호사에게 <b>요양보호사 링크</b>를 카톡으로 보냅니다.<br>3. 약을 드시면 큰 버튼을 한 번 — 자녀 화면에 바로 보입니다.</div>' +
         '</div>' +
         '<div class="land-trust">💊 약포지에 인쇄된 <b>순번(01/60)</b>과 맞춰 확인하도록, <b>현직 약사</b>가 약국 현장에서 만들었습니다.</div>' +
+        '</details>' +
+        landFold('rc', '🔑 복구 코드 · 🏪 약국용', '링크를 잃었을 때 · 약국에서 방 발급') +
+          '<div class="rc-sub">링크를 잃었지만 종이에 적어 둔 <b>가족 복구 코드</b>가 있다면 여기서 열 수 있어요.</div>' +
+          '<input id="rcCode" class="rc-inp" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="예: 7K2P-9XM4-Q3HT-···" aria-label="가족 복구 코드">' +
+          '<button type="button" class="btn-ghost" style="width:100%;min-height:50px;margin-top:8px" data-a="rc-open" data-inp="rcCode">이 코드로 열기</button>' +
+          '<a class="land-pharm" href="?mode=pharmacy">🏪 약국용 — 단골 어르신 방 발급 도우미</a>' +
+        '</details>' +
+        landFold('rv', '💬 써보신 분의 한 줄 후기', '확인 후 올라온 후기 · 후기 남기기') +
+          rvWallHtml() +   /* v7.0.6 써보신 분의 한 줄 (승인된 공개 후기 최대 3장 · 0건이면 정직한 빈 상태) */
+        '</details>' +
         '<div class="land-note">복약·일정 기록 도구이며, 진단·처방을 대신하지 않습니다.</div>' +
-        rvWallHtml() +   /* v7.0.6 써보신 분의 한 줄 (승인된 공개 후기 최대 3장 · 0건이면 정직한 빈 상태) */
         '<nav class="land-links" aria-label="안내 링크"><a href="help.html">자주 묻는 질문</a><a href="print-kit.html">약국 인쇄 키트</a><button type="button" class="land-link" data-a="support-open">🛠️ 1:1 오류 문의</button><a href="' + PRIVACY_URL + '">개인정보 처리방침·이용약관</a></nav>' +   /* v6.5 자녀 1-16 모두 같은 탭 */
         '<div class="land-ver">안심핑 ' + BUILD + ' · ' + BUILD_AT + '</div>' +
       '</div>';

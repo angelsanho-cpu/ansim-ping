@@ -33,6 +33,7 @@ SUITE = [
     ('v7.1.0',                'tests/v710/test_v710.py',      [], 300, True),
     ('v7.1.1',                'tests/v711/test_v711.py',      [], 300, True),
     ('v7.1.2',                'tests/v712/test_v712.py',      [], 300, True),
+    ('v7.1.3',                'tests/v713/test_v713.py',      [], 400, True),
     ('불안정 인터넷 seed 1',  'tests/release/chaos_test.py',  ['1'], 300, True),
     ('불안정 인터넷 seed 2',  'tests/release/chaos_test.py',  ['2'], 300, False),
     ('불안정 인터넷 seed 3',  'tests/release/chaos_test.py',  ['3'], 300, False),

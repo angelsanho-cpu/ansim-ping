@@ -68,6 +68,10 @@ def check(name, ok, detail=''):
 
 def new_ctx(b, reviews=None, posted=None, w=390, h=844):
     c = b.new_context(viewport={'width': w, 'height': h}, service_workers='block', timezone_id='Asia/Seoul')
+    # v7.1.3 첫 화면 후기가 접기(#lf-rv) 안으로 — 이 검사는 후기 벽 자체를 보므로 사람이 접기를 연 것처럼 펼쳐 둡니다
+    c.add_init_script("""new MutationObserver(function () { var d = document.getElementById('lf-rv');
+      if (d && !d.open && !d.getAttribute('data-t')) { d.setAttribute('data-t', '1'); d.open = true; } })
+      .observe(document, { childList: true, subtree: true });""")
     rows = [] if reviews is None else reviews
 
     def handler(route):

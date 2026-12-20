@@ -61,6 +61,10 @@ def read(p):
 
 def new_ctx(b, state, w=390, h=844, mine=None, fail_post=False):
     c = b.new_context(viewport={'width': w, 'height': h}, service_workers='block', timezone_id='Asia/Seoul')
+    # v7.1.3 첫 화면 후기가 접기(#lf-rv) 안으로 — 이 검사는 후기 벽 자체를 보므로 사람이 접기를 연 것처럼 펼쳐 둡니다
+    c.add_init_script("""new MutationObserver(function () { var d = document.getElementById('lf-rv');
+      if (d && !d.open && !d.getAttribute('data-t')) { d.setAttribute('data-t', '1'); d.open = true; } })
+      .observe(document, { childList: true, subtree: true });""")
     if mine is not None:
         c.add_init_script("try { localStorage.setItem(%s, %s); } catch (e) {}" % (json.dumps(MINE), json.dumps(json.dumps(mine))))
 
@@ -141,16 +145,16 @@ def main():
     pk = read('print-kit.html')
     css = read('style.css')
     rdm = read('README.md')
-    check('app.js BUILD v7.1.2', "var BUILD = 'v7.1.2';" in app)
-    check('app.js BUILD_AT 2026-12-20', "var BUILD_AT = '2026-12-20';" in app)
-    check('sw.js CACHE ansim-v712-1', "var CACHE = 'ansim-v712-1';" in sw)
+    check('app.js BUILD v7.1.3', "var BUILD = 'v7.1.3';" in app)
+    check('app.js BUILD_AT 2026-12-21', "var BUILD_AT = '2026-12-21';" in app)
+    check('sw.js CACHE ansim-v713-1', "var CACHE = 'ansim-v713-1';" in sw)
     check('sw.js 변경 이력에 v7.1.2', '- v7.1.2:' in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=126', './style.css?v=126', './boot.js?v=126', './print-kit.js?v=126'):
+    for f in ('./app.js?v=127', './style.css?v=127', './boot.js?v=127', './print-kit.js?v=127'):
         check('sw.js 자산 목록 ' + f, f in assets)
-    check('index.html ?v=126', idx.count('?v=126') == 3 and '?v=125' not in idx, idx[:200])
-    check('print-kit.html ?v=126', 'print-kit.js?v=126' in pk)
-    check('README: v=126 · ansim-v712-1 · v7.1.2', 'v=126' in rdm and 'ansim-v712-1' in rdm and 'v7.1.2' in rdm)
+    check('index.html ?v=127', idx.count('?v=127') == 3 and '?v=125' not in idx, idx[:200])
+    check('print-kit.html ?v=127', 'print-kit.js?v=127' in pk)
+    check('README: v=127 · ansim-v713-1 · v7.1.2', 'v=127' in rdm and 'ansim-v713-1' in rdm and 'v7.1.2' in rdm)
     check('docs/V712_CHANGES.md 있음', os.path.exists(os.path.join(ROOT, 'docs/V712_CHANGES.md')))
     check('저장 키 ansim:review:mine', "var RV_MINE_KEY = 'ansim:review:mine';" in app)
     check('보내기 성공 자리에서 공개 동의 함께 저장',

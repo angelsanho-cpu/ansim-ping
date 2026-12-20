@@ -3801,3 +3801,27 @@ body.rvask-on .snack{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 .rv-ask-b{display:flex;gap:8px;margin-top:10px}
 .rv-ask-b .btn-primary,.rv-ask-b .btn-ghost{flex:1;min-height:46px;font-size:15.5px}
 body.dark .rv-ask{box-shadow:0 8px 24px rgba(0,0,0,.5)}
+
+/* ===== v7.1.3 첫 화면 접기 + 작은 글씨 14px =====
+   보호자 안내 · 복구 코드·약국용 · 한 줄 후기를 접기 3개로 — 첫 화면 스크롤을 줄입니다.
+   큰 버튼(체험·새로 시작·마지막 방)과 어르신 안내 한 줄은 접지 않고 위에 둡니다. */
+details.land-fold{margin:12px 0 0;text-align:left}
+details.land-fold>summary{list-style:none;cursor:pointer;min-height:56px;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
+details.land-fold>summary::-webkit-details-marker{display:none}
+details.land-fold>summary::after{content:"펼치기 ▾";flex:0 0 auto;margin-left:auto;font-size:14px;font-weight:800;color:var(--muted)}
+details.land-fold[open]>summary::after{content:"접기 ▴"}
+details.land-fold[open]>summary{margin-bottom:10px}
+details.land-fold .lf-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+details.land-fold .lf-t b{font-size:16px;font-weight:900}
+details.land-fold .lf-t small{font-size:14px;font-weight:700;color:var(--muted);line-height:1.4}
+details.land-fold .land-who{margin-top:0}
+details.land-fold .rv-wall{margin-top:0}
+details.land-fold .land-pharm{margin-top:12px}
+body.dark details.land-fold>summary{background:#131C2B;border-color:#25344A;color:#E8EEF7}
+body.dark details.land-fold .lf-t small,body.dark details.land-fold>summary::after{color:#9FB0C4}
+/* 14px 미만으로 남아 있던 글씨 */
+.rc-sub{font-size:14px}
+.demo-note{font-size:14px}
+.demo-bar .db-t{font-size:14px}
+.myrooms .mr-h,.myrooms .mr-tip{font-size:14px}
+details.set-fold>summary::after{font-size:14px}

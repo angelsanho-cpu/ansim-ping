@@ -451,9 +451,9 @@ def main():
         app = open(os.path.join(ROOT, 'app.js'), encoding='utf-8').read()
         sw = open(os.path.join(ROOT, 'sw.js'), encoding='utf-8').read()
         idx = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
-        check('빌드 v7.1.2', "var BUILD = 'v7.1.2';" in app)
-        check('서비스 워커 캐시 ansim-v712-1', "var CACHE = 'ansim-v712-1';" in sw)
-        check('정적 자원 v=126 (index)', '?v=126' in idx and '?v=119' not in idx)
+        check('빌드 v7.1.3', "var BUILD = 'v7.1.3';" in app)
+        check('서비스 워커 캐시 ansim-v713-1', "var CACHE = 'ansim-v713-1';" in sw)
+        check('정적 자원 v=127 (index)', '?v=127' in idx and '?v=119' not in idx)
 
         # 서비스 워커·인쇄 키트 스크립트 문법 (CI의 node --check와 같은 목적을 브라우저로)
         c = new_ctx(b)
@@ -463,7 +463,7 @@ def main():
         pg.wait_for_timeout(600)
         pg.evaluate("""() => new Promise(res => {
           let n = 0;
-          ['sw.js?v=126', 'print-kit.js?v=126'].forEach(src => {
+          ['sw.js?v=127', 'print-kit.js?v=127'].forEach(src => {
             const s = document.createElement('script');
             s.src = src;
             s.onload = s.onerror = () => { if (++n === 2) res(true); };
