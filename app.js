@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.1.3';
+  var BUILD = 'v7.1.4';
   var BUILD_AT = '2026-12-21';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -3959,6 +3959,8 @@
         '<p class="hint">앱 설치·회원가입 없이 <b>카톡 링크 하나</b>로 열립니다.</p>' +
         /* v6.5 자녀 T22 어르신이 첫 화면에 들어왔을 때 — v7.1.3 접기 위로(어르신이 스크롤 없이 보도록) */
         '<p class="land-senior">👵 어르신이시라면 가족에게 받은 <b>링크를 다시 눌러</b> 주세요.</p>' +
+        /* v7.1.4 면책 안내를 접기 아래(작은 회색)에서 큰 버튼·어르신 안내 바로 아래로 — 잘 보이게 */
+        '<div class="land-note" role="note">ⓘ 복약·일정 <b>기록 도구</b>이며, <b>진단·처방을 대신하지 않습니다.</b></div>' +
         /* v7.1.3 첫 화면 스크롤 줄이기 — 보호자 안내 · 복구 코드·약국용 · 한 줄 후기를 접기 3개로 */
         landFold('guide', '👨‍👩‍👧 보호자 안내', '누가 어떻게 쓰나요 · 3단계 사용법') +
         /* v6.5 자녀 1-15·10-7·T21·T73 역할 카드가 눌릴 것처럼 보이던 것 — 실제로 각 역할 체험 화면으로 엽니다 */
@@ -3979,10 +3981,9 @@
           '<button type="button" class="btn-ghost" style="width:100%;min-height:50px;margin-top:8px" data-a="rc-open" data-inp="rcCode">이 코드로 열기</button>' +
           '<a class="land-pharm" href="?mode=pharmacy">🏪 약국용 — 단골 어르신 방 발급 도우미</a>' +
         '</details>' +
-        landFold('rv', '💬 써보신 분의 한 줄 후기', '확인 후 올라온 후기 · 후기 남기기') +
+        landFold('rv', '💬 써보신 분 후기', '확인 후 올라온 후기 · 후기 남기기') +
           rvWallHtml() +   /* v7.0.6 써보신 분의 한 줄 (승인된 공개 후기 최대 3장 · 0건이면 정직한 빈 상태) */
         '</details>' +
-        '<div class="land-note">복약·일정 기록 도구이며, 진단·처방을 대신하지 않습니다.</div>' +
         '<nav class="land-links" aria-label="안내 링크"><a href="help.html">자주 묻는 질문</a><a href="print-kit.html">약국 인쇄 키트</a><button type="button" class="land-link" data-a="support-open">🛠️ 1:1 오류 문의</button><a href="' + PRIVACY_URL + '">개인정보 처리방침·이용약관</a></nav>' +   /* v6.5 자녀 1-16 모두 같은 탭 */
         '<div class="land-ver">안심핑 ' + BUILD + ' · ' + BUILD_AT + '</div>' +
       '</div>';
@@ -10798,7 +10799,7 @@
     else if (!s.list.length) body = '<div class="rv-empty">' + (s.err ? esc(s.err) : RV_EMPTY) + '</div>';
     else body = '<div class="rv-cards">' + s.list.map(rvCardHtml).join('') + '</div>';
     return '<section class="rv-wall" id="review-wall" aria-labelledby="rvWallH">' +
-      '<div class="rv-wall-head"><h2 id="rvWallH">💬 써보신 분의 한 줄</h2>' +
+      '<div class="rv-wall-head"><h2 id="rvWallH">💬 써보신 분 후기</h2>' +
         (s.list && s.list.length ? '<span class="rv-who">확인 후 올라온 후기</span>' : '') + '</div>' +
       (mine ? '<div class="rv-cards rv-mine-wrap">' + rvMineCardHtml(mine) + '</div>' : '') +
       body +

@@ -3825,3 +3825,12 @@ body.dark details.land-fold .lf-t small,body.dark details.land-fold>summary::aft
 .demo-bar .db-t{font-size:14px}
 .myrooms .mr-h,.myrooms .mr-tip{font-size:14px}
 details.set-fold>summary::after{font-size:14px}
+
+/* ===== v7.1.4 출시 전 작은 다듬기 =====
+   ① 첫 화면 접기의 '펼치기 ▾' 표시를 크고 진하게(어르신이 놓치지 않게)
+   ③ 면책 안내를 큰 버튼 아래로 옮기고 회색 작은 글씨 → 진한 글씨 띠로 */
+details.land-fold>summary::after{font-size:16px;font-weight:900;color:var(--green-deep);padding:6px 10px;border-radius:10px;background:var(--green-soft)}
+body.dark details.land-fold>summary::after{color:#A7F3D0;background:#0F3B2E}
+.landing .land-note{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#F1F5F9;border:1px solid #CBD5E1;color:#1E293B;font-size:15px;font-weight:700;line-height:1.5;text-align:left}
+.landing .land-note b{font-weight:900}
+body.dark .landing .land-note{background:#182335;border-color:#3A4C66;color:#E8EEF7}

@@ -146,16 +146,16 @@ def main():
     pk = read('print-kit.html')
     css = read('style.css')
     rdm = read('README.md')
-    check('app.js BUILD v7.1.3', "var BUILD = 'v7.1.3';" in app)
+    check('app.js BUILD v7.1.4', "var BUILD = 'v7.1.4';" in app)
     check('app.js BUILD_AT 2026-12-21', "var BUILD_AT = '2026-12-21';" in app)
-    check('sw.js CACHE ansim-v713-1', "var CACHE = 'ansim-v713-1';" in sw)
+    check('sw.js CACHE ansim-v714-1', "var CACHE = 'ansim-v714-1';" in sw)
     check('sw.js 변경 이력에 v7.1.1', '- v7.1.1:' in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=127', './style.css?v=127', './boot.js?v=127', './print-kit.js?v=127'):
+    for f in ('./app.js?v=128', './style.css?v=128', './boot.js?v=128', './print-kit.js?v=128'):
         check('sw.js 자산 목록 ' + f, f in assets)
-    check('index.html ?v=127', idx.count('?v=127') == 3 and '?v=124' not in idx, idx[:200])
-    check('print-kit.html ?v=127', 'print-kit.js?v=127' in pk)
-    check('README: v=127 · ansim-v713-1 · v7.1.2', 'v=127' in rdm and 'ansim-v713-1' in rdm and 'v7.1.2' in rdm)
+    check('index.html ?v=128', idx.count('?v=128') == 3 and '?v=124' not in idx, idx[:200])
+    check('print-kit.html ?v=128', 'print-kit.js?v=128' in pk)
+    check('README: v=128 · ansim-v714-1 · v7.1.2', 'v=128' in rdm and 'ansim-v714-1' in rdm and 'v7.1.2' in rdm)
     check('docs/V711_CHANGES.md 있음', os.path.exists(os.path.join(ROOT, 'docs/V711_CHANGES.md')))
     check('저장 키 ansim:review:mine', "var RV_MINE_KEY = 'ansim:review:mine';" in app)
     check('타임라인: 보내기 성공 자리에서 저장', 'rvMineSet({ stars: Number(s.stars), content: text, role: String(s.role), consent: s.consent === \'0\' ? \'0\' : \'1\', at: Date.now() })' in app)
