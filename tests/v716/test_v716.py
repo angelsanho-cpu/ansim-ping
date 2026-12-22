@@ -135,6 +135,18 @@ def main():
     check('sw.js 자원 v=130', all(("'./%s?v=130'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
     check('README v=130 · ansim-v716-1 · v7.1.6', '`v=130`' in rdm and 'ansim-v716-1' in rdm and 'v7.1.6' in rdm)
 
+    # ---------- 카톡 미리보기 이미지: 옛 버전 글씨(v7.0.3) 없는 새 파일로 (카톡 캐시 갱신용 새 이름) ----------
+    from PIL import Image
+    for page, img in (('index.html', 'og-image-2.png'), ('help.html', 'og-image-2.png'), ('invite/index.html', 'og-invite-2.png')):
+        h = read(page)
+        check('%s: 미리보기 이미지 %s' % (page, img), ('ansim-ping/%s"' % img) in h and 'og-image.png' not in h and 'og-invite.png' not in h)
+    for img in ('og-image-2.png', 'og-invite-2.png'):
+        im = Image.open(os.path.join(ROOT, img)).convert('RGB')
+        check('%s 1200×630' % img, im.size == (1200, 630), im.size)
+        # 아래 오른쪽 글씨 자리: 주소만 남아 예전보다 짧음(왼쪽 끝이 오른쪽으로 이동)
+        xs = [x for y in range(580, 615) for x in range(600, 1200) if im.getpixel((x, y))[0] < 200]
+        check('%s 아래 글씨가 주소만(버전 글씨 없음)' % img, xs and min(xs) > 740 and max(xs) <= 1141, (min(xs), max(xs)) if xs else None)
+
     with sync_playwright() as p:
         b = p.chromium.launch()
 

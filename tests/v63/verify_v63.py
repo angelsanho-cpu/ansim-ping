@@ -104,7 +104,7 @@ has('v7.0.3 서비스워커 일시적 오류 때 캐시 앱', 'sw.js', 'res.stat
 has('v7.0.3 기록 한 곳·3연타 막기', app, 'function recordSlotTake(', 'App.slotJustDone', "'맞아요, 기록'")
 has('v7.0.3 요양보호사 성함 안내 1회', app, 'function cgFirstSnack(')
 has('v7.0.3 초대장 경로', app, 'function inviteLink(', '가족이 ')
-has('v7.0.3 초대장 페이지', 'invite/index.html', 'og-invite.png', 'noindex', 'go.js')
+has('v7.0.3 초대장 페이지', 'invite/index.html', 'og-invite-2.png', 'noindex', 'go.js')
 has('v7.0.3 초대장 이동', 'invite/go.js', "location.replace(to)", "'../' + location.search + location.hash")
 has('v7.0.3 요금 경계', 'help.html', '월 2,900원', '월 150,000원', '월 50,000원', '역할당 기기 5대')
 has('v7.0.3 일시적 서버 오류는 다시 보내기', app, 'rr.status >= 500 || rr.status === 429 || rr.status === 408')
