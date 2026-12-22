@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.1.5';
-  var BUILD_AT = '2026-12-22';
+  var BUILD = 'v7.1.6';
+  var BUILD_AT = '2026-12-23';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -168,7 +168,9 @@
     };
     if (navigator.share) {
       try {
-        return navigator.share({ title: '안심핑 — 부모님 약 확인', text: text }).then(function () {
+        /* v7.1.6 카톡은 공유 제목과 본문을 이어 붙여서, 본문에 이미 '안심핑'이 있으면 제목을 빼 두 번 나오지 않게 */
+        var sd = /안심핑/.test(String(text || '')) ? { text: text } : { title: '안심핑 — 부모님 약 확인', text: text };
+        return navigator.share(sd).then(function () {
           toast('공유 창을 열었어요');
           return true;
         }).catch(function () {
