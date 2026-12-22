@@ -147,7 +147,7 @@ def main():
     css = read('style.css')
     rdm = read('README.md')
     check('app.js BUILD v7.1.5', "var BUILD = 'v7.1.5';" in app)
-    check('app.js BUILD_AT 2026-12-21', "var BUILD_AT = '2026-12-21';" in app)
+    check('app.js BUILD_AT 2026-12-22', "var BUILD_AT = '2026-12-22';" in app)
     check('sw.js CACHE ansim-v715-1', "var CACHE = 'ansim-v715-1';" in sw)
     check('sw.js 변경 이력에 v7.1.1', '- v7.1.1:' in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
