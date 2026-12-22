@@ -1702,10 +1702,10 @@ body.rep-open{overflow:hidden}
 .all-done .ad-ico{font-size:26px;line-height:1}
 .all-done .ad-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .all-done .ad-t b{font-size:16.5px;font-weight:900;color:var(--green-deep);letter-spacing:-.3px}
-.all-done .ad-t span{font-size:13px;font-weight:700;color:#334155;line-height:1.4;
+.all-done .ad-t span{font-size:14px;font-weight:700;color:#334155;line-height:1.4;
   overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .all-done .ad-b{flex:0 0 auto;min-height:44px;padding:0 13px;border:0;border-radius:12px;background:var(--green);
-  color:#fff;font-size:13.5px;font-weight:900}
+  color:#fff;font-size:14px;font-weight:900}
 
 /* (A6) 약포지 번호 안내 */
 .pouch-guide{margin-top:10px;border-radius:13px;background:#fff;border:1px solid var(--line)}
