@@ -149,31 +149,31 @@ def main():
           [l for l in app.split('\n') if 'phAddr' in l][:1])
     pk = read('print-kit.html')
     check('print-kit.html: 약국 이름 placeholder', 'placeholder="예: 밍기적약국"' in pk)
-    check('print-kit.html: 인쇄 키트 JS v=130', 'print-kit.js?v=130' in pk)
+    check('print-kit.html: 인쇄 키트 JS v=131', 'print-kit.js?v=131' in pk)
 
     pv = read('privacy.html')
     check('처리방침: 운영자 = 밍기적약사 (운영자)', '<tr><th>운영자</th><td>밍기적약사 (운영자)</td></tr>' in pv)
     check('처리방침: 개인정보 보호책임자 = 밍기적약사', '밍기적약사 (운영자 겸임)' in pv)
     check('처리방침: 문의 이메일 유지', 'mailto:angelsanho@gmail.com' in pv)
     check('처리방침: 바뀐 내용에 v7.0.9 표기', 'v7.0.9 (2026-12-15)' in pv)
-    check('처리방침: 시행일 유지', '2026-12-11 시행' in pv)
+    check('처리방침: 시행일 유지', '2026-12-26 시행' in pv)
 
     # ================= ③ 버전 정합 =================
     sw = read('sw.js')
     idx = read('index.html')
-    check('app.js BUILD v7.1.6', "var BUILD = 'v7.1.6'" in app)
-    check('sw.js CACHE ansim-v716-1', "var CACHE = 'ansim-v716-1'" in sw)
+    check('app.js BUILD v7.2.0', "var BUILD = 'v7.2.0'" in app)
+    check('sw.js CACHE ansim-v720-1', "var CACHE = 'ansim-v720-1'" in sw)
     check('sw.js 변경 이력에 v7.0.9', '- v7.0.9:' in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=130', './style.css?v=130', './boot.js?v=130', './print-kit.js?v=130'):
+    for f in ('./app.js?v=131', './style.css?v=131', './boot.js?v=131', './print-kit.js?v=131'):
         check('sw.js 자산 목록 %s' % f, f in assets)
     check('sw.js 자산 목록에 옛 v=120 없음', 'v=120' not in assets, assets[:200])
-    check('index.html app.js?v=130', 'app.js?v=130' in idx)
-    check('index.html boot.js?v=130', 'boot.js?v=130' in idx)
-    check('index.html style.css?v=130', 'style.css?v=130' in idx)
+    check('index.html app.js?v=131', 'app.js?v=131' in idx)
+    check('index.html boot.js?v=131', 'boot.js?v=131' in idx)
+    check('index.html style.css?v=131', 'style.css?v=131' in idx)
     check('index.html 옛 자산 v=120 없음', 'v=120' not in idx)
     rdm = read('README.md')
-    check('README: 캐시 ansim-v716-1 · 빌드 v7.1.6', 'ansim-v716-1' in rdm and 'v7.1.2' in rdm)
+    check('README: 캐시 ansim-v720-1 · 빌드 v7.2.0', 'ansim-v720-1' in rdm and 'v7.1.2' in rdm)
 
     with sync_playwright() as p:
         b = p.chromium.launch()

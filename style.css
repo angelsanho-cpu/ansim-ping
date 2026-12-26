@@ -3834,3 +3834,21 @@ body.dark details.land-fold>summary::after{color:#A7F3D0;background:#0F3B2E}
 .landing .land-note{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#F1F5F9;border:1px solid #CBD5E1;color:#1E293B;font-size:15px;font-weight:700;line-height:1.5;text-align:left}
 .landing .land-note b{font-weight:900}
 body.dark .landing .land-note{background:#182335;border-color:#3A4C66;color:#E8EEF7}
+
+/* ===== v7.2 보호자 로그인 · 계정 · 회원탈퇴 ===== */
+.auth-sheet .auth-k,.auth-sheet .auth-e{width:100%;min-height:52px;margin-top:10px}
+.auth-sheet .cs-chk{margin-bottom:6px}
+.auth-sheet .auth-email{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.auth-sheet .auth-email .btn-primary{width:100%;min-height:52px;margin-top:4px}
+.auth-inapp{display:flex;flex-direction:column;gap:8px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:14px;padding:12px 14px;margin:6px 0;color:#1E3A8A;font-size:15px;line-height:1.5}
+.auth-inapp b{font-weight:900}
+.auth-inapp span{font-size:14.5px;color:#334155}
+.auth-inapp .btn-primary,.auth-inapp .btn-ghost{width:100%;min-height:50px}
+.auth-msg{margin-top:10px;padding:10px 12px;border-radius:12px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:14.5px;font-weight:700;line-height:1.5}
+.auth-sheet [role="note"].auth-msg{background:#EFF6FF;border-color:#BFDBFE;color:#1E3A8A}
+.auth-band{margin:8px 0 0}
+.landing .land-login{display:block;width:100%;margin-top:10px}
+body.dark .auth-inapp{background:#13233D;border-color:#27406B;color:#DBEAFE}
+body.dark .auth-inapp span{color:#CBD5E1}
+body.dark .auth-msg{background:#3B1C1C;border-color:#7F1D1D;color:#FECACA}
+body.dark .auth-sheet [role="note"].auth-msg{background:#13233D;border-color:#27406B;color:#DBEAFE}

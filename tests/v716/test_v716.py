@@ -1,4 +1,4 @@
-"""안심핑 v7.1.6 — 카톡 공유 글에 「안심핑」이 두 번 나오던 것 정리
+"""안심핑 v7.2.0 — 카톡 공유 글에 「안심핑」이 두 번 나오던 것 정리
 
 왜: 실기기(갤럭시 Z 폴드7) 점검에서 카톡 「나와의 채팅」으로 보낸 글 첫 줄이
    「안심핑 — 부모님 약 확인 - [안심핑] 가족이…」로 보였습니다. 카톡이 공유 창 제목(title)과
@@ -128,12 +128,12 @@ def joined(s):
 def main():
     # ---------- 정적: 버전 ----------
     sw, idx, pk, rdm = read('sw.js'), read('index.html'), read('print-kit.html'), read('README.md')
-    check('sw.js CACHE ansim-v716-1', "var CACHE = 'ansim-v716-1';" in sw)
-    check('sw.js 변경 이력 v7.1.6', '- v7.1.6:' in sw)
-    check('index.html v=130 ×3', idx.count('?v=130') == 3 and '?v=129' not in idx)
-    check('print-kit.html v=130', 'print-kit.js?v=130' in pk)
-    check('sw.js 자원 v=130', all(("'./%s?v=130'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
-    check('README v=130 · ansim-v716-1 · v7.1.6', '`v=130`' in rdm and 'ansim-v716-1' in rdm and 'v7.1.6' in rdm)
+    check('sw.js CACHE ansim-v720-1', "var CACHE = 'ansim-v720-1';" in sw)
+    check('sw.js 변경 이력 v7.2.0', '- v7.2.0:' in sw)
+    check('index.html v=131 ×3', idx.count('?v=131') == 3 and '?v=129' not in idx)
+    check('print-kit.html v=131', 'print-kit.js?v=131' in pk)
+    check('sw.js 자원 v=131', all(("'./%s?v=131'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('README v=131 · ansim-v720-1 · v7.2.0', '`v=131`' in rdm and 'ansim-v720-1' in rdm and 'v7.2.0' in rdm)
 
     # ---------- 카톡 미리보기 이미지: 옛 버전 글씨(v7.0.3) 없는 새 파일로 (카톡 캐시 갱신용 새 이름) ----------
     from PIL import Image
@@ -153,7 +153,7 @@ def main():
         c = new_ctx(b, SHARE_MOCK)
         pg = c.new_page()
         pg.goto(BASE + '/index.html', wait_until='load'); pg.wait_for_timeout(1000)
-        check('화면 아래 버전 v7.1.6', 'v7.1.6' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
+        check('화면 아래 버전 v7.2.0', 'v7.2.0' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
         c.close()
 
         # ---------- 1) 공유 창이 있는 폰: 넘기는 값 ----------
@@ -190,9 +190,9 @@ def main():
 
     print('\n%d checks · %d fail' % (CHECKS[0], len(FAILS)))
     if FAILS:
-        print('FAIL v7.1.6 카톡 공유 글 안심핑 중복')
+        print('FAIL v7.2.0 카톡 공유 글 안심핑 중복')
         sys.exit(1)
-    print('PASS v7.1.6 카톡 공유 글 안심핑 중복')
+    print('PASS v7.2.0 카톡 공유 글 안심핑 중복')
 
 
 if __name__ == '__main__':

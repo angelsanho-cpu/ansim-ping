@@ -5,7 +5,7 @@ import base64, json, pathlib, re, sys
 
 root = pathlib.Path(__file__).resolve().parents[2]
 fails, warns = [], []
-PAGES = ['index.html', 'help.html', 'privacy.html', 'print-kit.html']
+PAGES = ['index.html', 'help.html', 'privacy.html', 'print-kit.html', 'auth/callback.html']
 
 
 def read(p):
@@ -21,6 +21,23 @@ else:
     sp = re.search(r"script-src([^;]*)", m.group(1))
     if not sp or "'unsafe-inline'" in sp.group(1) or "'unsafe-eval'" in sp.group(1):
         fails.append('CSP script-src 에 unsafe-inline/unsafe-eval 이 있거나 script-src 가 없어요')
+
+# 1-1) v7.2 로그인 콜백 페이지: CSP — 스크립트는 self 만, Supabase 로만 connect
+cbh = read('auth/callback.html')
+cm = re.search(r'http-equiv="Content-Security-Policy"\s+content="([^"]+)"', cbh)
+if not cm:
+    fails.append('auth/callback.html 에 CSP 가 없어요')
+else:
+    ccsp = cm.group(1)
+    cs = re.search(r'script-src([^;]*)', ccsp)
+    if not cs or "'self'" not in cs.group(1) or "'unsafe-inline'" in cs.group(1) or "'unsafe-eval'" in cs.group(1):
+        fails.append("auth/callback.html CSP script-src 는 'self' 만 허용해야 해요")
+    if 'https://dvguhjohruxjlynysams.supabase.co' not in ccsp:
+        fails.append('auth/callback.html CSP connect-src 에 Supabase 주소가 없어요')
+# 1-2) v7.2 카카오 Admin 키(서버 시크릿)는 클라이언트에 없어야
+for cf in ('app.js', 'auth/callback.js'):
+    if 'KAKAO_ADMIN_KEY' in read(cf):
+        fails.append(cf + ': 서버 전용 시크릿 이름(KAKAO_ADMIN_KEY)이 클라이언트에 있어요')
 
 # 2) 인라인 스크립트 (JSON-LD 데이터 블록은 허용하되 JSON 형식 확인)
 for f in PAGES:

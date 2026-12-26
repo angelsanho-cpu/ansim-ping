@@ -100,21 +100,18 @@ def cfg(pg):
 
 
 def make_room(b, w=390, h=844):
-    """첫 화면 → [새로 시작하기] → 동의 2칸 → [동의하고 시작] (실제 흐름)"""
+    """v7.2 첫 화면 → [새로 시작하기] → 새 방 (동의·보호자 로그인은 미리 둔 기기 — 새 방은 로그인 필수)"""
     c = new_ctx(b, w, h)
+    c.add_init_script(script="try{localStorage.setItem('ansim:consent:v1',String(Date.now()));"
+                      "localStorage.setItem('ansim:auth',JSON.stringify({access_token:'at-qa',refresh_token:'rt-qa',"
+                      "expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'u-qa',email:'qa@example.com',provider:'email'}}));}catch(e){}")
     pg = c.new_page()
     errs = errwatch(pg)
     pg.clock.install(time=NOW)
     pg.goto(BASE + '/index.html', wait_until='load')
     pg.wait_for_timeout(500)
     pg.click('[data-a="newroom"]')
-    pg.wait_for_timeout(500)
-    check('동의 화면이 열림', pg.is_visible('#csA') and pg.is_visible('#csB'))
-    pg.check('#csA')
-    pg.check('#csB')
-    pg.wait_for_timeout(200)
-    pg.click('[data-a="cs-ok"]')
-    pg.wait_for_timeout(1500)
+    pg.wait_for_timeout(1800)
     room = room_of(pg)
     check('새 방이 만들어짐', bool(room), room)
     return c, pg, errs, room

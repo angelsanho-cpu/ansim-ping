@@ -386,6 +386,10 @@
     ['share_v_room', '　└ 그 뒤 7일 안에 새 방'],
     ['share_c_open', '요양보호사 \'다른 댁에도\' → 첫 화면'],
     ['share_c_room', '　└ 그 뒤 7일 안에 새 방'],
+    ['blog_open', '블로그 ?ref=blog… → 첫 화면'],   /* v7.2 */
+    ['blog_room', '　└ 그 뒤 7일 안에 새 방'],
+    ['qr_open', '약국·포스터·A5 QR(?ref=qr…·pharmacy…) → 첫 화면'],
+    ['qr_room', '　└ 그 뒤 7일 안에 새 방'],
     ['landing_view', '참고: 첫 화면 전체 (기기·하루 1번)'],
     ['room_created', '참고: 새 방 전체']
   ];

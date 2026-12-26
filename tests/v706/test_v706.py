@@ -272,18 +272,17 @@ def main():
         # ================= 4) 성공 순간 1회 부탁 (첫 복약 기록 직후) =================
         def make_room_ctx(mode='caregiver'):
             cc = new_ctx(b, reviews=[])
+            # v7.2 새 방은 보호자 로그인 필수 — 동의·로그인을 미리 둔 기기로 새 방을 만든다
+            cc.add_init_script(script="try{localStorage.setItem('ansim:consent:v1',String(Date.now()));"
+                              "localStorage.setItem('ansim:auth',JSON.stringify({access_token:'at-qa',refresh_token:'rt-qa',"
+                              "expires_at:Math.floor(Date.now()/1000)+7200,user:{id:'u-qa',email:'qa@example.com',provider:'email'}}));}catch(e){}")
             pp = cc.new_page()
             ee = errwatch(pp)
             pp.clock.install(time=NOW)
             pp.goto(BASE + '/index.html', wait_until='load')
             pp.wait_for_timeout(600)
             pp.click('[data-a="newroom"]')
-            pp.wait_for_timeout(500)
-            pp.check('#csA')
-            pp.check('#csB')
-            pp.wait_for_timeout(200)
-            pp.click('[data-a="cs-ok"]')
-            pp.wait_for_timeout(1600)
+            pp.wait_for_timeout(1800)
             rm = room_of(pp)
             if pp.is_visible('[data-a="wiz-skip"]'):
                 pp.click('[data-a="wiz-skip"]')
