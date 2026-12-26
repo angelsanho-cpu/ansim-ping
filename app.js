@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.1.6';
-  var BUILD_AT = '2026-12-23';
+  var BUILD = 'v7.2.0';
+  var BUILD_AT = '2026-12-26';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -800,6 +800,159 @@
   var VAPID_PUBLIC = 'BBTuGRHeOyEq7yw0K3Pmsl0tha0uwI2AIlWKAuEStt3fzqwlogtJczezcJtjStwUtc0nD1scqwfVCzZfksO_6iI';
   var PUSH_FN = SUPA.url.replace(/\/$/, '') + '/functions/v1/ansim-push';
   var PW_KEY = 'ansim:webpush:';
+
+  /* ---------------- v7.2 보호자 로그인 (Supabase Auth · 카카오 PKCE + 이메일 보조) ----------------
+     - 어르신·요양보호사·로그인 안 하는 가족은 지금처럼 초대 링크(?room=…#k=…)로 그대로 씁니다.
+     - 로그인한 방 소유자(owner)·guardian 은 모든 RPC 의 Authorization 에 사용자 JWT 를 실어
+       서버 ansim_role() 이 멤버십으로 family 를 돌려줍니다. (anon 이면 예전과 똑같이 Bearer 공개키)
+     - 세션은 localStorage 'ansim:auth' — supabase-js 없이 Auth REST 만 직접 부릅니다.
+     - 카카오는 PKCE(?code=) 흐름만 씁니다. 앱이 URL 해시(#k=)를 쓰므로 implicit(#access_token=)은 금지. */
+  var AUTH_KEY = 'ansim:auth';
+  var AUTH_PKCE = 'ansim:auth:pkce';
+  var AUTH_NEXT = 'ansim:authnext';
+  function authBase() { return location.pathname.replace(/[^\/]*$/, ''); }
+  function authCallbackUrl() { return location.origin + authBase() + 'auth/callback.html'; }
+  function sha256B64u(str) {
+    try {
+      return sha256Hex(String(str)).then(function (hex) {
+        var b = '';
+        for (var i = 0; i < 64 && i + 1 < String(hex).length; i += 2) b += String.fromCharCode(parseInt(String(hex).substr(i, 2), 16));
+        return btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }).catch(function () { return ''; });
+    } catch (e) { return Promise.resolve(''); }
+  }
+  var Auth = {
+    _refreshing: null,
+    session: function () {
+      try {
+        var raw = lsGet(AUTH_KEY);
+        if (!raw) return null;
+        var s = JSON.parse(raw);
+        if (!s || !s.access_token) return null;
+        return s;
+      } catch (e) { return null; }
+    },
+    save: function (s) { try { localStorage.setItem(AUTH_KEY, JSON.stringify(s)); } catch (e) {} },
+    clear: function () { try { localStorage.removeItem(AUTH_KEY); } catch (e) {} },
+    token: function () { var s = this.session(); return s ? String(s.access_token || '') : ''; },
+    user: function () { var s = this.session(); return (s && s.user) || null; },
+    isLoggedIn: function () { return !!this.token(); },
+    label: function () {
+      var u = this.user() || {};
+      return String(u.email || u.name || (u.provider === 'kakao' ? '카카오 계정' : '내 계정'));
+    },
+    providerLabel: function () { var u = this.user() || {}; return u.provider === 'kakao' ? '카카오 로그인' : '이메일 로그인'; },
+    /* 세션 기록 하나로 모으기 (토큰 응답·콜백과 같은 모양) */
+    fromToken: function (d, old) {
+      var u = (d && d.user) || {};
+      var meta = u.user_metadata || {};
+      var app = u.app_metadata || {};
+      var prev = (old && old.user) || {};
+      var now = Math.floor(Date.now() / 1000);
+      return {
+        access_token: String((d && d.access_token) || ''),
+        refresh_token: String((d && d.refresh_token) || (old && old.refresh_token) || ''),
+        expires_at: Number(d && d.expires_at) || (now + (Number(d && d.expires_in) || 3600)),
+        user: {
+          id: String(u.id || prev.id || ''),
+          email: String(u.email || prev.email || ''),
+          name: String(meta.name || meta.full_name || meta.nickname || prev.name || ''),
+          provider: String(app.provider || prev.provider || 'kakao')
+        },
+        at: Date.now()
+      };
+    },
+    /* 액세스 토큰이 곧 만료되면 미리 갱신 (부팅·화면 복귀 때) */
+    fresh: async function () {
+      var s = this.session();
+      if (!s) return '';
+      var now = Math.floor(Date.now() / 1000);
+      if (s.expires_at && Number(s.expires_at) - now > 60) return String(s.access_token || '');
+      var t = await this.refresh();
+      return t || String(s.access_token || '');
+    },
+    refresh: function () {
+      var self = this;
+      if (this._refreshing) return this._refreshing;
+      var s = this.session();
+      if (!s || !s.refresh_token) return Promise.resolve('');
+      this._refreshing = fetch(SUPA.url + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { apikey: SUPA.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: s.refresh_token })
+      }).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
+      }).then(function (res) {
+        if (!res.ok || !res.data || !res.data.access_token) { self.clear(); return ''; }
+        var rec = self.fromToken(res.data, s);
+        self.save(rec);
+        return rec.access_token;
+      }).catch(function () { return ''; }).then(function (t) { self._refreshing = null; return t; });
+      return this._refreshing;
+    },
+    logout: async function () {
+      var s = this.session();
+      try {
+        if (s && s.access_token) {
+          await fetch(SUPA.url + '/auth/v1/logout', { method: 'POST', headers: { apikey: SUPA.key, Authorization: 'Bearer ' + s.access_token } });
+        }
+      } catch (e) {}
+      this.clear();
+      App.myRooms = null;
+      this.broadcast('logout');
+    },
+    broadcast: function (type) {
+      try {
+        if (typeof BroadcastChannel !== 'undefined') { var bc = new BroadcastChannel('ansim-auth'); bc.postMessage({ type: type }); bc.close(); }
+      } catch (e) {}
+    },
+    /* PKCE 시작 — 카카오 로그인 화면으로 이동. nextUrl 은 같은 사이트 안 주소(콜백이 검사해 복귀) */
+    startKakao: async function (nextUrl) {
+      var verifier = randToken(32) + randToken(32);
+      var chal = await sha256B64u(verifier);
+      if (!chal) { toast('이 브라우저에서는 로그인을 시작할 수 없어요 — 크롬·사파리로 열어 주세요', 4500); return false; }
+      try { localStorage.setItem(AUTH_PKCE, verifier); } catch (e) {}
+      try { sessionStorage.setItem(AUTH_NEXT, String(nextUrl || authBase())); } catch (e2) {}
+      location.href = SUPA.url + '/auth/v1/authorize?provider=kakao' +
+        '&redirect_to=' + encodeURIComponent(authCallbackUrl()) +
+        '&code_challenge=' + encodeURIComponent(chal) + '&code_challenge_method=s256';
+      return true;
+    },
+    /* 이메일+비밀번호 — 처음이면 가입, 이미 있으면 로그인 (Confirm email OFF 전제) */
+    signInEmail: async function (email, pw) {
+      email = String(email || '').trim().toLowerCase();
+      pw = String(pw || '');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, msg: '이메일 주소를 확인해 주세요.' };
+      if (pw.length < 8) return { ok: false, msg: '비밀번호는 8자 이상으로 정해 주세요.' };
+      function post(path, body) {
+        return fetch(SUPA.url + path, {
+          method: 'POST',
+          headers: { apikey: SUPA.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }).then(function (r) {
+          return r.json().catch(function () { return null; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
+        }).catch(function () { return { ok: false, status: 0, data: null }; });
+      }
+      var r1 = await post('/auth/v1/token?grant_type=password', { email: email, password: pw });
+      if (r1.ok && r1.data && r1.data.access_token) {
+        this.save(this.fromToken(r1.data, null));
+        return { ok: true, signup: false };
+      }
+      if (r1.status === 0) return { ok: false, msg: '인터넷 연결을 확인해 주세요.' };
+      if (r1.status === 429) return { ok: false, msg: '시도가 많아요. 잠시 뒤 다시 해 주세요.' };
+      /* 로그인 실패 → 가입 시도. Confirm email OFF 라 새 계정이면 바로 세션이 옵니다. */
+      var r2 = await post('/auth/v1/signup', { email: email, password: pw });
+      if (r2.ok && r2.data && r2.data.access_token) {
+        this.save(this.fromToken(r2.data, null));
+        return { ok: true, signup: true };
+      }
+      var m2 = String((r2.data && (r2.data.error_description || r2.data.msg || r2.data.error_code || r2.data.error)) || '');
+      if (r2.status === 429 || /rate|too many/i.test(m2)) return { ok: false, msg: '시도가 많아요. 잠시 뒤 다시 해 주세요.' };
+      if (/weak|password/i.test(m2)) return { ok: false, msg: '비밀번호는 8자 이상으로 정해 주세요.' };
+      if (/already|registered|exists/i.test(m2)) return { ok: false, msg: '이미 가입된 이메일이에요. 비밀번호를 확인하거나 카카오로 로그인해 주세요.' };
+      return { ok: false, msg: '로그인하지 못했어요. 이미 가입했다면 비밀번호를 확인해 주세요(비밀번호 찾기는 아직 준비 중 — 카카오 로그인을 써 주세요).' };
+    }
+  };
 
   /* ---------------- v3.4 방 잠금 PIN ---------------- */
   var PIN_SESSION = 'ansim:unlocked:';
@@ -2147,6 +2300,7 @@
     serverIds: null,
     serverMode: '',
     serverModeTok: '',
+    memberRole: '',     /* v7.2 ansim_room 응답의 member — '' | owner | guardian | viewer (로그인 멤버십) */
     tokenMismatch: false,
     quotaWarn: false,
     lastRecv: 0,
@@ -2262,6 +2416,7 @@
 
     start: function (room) {
       this.room = room;
+      this.memberRole = '';   /* v7.2 방을 바꿔 열면 로그인 멤버십은 서버 확인(ansim_room.member)으로 다시 채우게 */
       /* v4.6 데모 방은 서버와 주고받지 않는 '이 기기 체험 모드'입니다.
          예전(서버 공유 시절)에 이 기기에 쌓인 데모 기록·대기 큐는 한 번 비웁니다. */
       if (room === DEMO_ROOM) {
@@ -2311,6 +2466,7 @@
         return;
       }
       var ok = false;
+      try { await Auth.fresh(); } catch (eAuth) {}   /* v7.2 로그인 세션이 곧 만료되면 미리 갱신 */
       try { ok = await this.probeSupa(); } catch (e) { ok = false; }
       if (ok) {
         this.adapter = 'supabase';
@@ -2327,8 +2483,23 @@
       console.warn('[안심핑] 실시간 연결 실패 — 이 기기에 저장하고 연결되면 다시 보냅니다.', this.probeState);
     },
 
-    /* Supabase RPC 호출 — SQL(v4) 실행 여부를 스스로 판단합니다 */
+    /* Supabase RPC 호출 — SQL(v4) 실행 여부를 스스로 판단합니다
+       v7.2 로그인 세션이 있으면 Authorization 에 사용자 JWT 를 싣고, 401 이면 한 번 갱신해 다시 부릅니다. */
     callRpc: async function (fn, body, ms) {
+      var res = await this.callRpcOnce(fn, body, ms);
+      if (res.status === 401 && Auth.isLoggedIn()) {
+        var t = await Auth.refresh();
+        if (t) {
+          App.myRooms = null;
+          var res2 = await this.callRpcOnce(fn, body, ms);
+          if (res2.status === 401) { Auth.clear(); App.myRooms = null; }
+          return res2;
+        }
+        App.myRooms = null;
+      }
+      return res;
+    },
+    callRpcOnce: async function (fn, body, ms) {
       var base = SUPA.url.replace(/\/$/, '') + '/rest/v1/rpc/' + fn;
       var res = { ok: false, status: 0, data: null, date: '', timeout: false };
       /* v6.5 응답이 끝내 오지 않으면 끊습니다 — '보내는 중…'에서 멈춰 있지 않게 (기본 25초) */
@@ -2338,7 +2509,7 @@
         var opt = {
           method: 'POST',
           cache: 'no-store',
-          headers: { apikey: SUPA.key, Authorization: 'Bearer ' + SUPA.key, 'Content-Type': 'application/json' },
+          headers: { apikey: SUPA.key, Authorization: 'Bearer ' + (Auth.token() || SUPA.key), 'Content-Type': 'application/json' },
           body: JSON.stringify(body || {})
         };
         if (ac) opt.signal = ac.signal;
@@ -2352,6 +2523,12 @@
       } catch (e) { res.status = 0; res.ok = false; }
       finally { if (tm) clearTimeout(tm); }
       return res;
+    },
+    /* v7.2 새 방 등록 — 로그인한 보호자는 방 생성+소유자 등록을 한 트랜잭션으로(ansim_create_room_owned) */
+    createRoomRpc: async function (room, keys) {
+      return Auth.isLoggedIn()
+        ? await this.callRpc('ansim_create_room_owned', { p_room: room, p_keys: keys })
+        : await this.callRpc('ansim_create_room', { p_room: room, p_keys: keys });
     },
 
     probeSupa: async function () {
@@ -2369,6 +2546,7 @@
           this.roomExists = !!info.exists;
           this.serverMode = String(info.mode || '');
           this.serverModeTok = tok || '';   /* v6.9.4 어느 열쇠로 확인한 역할인지 */
+          this.memberRole = String(info.member || '');   /* v7.2 로그인 멤버십 역할(owner/guardian/viewer/'') */
           this.tokenMismatch = false;
           /* v6.7.5 서버가 이 열쇠를 모르면( mode 없음) pull 을 부르지 않고 바로 '링크 만료' 안내로
              갑니다 — 잘못된 열쇠로 401 을 받는 요청을 줄입니다. */
@@ -2442,7 +2620,7 @@
           /* v6.7.1 등록 결과를 확인한 뒤에만 '서버에 방이 있다'로 표시합니다.
              실패했는데 roomExists=true 로 남으면 빨간 경고·[다시 등록하기]가 뜨지 않고
              QR·가족 링크가 그대로 보여, 보낸 링크가 다른 폰에서 안 열리는 일이 생겼습니다. */
-          var cr = await this.callRpc('ansim_create_room', { p_room: this.room, p_keys: keys });
+          var cr = await this.createRoomRpc(this.room, keys);
           this.roomExists = !!cr.ok;
           this.lastCreate = { ok: !!cr.ok, status: cr.status, at: Date.now() };
           if (!this.roomExists) return;   /* 등록 실패 — 화면은 '이 폰에만 저장' 경고로 */
@@ -2554,7 +2732,7 @@
         if (!this.roomExists && !hasKeys) { this.lastVerdict = 'retry'; return false; }
         if (!this.roomExists && hasKeys && (depth || 0) < 1) {
           /* v6.7.1 등록 실패를 성공으로 세지 않습니다 (bootstrap 과 같은 이유) */
-          var cr2 = await this.callRpc('ansim_create_room', { p_room: this.room, p_keys: keys });
+          var cr2 = await this.createRoomRpc(this.room, keys);
           this.roomExists = !!cr2.ok;
           this.lastCreate = { ok: !!cr2.ok, status: cr2.status, at: Date.now() };
         }
@@ -2839,6 +3017,11 @@
     dutyEdit: false, /* v7.0.4 '오늘 밤 당번' 이름 적는 중 */
     wiz: null,       /* v7.0.5 간편 설정 마법사 상태 (새 방 1회) */
     pushSheet: false,/* v7.0.5 알림 설정 시트가 열려 있음 */
+    authSheet: null, /* v7.2 보호자 로그인 시트 { next, room, tab, msg, busy } */
+    authConsent: false,   /* v7.2 로그인 화면 계정 정보 수집 동의 체크 */
+    authTryInApp: false,  /* v7.2 인앱(카톡)에서도 한 번 시도 */
+    myRooms: null,   /* v7.2 ansim_my_rooms() 결과 */
+    delSheet: null,  /* v7.2 회원탈퇴 시트 { step, choice, msg, busy } */
     pinBuf: '',      /* v3.4 잠금 화면에 누른 PIN 숫자 */
     pinErr: false,
     pinRecovery: false,
@@ -3035,7 +3218,7 @@
     } catch (e) {}
   }
   /* v4.6 서버에 남기는 동의 기록 — 이름·기기 정보 없이 시각·역할·처리방침 판만 */
-  var POLICY_VER = '2026-12-11';   /* v7.0 처리방침 판(동의한 사람 기록 추가) — 동의 기록에 남는 값 */
+  var POLICY_VER = '2026-12-26';   /* v7.2 처리방침 판(계정 정보·카카오·RLS 반영) — 동의 기록에 남는 값 */
   function consentOp(role, extra) {
     var t = Date.now();
     var v = { at: t, role: String(role || ''), ver: POLICY_VER, items: ['share', 'cloud', 'proxy'] };
@@ -3102,8 +3285,10 @@
     } catch (e) { return ''; }
   }
 
-  /* 새 방 만들기 — 동의 후, 전용 토큰 링크로 바로 들어갑니다 (tokenOnly 기본 켜짐) */
+  /* 새 방 만들기 — 동의·로그인(보호자) 후, 전용 토큰 링크로 바로 들어갑니다 (tokenOnly 기본 켜짐).
+     v7.2 새 방 생성은 로그인 필수 — 서버에는 ansim_create_room_owned(bootstrap)로 등록됩니다. */
   function createRoom() {
+    if (!Auth.isLoggedIn()) { authSheetOpen({ next: 'newroom' }); return; }
     var id = randToken(8);
     var tk = { s: randToken(10), c: randToken(10), f: randToken(10), v: randToken(10) };
     var cfg = clone(DEFAULT_CONFIG);
@@ -3121,7 +3306,7 @@
     track('room_created', false, true);
     /* v6.7 공유 장치로 들어와 7일 안에 만든 방 — 한 번만 셉니다 (방에는 아무것도 남기지 않음) */
     var shk = shareRefKind();
-    if (shk) { track('share_' + shk + '_room', false, true); lsDel('ansim:refat'); }
+    if (shk) { track(refEventRoom(shk), false, true); lsDel('ansim:refat'); }
     saveLastRoom(id, tk.f);
     /* v4.7 — 방을 만든 사람이 곧 방 주인(자녀)입니다. 지금까지 요양보호사 열쇠로 열려
        첫 화면이 어색했습니다. 가족 열쇠로 열어 설정·가족 링크 보관을 바로 할 수 있게 합니다. */
@@ -3408,10 +3593,23 @@
     setTimeout(function () { location.reload(); }, 50);
     return true;
   }
+  /* v7.2 로그인 멤버십 역할(owner/guardian/viewer) → 앱 화면 모드 */
+  function memberMode(mem) { return (mem === 'owner' || mem === 'guardian') ? 'family' : mem === 'viewer' ? 'view' : ''; }
+  /* v7.2 로그인한 소유자가 열쇠 없이 들어오면 pull 로 받은 config 의 가족 열쇠를 조용히 채택(주소창엔 안 보임) */
+  function adoptFamilyToken(st, force) {
+    if (Sync.room === DEMO_ROOM) return;
+    if (App.k && !force) return;
+    var t = tokensOf(st);
+    if (t.f && t.f !== '~' && t.f.length >= 6) {
+      App.k = t.f;
+      try { storeToken(t.f); } catch (e) {}
+    }
+  }
   /* 통과하면 '', 막아야 하면 화면 HTML — App.gateKind 로 '확인 중(wait)'을 구분합니다 */
   function tokenGate(st) {
     var isDemo = Sync.room === DEMO_ROOM;
     var tk = tokensOf(st), has = hasTokens(st);
+    var mm = memberMode(Sync.memberRole);   /* v7.2 로그인 멤버십으로 열 수 있는 모드 */
     App.gateKind = '';
     /* v4.0 서버가 링크 열쇠를 거절한 경우 — 바로 안내 */
     if (App.k && Sync.tokenMismatch && Sync.settled) { App.gateKind = 'bad'; return renderTokenBad(); }
@@ -3442,6 +3640,13 @@
           var sv = Sync.serverModeTok === App.k ? Sync.serverMode : '';
           if (sv && roleResync(st, sv)) { App.gateKind = 'wait'; return renderTokenWait(); }
           if (sv) { App.mode = sv; App.kResolved = true; App.kBad = false; return ''; }
+          /* v7.2 로그인한 방 소유자·멤버 — 이 폰에 남은 열쇠가 틀려도 멤버십으로 엽니다 */
+          if (mm) {
+            App.mode = mm; App.kResolved = true; App.kBad = false;
+            if (mm === 'family') adoptFamilyToken(st, true);
+            lsSet('ansim:invok:' + Sync.room, '1');
+            return '';
+          }
           App.gateKind = 'bad'; return renderTokenBad();
         }
       } else if (!isDemo) {
@@ -3463,6 +3668,13 @@
     if (!isDemo && !has && Sync.settled && Sync.adapter === 'supabase' && Sync.probeState === '' && Sync.roomExists === false) {
       App.gateKind = 'missing'; return renderTokenMissing();
     }
+    /* v7.2 로그인만으로 들어온 방 소유자·멤버(이 폰에 열쇠가 없음) — tokenOnly 방이어도 열어 줍니다 */
+    if (!isDemo && mm) {
+      App.mode = mm; App.kResolved = true; App.kBad = false;
+      if (mm === 'family') adoptFamilyToken(st, true);
+      lsSet('ansim:invok:' + Sync.room, '1');
+      return '';
+    }
     if (!isDemo && has) {
       var stk = storedToken();
       var sm = stk ? modeOfToken(st, stk) : '';
@@ -3475,6 +3687,306 @@
     }
     return '';
   }
+
+  /* ---------------- v7.2 보호자 로그인 동선 · 계정 관리 ---------------- */
+  /* 돌아올 주소 — 같은 사이트 안 주소만 콜백이 허용해 복귀합니다(auth/callback.js) */
+  function authNextUrl(kind, room) {
+    var base = location.pathname;
+    if (kind === 'newroom') return base + '?authnew=1';
+    if (kind === 'claim' && room) return base + '?room=' + encodeURIComponent(room) + '&authclaim=1' + (App.k ? '#k=' + encodeURIComponent(App.k) : '');
+    return base + '?authback=1';
+  }
+  /* 인앱(카톡 등) → 바같 브라우저로 열기 유도. 카카오톡은 openExternal 스킴(사용자가 누른 자리에서 호출) */
+  function openExternalBrowser(url) {
+    var ua = navigator.userAgent || '';
+    if (/KAKAOTALK/i.test(ua)) {
+      try { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url); return true; } catch (e) {}
+    }
+    if (/Android/i.test(ua)) {
+      try { location.href = 'intent://' + String(url).replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end'; return true; } catch (e2) {}
+    }
+    copyText(url).then(function (ok) {
+      toast(ok ? '주소를 복사했어요 — 크롬·사파리를 열어 주소창에 붙여넣어 주세요' : '크롬·사파리를 열어 주소창에 붙여넣어 주세요', 6000);
+    });
+    return false;
+  }
+  function authSheetOpen(opts) {
+    opts = opts || {};
+    App.authSheet = { next: opts.next || '', room: opts.room || '', tab: 'kakao', msg: '', busy: false, email: '' };
+    App.authConsent = false;
+    App.authTryInApp = false;
+    if (document.getElementById('sheet').hidden) App.sheetOpener = document.activeElement;
+    renderAuthSheet();
+    document.getElementById('sheet').hidden = false;
+  }
+  function authSheetCollect() {
+    var a = App.authSheet; if (!a) return;
+    var e = document.getElementById('authEmail'); if (e) a.email = String(e.value || '');
+  }
+  function renderAuthSheet() {
+    var a = App.authSheet || {};
+    var sh = document.getElementById('sheet');
+    if (!sh) return;
+    var inApp = App.inApp && !App.authTryInApp;
+    var consent = !!App.authConsent;
+    var html = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner auth-sheet" role="dialog" aria-modal="true" aria-label="보호자 로그인">' +
+        '<div class="sheet-head"><h2>🔐 보호자 로그인</h2><button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>' +
+        '<div class="sheet-sub">' + (a.next === 'newroom' ? '새 방을 만드는 <b>보호자(방 주인)</b>만 로그인해요. ' : '로그인하면 폰을 바꾸거나 링크를 잃어도 <b>내 방</b>을 다시 열 수 있어요. ') +
+          '어르신·요양보호사·로그인 안 하는 가족은 <b>초대 링크</b>로 그대로 써요.</div>';
+    if (inApp) {
+      html += '<div class="auth-inapp">📱 <b>' + esc(App.inApp) + ' 안에서는 로그인이 안 되거나 매번 풀려요.</b>' +
+        '<span>크롬·사파리 같은 바깥 브라우저에서 로그인해 주세요. 기존 초대 링크는 여기서도 그대로 열려요.</span>' +
+        '<button type="button" class="btn-primary" data-a="auth-ext">브라우저로 열기</button>' +
+        '<button type="button" class="btn-ghost" data-a="auth-try-inapp">여기서 한 번 시도</button></div>';
+    } else {
+      html += '<label class="cs-chk' + (consent ? ' on' : '') + '"><input type="checkbox" id="authConsent"' + (consent ? ' checked' : '') + '>' +
+          '<span><b>(필수)</b> 계정 정보(카카오 회원번호 또는 이메일·닉네임·프로필 사진)를 <b>방 소유 확인과 기기 변경 시 복구</b> 목적으로 수집·이용하는 것에 동의해요. <a href="privacy.html" target="_blank" rel="noopener">처리방침</a></span></label>' +
+        (consent ? '' : '<p class="cs-why">동의에 체크하면 로그인 버튼을 누를 수 있어요.</p>') +
+        '<button type="button" class="btn-primary auth-k" data-a="auth-kakao"' + (consent ? '' : ' disabled') + '>💬 카카오로 로그인</button>' +
+        '<button type="button" class="btn-ghost auth-e" data-a="auth-email-tab"' + (consent ? '' : ' disabled') + '>✉️ 이메일로 로그인·가입</button>';
+      if (a.tab === 'email') {
+        html += '<div class="auth-email">' +
+          '<label class="field"><span class="lab">이메일</span><input id="authEmail" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" value="' + esc(a.email || '') + '"></label>' +
+          '<label class="field"><span class="lab">비밀번호 (8자 이상)</span><input id="authPw" type="password" autocomplete="current-password" placeholder="8자 이상"></label>' +
+          '<button type="button" class="btn-primary" data-a="auth-email-go"' + (consent ? '' : ' disabled') + '>이메일로 계속</button>' +
+          '<div class="footnote" style="text-align:left">처음이면 자동으로 가입돼요. 비밀번호 찾기는 아직 준비 중이라 잊었다면 카카오 로그인을 써 주세요. 이메일 계정과 카카오 계정은 따로 관리돼요.</div>' +
+        '</div>';
+      }
+      html += '<div class="footnote" style="text-align:left">동의하지 않으면 로그인과 새 방 만들기는 쓸 수 없어요. 기존 초대 링크는 로그인 없이 계속 쓸 수 있어요.<br>로그인한 방 소유자만 서버의 보안 규칙(RLS)으로 자기 방을 조회할 수 있어요.</div>';
+    }
+    html += (a.msg ? '<div class="auth-msg" role="alert">' + esc(a.msg) + '</div>' : '') +
+      '</div>';
+    sh.innerHTML = html;
+  }
+  function authSheetSetMsg(msg) { if (App.authSheet) App.authSheet.msg = msg || ''; renderAuthSheet(); }
+
+  /* 내 방 목록(ansim_my_rooms) — 로그인·폰 변경 복구의 진입점 */
+  function refreshMyRooms() {
+    if (!Auth.isLoggedIn()) { App.myRooms = null; return Promise.resolve(); }
+    return Sync.callRpc('ansim_my_rooms', {}, 12000).then(function (rr) {
+      if (rr.ok) {
+        App.myRooms = Array.isArray(rr.data) ? rr.data : [];
+        if (!App.room) render();
+      } else if (rr.status === 404) { App.myRooms = []; }
+    }).catch(function () {});
+  }
+  function reprobe() {
+    if (!Sync.room || Sync.room === DEMO_ROOM) { render(); return; }
+    Sync.probeState = ''; Sync.tokenMismatch = false; Sync.settled = false;
+    Sync.startCloud().then(function () { Sync.settled = true; Sync.changed(); }).catch(function () { Sync.settled = true; render(); });
+  }
+  /* 로그인 성공 뒤 — 시트를 닫고 원래 하려던 일을 이어 갑니다 */
+  async function authAfterLogin() {
+    var a = App.authSheet || {};
+    var next = a.next || '';
+    var room = a.room || Sync.room;
+    App.authSheet = null;
+    App.myRooms = null;
+    try { closeSheet(); } catch (e) {}
+    Auth.broadcast('login');
+    if (next === 'newroom') { createRoom(); return; }
+    if (next === 'claim' && room) { render(); await doClaimRoom(room); return; }
+    toast('로그인했어요 · ' + Auth.label(), 3200);
+    refreshMyRooms();
+    if (Sync.room && Sync.room !== DEMO_ROOM) reprobe(); else render();
+  }
+  async function doClaimRoom(room) {
+    room = room || Sync.room;
+    if (!room || room === DEMO_ROOM) return;
+    var st = App.st || derive(Array.from(Sync.ops.values()));
+    if (roleNow(st) !== 'family' || viewOnly(st)) { toast('가족 링크(방 주인)로 연 화면에서만 계정에 연결할 수 있어요', 4200); return; }
+    if (!Auth.isLoggedIn()) { authSheetOpen({ next: 'claim', room: room }); return; }
+    var tk = App.k || storedToken() || '';
+    toast('계정에 연결하는 중…', 2500);
+    var rr = await Sync.callRpc('ansim_claim_room', { p_room: room, p_token: tk });
+    if (rr.ok) {
+      var d = rr.data || {};
+      if (d && d.ok) {
+        Sync.memberRole = 'owner';
+        toast('이제 내 방이에요 — 폰을 바꿔도 로그인만으로 열 수 있어요', 4500);
+        refreshMyRooms();
+        render();
+        return;
+      }
+      if (d && d.reason === 'already_owned') { toast('이미 다른 가족이 소유자예요 — 그 가족에게 초대를 요청해 주세요 (가족 링크는 그대로 써요)', 5200); return; }
+      toast('연결하지 못했어요 — 잠시 뒤 다시 눌러 주세요', 4000);
+      return;
+    }
+    if (rr.status === 401 || rr.status === 403) { toast('가족 링크(방 주인)로 연 화면에서만 계정에 연결할 수 있어요', 4500); return; }
+    if (rr.status === 404) { toast('서버 업데이트(v7.2 SQL)가 아직 적용되지 않았어요 — 잠시 뒤 다시 시도해 주세요', 5200); return; }
+    toast('연결하지 못했어요 — 인터넷 연결을 확인해 주세요', 4200);
+  }
+  async function doLogout() {
+    await Auth.logout();
+    toast('로그아웃했어요 — 이 폰의 방 열쇠는 그대로 남아 있어요', 4000);
+    if (Sync.room && Sync.room !== DEMO_ROOM) reprobe(); else { App.myRooms = null; render(); }
+  }
+  async function doUnclaim(room) {
+    room = room || Sync.room;
+    if (!room || !Auth.isLoggedIn()) return;
+    var rr = await Sync.callRpc('ansim_leave_room', { p_room: room });
+    if (rr.ok && rr.data && rr.data.ok) {
+      Sync.memberRole = '';
+      toast('계정 연결을 해제했어요 — 방과 기록, 가족 링크는 그대로예요', 4500);
+      refreshMyRooms();
+      render();
+      return;
+    }
+    toast(navigator.onLine ? '연결을 해제하지 못했어요 — 잠시 뒤 다시 눌러 주세요' : '인터넷에 연결된 뒤 다시 눌러 주세요', 4200);
+  }
+  /* 이 기기에서 방 사본·열쇠 지우기 (회원탈퇴 '방 삭제') */
+  function clearLocalRoom(v) {
+    if (!v) return;
+    ['ansimping:' + v, 'ansim:queue:' + v, 'ansim:failed:' + v, 'ansim:cursor:' + v, 'ansim:ktoken:' + v, 'ansim:bio:' + v, 'ansim:unlocked:' + v, 'ansim:consent:room:' + v, 'ansim:big:' + v, 'ansim:ob:' + v, 'ansim:phissued:' + v, 'ansim:phnote:' + v, 'ansim:viewonly:' + v].forEach(lsDel);
+    var lr = lsGet(LAST_ROOM) || '';
+    if (lr.indexOf(v) >= 0) lsDel(LAST_ROOM);
+  }
+
+  /* v7.2 회원탈퇴 — 2단 확인 + 방 처리 선택 (ⓐ 모두 삭제 ⓑ 방은 남기고 연결만 해제) */
+  function openDeleteSheet() {
+    if (!Auth.isLoggedIn()) { authSheetOpen({ next: '' }); return; }
+    App.delSheet = { step: 1, choice: 'delete', msg: '', busy: false };
+    if (document.getElementById('sheet').hidden) App.sheetOpener = document.activeElement;
+    renderDeleteSheet();
+    document.getElementById('sheet').hidden = false;
+  }
+  function ownedRoomsCount() {
+    var n = 0;
+    (Array.isArray(App.myRooms) ? App.myRooms : []).forEach(function (r) { if (r && r.role === 'owner') n++; });
+    return n;
+  }
+  function renderDeleteSheet() {
+    var d = App.delSheet || { step: 1, choice: 'delete' };
+    var sh = document.getElementById('sheet');
+    if (!sh) return;
+    var n = ownedRoomsCount();
+    var html = '<button class="sheet-back" data-a="close-sheet" aria-label="닫기"></button>' +
+      '<div class="sheet-inner auth-sheet" role="dialog" aria-modal="true" aria-label="회원탈퇴">' +
+        '<div class="sheet-head"><h2>회원탈퇴</h2><button class="icon-btn" data-a="close-sheet" aria-label="닫기">✕</button></div>';
+    if (d.step === 1) {
+      html += '<div class="sheet-sub">탈퇴하면 <b>로그인 계정과 카카오 연결</b>이 끊기고 되돌릴 수 없어요. 이 방들의 기록은 어떻게 할까요?</div>' +
+        '<label class="cs-chk' + (d.choice === 'delete' ? ' on' : '') + '"><input type="radio" name="acctRooms" id="acctRoomsDel"' + (d.choice === 'delete' ? ' checked' : '') + '>' +
+          '<span><b>방 데이터도 모두 삭제</b> — 내가 소유한 방 ' + n + '개와 복약 기록이 영구히 사라져요.</span></label>' +
+        '<label class="cs-chk' + (d.choice === 'detach' ? ' on' : '') + '"><input type="radio" name="acctRooms" id="acctRoomsDet"' + (d.choice === 'detach' ? ' checked' : '') + '>' +
+          '<span><b>방은 남기고 내 연결만 해제</b> — 가족 링크를 가진 사람은 계속 볼 수 있어요. 소유자 자리는 비워요.</span></label>' +
+        '<button type="button" class="btn-primary" style="width:100%;min-height:52px;margin-top:12px" data-a="acct-del-next">다음</button>' +
+        '<button type="button" class="btn-ghost" style="width:100%;min-height:48px;margin-top:8px" data-a="close-sheet">취소</button>';
+    } else {
+      html += '<div class="sheet-sub">정말 탈퇴하시겠어요? 아래에 <b>탈퇴</b>라고 적어 주세요.</div>' +
+        '<div class="auth-msg" role="note">' + (d.choice === 'delete'
+          ? '내가 소유한 방 ' + n + '개와 기록이 영구히 지워지고, 카카오 연결이 끊겨요.'
+          : '계정과 카카오 연결은 지워지고, 방과 기록은 가족 링크로 계속 볼 수 있어요.') + '</div>' +
+        '<label class="field"><span class="lab">확인 문구</span><input id="acctDelWord" type="text" autocomplete="off" placeholder="탈퇴"></label>' +
+        '<button type="button" class="btn-danger" style="width:100%;min-height:52px" data-a="acct-del-go"' + (d.busy ? ' disabled' : '') + '>' + (d.busy ? '탈퇴 처리 중…' : '정말 탈퇴합니다') + '</button>' +
+        '<button type="button" class="btn-ghost" style="width:100%;min-height:48px;margin-top:8px" data-a="acct-del-back">뒤로</button>';
+    }
+    html += (d.msg ? '<div class="auth-msg" role="alert">' + esc(d.msg) + '</div>' : '') + '</div>';
+    sh.innerHTML = html;
+  }
+  async function doAccountDelete() {
+    var d = App.delSheet; if (!d || d.busy) return;
+    var inp = document.getElementById('acctDelWord');
+    if (String((inp && inp.value) || '').trim() !== '탈퇴') { d.msg = '"탈퇴"라고 정확히 적어 주세요.'; renderDeleteSheet(); return; }
+    var t = await Auth.fresh();
+    if (!t) { d.msg = '로그인이 풀렸어요 — 다시 로그인해 주세요.'; renderDeleteSheet(); return; }
+    d.busy = true; d.msg = ''; renderDeleteSheet();
+    var res = null, st = 0;
+    try {
+      var r = await fetch(SUPA.url + '/functions/v1/ansim-account-delete', {
+        method: 'POST', headers: { apikey: SUPA.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rooms: d.choice })
+      });
+      st = r.status;
+      res = await r.json().catch(function () { return null; });
+    } catch (e) { st = 0; }
+    d.busy = false;
+    if (!(st === 200 && res && res.ok)) {
+      d.msg = st === 0 ? '인터넷 연결을 확인해 주세요.' : (st === 404 ? '회원탈퇴 기능이 아직 서버에 배포되지 않았어요.' : '탈퇴하지 못했어요 — 잠시 뒤 다시 시도해 주세요.' + (res && res.error ? ' (' + res.error + ')' : ''));
+      renderDeleteSheet();
+      return;
+    }
+    var owned = [];
+    if (d.choice === 'delete') {
+      (Array.isArray(App.myRooms) ? App.myRooms : []).forEach(function (x) { if (x && x.role === 'owner' && x.room) owned.push(String(x.room)); });
+      if (Sync.room && Sync.room !== DEMO_ROOM && owned.indexOf(Sync.room) < 0) owned.push(Sync.room);
+    }
+    Auth.clear();
+    App.myRooms = null;
+    App.delSheet = null;
+    try { closeSheet(); } catch (e2) {}
+    Auth.broadcast('logout');
+    if (d.choice === 'delete') {
+      owned.forEach(function (rm) { clearLocalRoom(rm); });
+      toast('탈퇴했어요 — 계정과 방 기록을 지웠습니다', 5000);
+      if (Sync.room && owned.indexOf(Sync.room) >= 0) { location.href = location.pathname; return; }
+      render();
+      return;
+    }
+    toast('탈퇴했어요 — 방과 기록은 가족 링크로 계속 볼 수 있어요', 5000);
+    if (Sync.room && Sync.room !== DEMO_ROOM) reprobe(); else render();
+  }
+
+  /* 가족 링크로 연 화면 위 띠 — '내 계정에 연결'(이미 연결됐으면 없음) */
+  function authClaimBanner(st) {
+    if (Sync.room === DEMO_ROOM) return '';
+    if (Sync.adapter !== 'supabase') return '';
+    if (roleNow(st) !== 'family' || viewOnly(st)) return '';
+    if (Sync.memberRole === 'owner' || Sync.memberRole === 'guardian') return '';
+    return '<div class="netbar warn auth-band" role="note"><span>🔐 이 방을 내 카카오 계정에 연결하면 폰을 바꾸거나 링크를 잃어도 <b>로그인만으로</b> 열 수 있어요</span>' +
+      '<button type="button" class="nb-b" data-a="auth-claim">' + (Auth.isLoggedIn() ? '내 계정에 연결' : '로그인하고 연결') + '</button></div>';
+  }
+  /* 설정 → 내 계정 (로그인·연결·연결 해제·로그아웃·회원탈퇴) */
+  function authAccountCard(st) {
+    if (Sync.room === DEMO_ROOM) return '';
+    if (!Auth.isLoggedIn()) {
+      return '<div class="card auth-acct"><h3>🔐 보호자 로그인<span class="side">선택</span></h3>' +
+        '<div class="footnote" style="text-align:left;margin:0 0 8px">로그인하면 폰을 바꿔도 내 방을 다시 열 수 있어요. <b>로그인하지 않아도</b> 기존 초대 링크로 그대로 쓸 수 있어요.</div>' +
+        '<button type="button" class="btn-ghost" style="width:100%;min-height:48px" data-a="auth-open">카카오·이메일로 로그인</button></div>';
+    }
+    var mem = Sync.memberRole || '';
+    var memTxt = mem === 'owner' ? '이 방은 내 계정에 연결돼 있어요(방 주인)'
+      : mem === 'guardian' ? '이 방에 가족으로 연결돼 있어요'
+      : mem === 'viewer' ? '이 방에 보기 전용으로 연결돼 있어요'
+      : '이 방은 아직 내 계정에 연결되지 않았어요';
+    return '<div class="card auth-acct"><h3>🔐 내 계정<span class="side">' + esc(Auth.providerLabel()) + '</span></h3>' +
+      '<div class="kv"><span class="k">로그인</span><span class="v">' + esc(Auth.label()) + '</span></div>' +
+      '<div class="kv"><span class="k">이 방</span><span class="v">' + memTxt + '</span></div>' +
+      (roleNow(st) === 'family' && !viewOnly(st) && !mem
+        ? '<button type="button" class="btn-primary" style="width:100%;min-height:48px;margin-top:6px" data-a="auth-claim">이 방을 내 계정에 연결</button>' : '') +
+      (mem ? '<button type="button" class="btn-ghost" style="width:100%;min-height:48px;margin-top:8px" data-a="auth-unclaim">이 방 계정 연결 해제</button>' : '') +
+      '<div class="btn-row" style="margin-top:8px">' +
+        '<button type="button" class="btn-ghost" data-a="auth-logout">로그아웃</button>' +
+        '<button type="button" class="btn-ghost" data-a="acct-delete">회원탈퇴</button>' +
+      '</div>' +
+      '<div class="footnote" style="text-align:left">로그아웃하면 이 폰의 로그인만 풀려요(방 열쇠는 그대로). 회원탈퇴는 되돌릴 수 없어요.</div></div>';
+  }
+  /* 첫 화면 — 로그인한 보호자의 방 목록(ansim_my_rooms) */
+  function accountRoomsHtml() {
+    if (!Auth.isLoggedIn()) return '';
+    var list = Array.isArray(App.myRooms) ? App.myRooms : [];
+    var html = '<div class="myrooms acc-rooms"><div class="mr-h">👤 ' + esc(Auth.label()) + ' 님의 방 ' + list.length + '개</div>';
+    if (!list.length) html += '<div class="mr-tip">계정에 연결된 방이 아직 없어요. 가족 링크로 연 방에서 [내 계정에 연결]을 누르거나 새로 시작해 주세요.</div>';
+    list.slice(0, 8).forEach(function (r) {
+      var rm = String((r && r.room) || '');
+      var nm = String((r && r.name) || '');
+      html += '<div class="mr-row"><button type="button" class="mr-open" data-a="open-acct-room" data-v="' + esc(rm) + '">' +
+        '<b>' + esc(nm ? nm + ' 어르신' : '방 ' + rm.slice(0, 4)) + '</b><span>방 ' + esc(rm) + (r && r.role === 'owner' ? ' · 내가 만든 방' : '') + '</span></button></div>';
+    });
+    html += '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn-ghost" data-a="auth-logout">로그아웃</button></div></div>';
+    return html;
+  }
+  /* v7.2 ?ref= 확장 — share(v/c) · blog · qr(약국·포스터·A5) */
+  function refKindOf(ref) {
+    var r = String(ref || '');
+    if (r === 'share-v') return 'v';
+    if (r === 'share-c') return 'c';
+    if (/^blog/i.test(r)) return 'blog';
+    if (/^(qr|pharmacy|poster|a5)/i.test(r)) return 'qr';
+    return '';
+  }
+  function refEventOpen(k) { return k === 'v' ? 'share_v_open' : k === 'c' ? 'share_c_open' : k ? k + '_open' : ''; }
+  function refEventRoom(k) { return k === 'v' ? 'share_v_room' : k === 'c' ? 'share_c_room' : k ? k + '_room' : ''; }
 
   /* ---------------- 렌더 ---------------- */
   function updateSyncChip() {
@@ -3948,7 +4460,7 @@
       '<div class="landing">' +
         '<div class="logo">💊</div>' +
         '<h1>안심핑</h1>' +
-        '<p class="sub">오늘 부모님 약, 드셨는지<br><b>멀리서도 한눈에</b> 확인하세요.<br><small class="land-sub2">약이 떨어지기 전에 · 밤에는 조용히 알려 드려요</small></p>' +
+        '<p class="sub">오늘 부모님 약, 드셨는지<br><b>멀리서도 한눈에</b> 확인하세요.<br><small class="land-sub2">남은 약이 7일분이면 화면에 표시 · 밤 10시~아침 7시 가족 폰은 조용히</small></p>' +
         (last ? '<button class="btn-primary land-main" data-a="open-last">마지막으로 열었던 방 열기' + (lastNm ? ' · ' + esc(lastNm) : '') + '</button>' : '') +
         /* v7.0.8 첫 방문 — '가입 없이 체험해 보기'를 맨 앞 큰 버튼으로 (묻혀서 새로 시작하기만 보이던 것) */
         (last
@@ -3958,7 +4470,9 @@
             '<div class="land-demo-note">예시 화면(김순자 어르신)을 30초만 둘러보세요 · 가입·설치 없이 바로 열려요</div>' +
             '<button class="btn-ghost land-new" data-a="newroom">내 부모님 방 새로 시작하기</button>') +
         landingRooms() +
-        '<p class="hint">앱 설치·회원가입 없이 <b>카톡 링크 하나</b>로 열립니다.</p>' +
+        accountRoomsHtml() +
+        (Auth.isLoggedIn() ? '' : '<button type="button" class="btn-ghost land-login" data-a="auth-open">🔐 보호자 로그인 (선택)</button>') +
+        '<p class="hint">어르신·요양보호사는 <b>가입 없이 카톡 링크</b>로 열려요.<br>보호자는 <b>로그인</b>해 두면 폰을 바꿔도 내 방을 다시 열 수 있어요.</p>' +
         /* v6.5 자녀 T22 어르신이 첫 화면에 들어왔을 때 — v7.1.3 접기 위로(어르신이 스크롤 없이 보도록) */
         '<p class="land-senior">👵 어르신이시라면 가족에게 받은 <b>링크를 다시 눌러</b> 주세요.</p>' +
         /* v7.1.4 면책 안내를 접기 아래(작은 회색)에서 큰 버튼·어르신 안내 바로 아래로 — 잘 보이게 */
@@ -6628,7 +7142,7 @@
   /* ---- 자녀 화면 (v3.2: 탭 4개 / v3.3: 날짜 이동) ---- */
   function renderFamily(st) {
     var day = App.tab === 'today' ? curDay() : dayKey();
-    var html = topbar() + demoBar() + demoBanner() + elderHead(st, '자녀 보기', day) + pauseBand(st) + srShareNoBand(st) + targetBar(st) + tabsBar() + bioTipBanner(st) + newRoomCard(st) + (App.tab === 'today' ? onboardCard(st) : '') + deviceGuideBanner(st) + viewOnlyBanner(st);
+    var html = topbar() + authClaimBanner(st) + demoBar() + demoBanner() + elderHead(st, '자녀 보기', day) + pauseBand(st) + srShareNoBand(st) + targetBar(st) + tabsBar() + bioTipBanner(st) + newRoomCard(st) + (App.tab === 'today' ? onboardCard(st) : '') + deviceGuideBanner(st) + viewOnlyBanner(st);
     if (App.tab === 'stats') html += statsTab(st);
     else if (App.tab === 'sched') html += schedTab(st);
     else if (App.tab === 'settings') html += settingsTab(st);
@@ -8575,6 +9089,8 @@
         return '<button type="button" class="sn-chip" data-a="set-jump" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</nav>';
 
+    html += authAccountCard(st);   /* v7.2 로그인·내 계정·연결 해제·로그아웃·회원탈퇴 — 접기 밖 맨 위에 */
+
     /* v7.0.2 첫 주에 꼭 필요한 3가지(성함 · 약 시간 · 알림 켜기)만 펼쳐 두고, 나머지는 [⚙️ 고급 설정] 하나로 접습니다.
        설정이 화면 12장 넘게 이어져 성함·알림을 찾지 못하던 문제 */
     html += setGroup('med', '✅ 기본 설정', '성함 · 약 시간 · 알림 — 처음엔 이것만 하면 돼요');
@@ -8829,6 +9345,7 @@
       [['med', '📋 가족이 정한 것'], ['noti', '🔔 알림'], ['dev', '📱 이 기기'], ['data', '📁 백업·정리']].map(function (x) {
         return '<button type="button" class="sn-chip" data-a="set-jump" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</nav>';
+    html += authAccountCard(st);   /* v7.2 내 계정 */
     html += '<div class="card"><h3>👩‍⚕️ 요양보호사 이름</h3>' +
       '<label class="field" style="margin-bottom:8px"><span class="lab">이름 (선택 — 감사 문구·근무 일지에 쓰여요)</span>' +
       '<input id="cgName" type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="예: 이정희" value="' + esc(cfg.caregiverName || '') + '"></label>' +
@@ -8871,7 +9388,7 @@
     if ((cfg.prn || []).some(function (p) { return p.on; })) feats.push('필요시 약');
     if (vit.on) feats.push('혈압·혈당 일지');
     if (pauseOf(cfg).on) feats.push('쉬는 기간');
-    var html = '<div class="card cg-ro view-ro"><h3>📋 방 설정<span class="side">보기 전용</span></h3>' +
+    var html = authAccountCard(st) + '<div class="card cg-ro view-ro"><h3>📋 방 설정<span class="side">보기 전용</span></h3>' +
       kv('어르신', cfg.elder ? esc(whoOf(st)) : '아직 없음') +
       kv('약 시간', slotsOn.length ? slotsOn.map(function (s) { return s.ico + ' ' + s.label + ' ' + esc(slotClock(cfg, s.id)); }).join('<br>') : '없음') +
       kv('켜진 기능', feats.length ? feats.join(' · ') : '기본 기록만') +
@@ -11097,6 +11614,7 @@
         render();
         return;
       }
+      if (!Auth.isLoggedIn()) { authSheetOpen({ next: 'newroom' }); return; }   /* v7.2 새 방 만들기는 보호자 로그인 필수 */
       createRoom();
       return;
     }
@@ -11179,9 +11697,13 @@
     }
     if (a === 'open-browser') {
       /* v4.9 인앱 브라우저 → 크롬/사파리. 열쇠는 이 기기의 localStorage에 있으므로,
-         주소에 열쇠를 붙여 새 브라우저에서도 같은 화면이 열리게 합니다. */
+         주소에 열쇠를 붙여 새 브라우저에서도 같은 화면이 열리게 합니다.
+         v7.2 카카오톡은 openExternal 스킴으로 바로 바깥 브라우저를 부릅니다. */
       var bUrl = location.origin + location.pathname + (Sync.room ? '?room=' + encodeURIComponent(Sync.room) : '') +
         ((App.k || storedToken()) ? '#k=' + encodeURIComponent(App.k || storedToken()) : '');
+      if (/KAKAOTALK/i.test(navigator.userAgent)) {
+        try { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(bUrl); return; } catch (eKt) {}
+      }
       if (/Android/i.test(navigator.userAgent)) {
         try {
           location.href = 'intent://' + bUrl.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
@@ -11453,11 +11975,76 @@
     if (a === 'newroom-tip-done') { App.nrTipArm = 0; lsDel('ansim:newroom:' + Sync.room); toast('보관하셨군요. 설정 → 링크·보안에서 언제든 다시 볼 수 있어요'); render(); return; }
     if (a === 'cs-ok') {
       if (!(App.consentChk.a && App.consentChk.b)) return;
-      if (!App.room) { App.consentOpen = false; createRoom(); return; }
+      if (!App.room) {
+        App.consentOpen = false;
+        App.consentFrom = '';
+        if (!Auth.isLoggedIn()) { authSheetOpen({ next: 'newroom' }); return; }   /* v7.2 동의 다음은 로그인 → 새 방 */
+        createRoom();
+        return;
+      }
       recordConsent(st, viewOnly(st) ? { by: 'link' } : null);
       App.consentOpen = false;
       App.consentFrom = '';
       render();
+      return;
+    }
+    /* ---------------- v7.2 보호자 로그인·계정 동작 ---------------- */
+    if (a === 'auth-open') { authSheetOpen({ next: '' }); return; }
+    if (a === 'auth-ext') { openExternalBrowser(location.origin + location.pathname + '?login=1'); return; }
+    if (a === 'auth-try-inapp') { App.authTryInApp = true; renderAuthSheet(); return; }
+    if (a === 'auth-email-tab') {
+      if (!App.authConsent) { authSheetSetMsg('아래 동의에 체크해 주세요.'); return; }
+      authSheetCollect();
+      if (App.authSheet) { App.authSheet.tab = 'email'; App.authSheet.msg = ''; }
+      renderAuthSheet();
+      return;
+    }
+    if (a === 'auth-kakao') {
+      if (!App.authConsent) { authSheetSetMsg('아래 동의에 체크해 주세요.'); return; }
+      if (App.authSheet && App.authSheet.busy) return;
+      var nxk = authNextUrl((App.authSheet && App.authSheet.next) || '', (App.authSheet && App.authSheet.room) || '');
+      if (App.authSheet) App.authSheet.busy = true;
+      authSheetSetMsg('카카오 로그인 화면으로 이동해요…');
+      Auth.startKakao(nxk).then(function (okS) { if (!okS && App.authSheet) { App.authSheet.busy = false; renderAuthSheet(); } });
+      return;
+    }
+    if (a === 'auth-email-go') {
+      if (!App.authConsent) { authSheetSetMsg('아래 동의에 체크해 주세요.'); return; }
+      if (App.authSheet && App.authSheet.busy) return;
+      var ae = document.getElementById('authEmail'), ap = document.getElementById('authPw');
+      var em = String((ae && ae.value) || '').trim(), pw = String((ap && ap.value) || '');
+      if (App.authSheet) { App.authSheet.busy = true; App.authSheet.email = em; App.authSheet.msg = '확인하는 중…'; }
+      renderAuthSheet();
+      Auth.signInEmail(em, pw).then(function (r) {
+        if (!App.authSheet) return;
+        App.authSheet.busy = false;
+        if (r && r.ok) { authAfterLogin(); return; }
+        App.authSheet.tab = 'email';
+        App.authSheet.msg = (r && r.msg) || '로그인하지 못했어요.';
+        renderAuthSheet();
+      });
+      return;
+    }
+    if (a === 'auth-claim') { doClaimRoom(Sync.room); return; }
+    if (a === 'auth-logout') { doLogout(); return; }
+    if (a === 'auth-unclaim') {
+      askConfirm('이 방에서 내 계정 연결을 해제할까요?\n방과 기록, 가족 링크는 그대로 남아요.', '연결 해제', function () { doUnclaim(Sync.room); });
+      return;
+    }
+    if (a === 'acct-delete') { openDeleteSheet(); return; }
+    if (a === 'acct-del-next') {
+      if (!App.delSheet) return;
+      var rd1 = document.getElementById('acctRoomsDel'), rd2 = document.getElementById('acctRoomsDet');
+      App.delSheet.choice = (rd2 && rd2.checked) ? 'detach' : (rd1 && rd1.checked ? 'delete' : App.delSheet.choice);
+      App.delSheet.step = 2; App.delSheet.msg = '';
+      renderDeleteSheet();
+      return;
+    }
+    if (a === 'acct-del-back') { if (App.delSheet) { App.delSheet.step = 1; App.delSheet.msg = ''; renderDeleteSheet(); } return; }
+    if (a === 'acct-del-go') { doAccountDelete(); return; }
+    if (a === 'open-acct-room') {
+      if (!v) return;
+      location.href = location.pathname + '?room=' + encodeURIComponent(v);
       return;
     }
     /* v7.0 보기 전용 — 화면을 막지 않는 아래 띠의 [확인했어요] */
@@ -13707,6 +14294,18 @@
       if (lab && lab.classList) lab.classList.toggle('on', !!el.checked);
       return;
     }
+    /* v7.2 로그인 시트 — 계정 정보 수집 동의 체크(로그인 버튼과 분리) */
+    if (el.id === 'authConsent') {
+      authSheetCollect();
+      App.authConsent = !!el.checked;
+      renderAuthSheet();
+      return;
+    }
+    /* v7.2 회원탈퇴 시트 — 방 처리 라디오 */
+    if (el.id === 'acctRoomsDel' || el.id === 'acctRoomsDet') {
+      if (App.delSheet) { App.delSheet.choice = el.id === 'acctRoomsDet' ? 'detach' : 'delete'; renderDeleteSheet(); }
+      return;
+    }
     /* v6.4 1:1 오류 문의 사진 — 골라 넣으면 바로 줄여서 보관(최대 2장) */
     if (el.id === 'supPhoto') {
       var sfile = el.files && el.files[0];
@@ -14346,12 +14945,12 @@
         '<button type="button" class="btn-ghost" data-a="share-hide" data-v="c">숨기기</button>' +
       '</div></div>';
   }
-  /* 첫 화면을 share-* 로 열었으면 하루 한 번 익명으로 셉니다 */
+  /* 첫 화면을 share-* · blog · qr 로 열었으면 7일 안에 만든 방을 익명으로 셉니다 */
   function shareRefKind() {
     var r = String(lsGet('ansim:ref') || '');
     var at = Number(lsGet('ansim:refat') || 0);
-    if (!/^share-[vc]$/.test(r) || !at || Date.now() - at > 7 * 86400000) return '';
-    return r.slice(-1);
+    if (!at || Date.now() - at > 7 * 86400000) return '';
+    return refKindOf(r);
   }
 
   /* ---- 10) 인수인계 '지난번 메모' (기억하기) ---- */
@@ -15384,14 +15983,32 @@
         location.replace(location.pathname + last);
         return;
       }
+      /* v7.2 로그인 복귀(?authnew=1 · ?authback=1) — 주소에서 파라미터를 지우고 이어서 처리 */
+      var backAuth = q.get('authnew') === '1' || q.get('authback') === '1' || q.get('login') === '1';
+      if (backAuth) {
+        try {
+          var uB = new URL(location.href);
+          ['authnew', 'authback', 'login'].forEach(function (pk) { uB.searchParams.delete(pk); });
+          history.replaceState(null, '', uB.pathname + (uB.search ? uB.search : '') + (uB.hash || ''));
+        } catch (eB) {}
+      }
       render();
       track('landing_view', true, true);
       if (q.get('src') === 'kit') track('kit_scan', true, true);   /* v4.8 약국 인쇄물 QR로 들어옴 */
-      /* v6.7 공유 장치로 들어옴 (관리자 화면에서만 보는 익명 건수) */
-      var shq = String(q.get('ref') || '');
-      if (shq === 'share-v' || shq === 'share-c') track('share_' + shq.slice(-1) + '_open', true, true);
+      /* v7.2 공유·블로그·QR 로 들어옴 (관리자 화면에서만 보는 익명 건수 — 방 번호·이름 없음) */
+      var shq = String(q.get('ref') || q.get('from') || q.get('src') || '');
+      var shk0 = refKindOf(shq);
+      if (shk0) track(refEventOpen(shk0), true, true);
       /* v6.4 도움말·처리방침의 [1:1 오류 문의] 링크 — 방 없이도 문의 창을 열어 줍니다 */
       if (q.get('support') === '1') setTimeout(function () { openSupportSheet(); }, 400);
+      if (Auth.isLoggedIn()) refreshMyRooms();
+      if (q.get('authnew') === '1' && Auth.isLoggedIn()) {
+        /* 카카오 로그인을 마치고 돌아옴 — 동의가 있으면 바로 새 방, 없으면 동의 화면 */
+        if (consentOk('')) createRoom();
+        else { App.consentFrom = 'new'; App.consentChk = { a: false, b: false }; App.consentOpen = true; render(); }
+        return;
+      }
+      if (q.get('login') === '1') setTimeout(function () { authSheetOpen({ next: '' }); }, 200);
       return;
     }
     /* v4.8 첫 화면의 [체험해 보기]를 누른 수 — **v4.9**: 데모 화면은 서버와 전혀 주고받지 않도록
@@ -15406,6 +16023,36 @@
     } catch (e) {}
 
     Sync.start(App.room);
+    /* v7.2 로그인 관련 주소 파라미터 정리 + 이어서 처리 */
+    if (q.get('authclaim') === '1' || q.get('authback') === '1') {
+      try {
+        var uAr = new URL(location.href);
+        uAr.searchParams.delete('authclaim'); uAr.searchParams.delete('authback');
+        history.replaceState(null, '', uAr.pathname + (uAr.search ? uAr.search : '') + (uAr.hash || ''));
+      } catch (eAr) {}
+    }
+    if (Auth.isLoggedIn()) refreshMyRooms();
+    if (q.get('authclaim') === '1' && Auth.isLoggedIn()) {
+      /* 가족 링크로 연 방에서 로그인하고 돌아옴 — 계정 연결을 이어서 */
+      var acTries = 0;
+      var acTry = function () {
+        acTries++;
+        if (Sync.settled && App.st && roleNow(App.st) === 'family') { doClaimRoom(Sync.room); return; }
+        if (acTries < 20) setTimeout(acTry, 500);
+      };
+      setTimeout(acTry, 400);
+    }
+    /* v7.2 다른 탭의 로그인·로그아웃을 따라갑니다 */
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        var bcAuth = new BroadcastChannel('ansim-auth');
+        bcAuth.onmessage = function (ev) {
+          var ty = ev && ev.data && ev.data.type;
+          if (ty === 'login') { refreshMyRooms(); if (Sync.room && Sync.room !== DEMO_ROOM) reprobe(); else render(); }
+          else if (ty === 'logout') { App.myRooms = null; if (Sync.room && Sync.room !== DEMO_ROOM) reprobe(); else render(); }
+        };
+      }
+    } catch (eBc) {}
     /* v6.5 방 주소에 ?support=1 이 있으면 — 방 화면이 다 그려진 뒤(동의·잠금 화면이 아닐 때) 문의 창을 엽니다 */
     if (q.get('support') === '1') {
       var supTries = 0;
@@ -15532,6 +16179,6 @@
   else boot();
 
   /* v7.1.0 점검용 — 약포지 계산 함수를 밖에서 단위 테스트할 수 있게 함께 내보냅니다 (화면 동작과 무관) */
-  window.__ansim = { Sync: Sync, App: App, render: render,
+  window.__ansim = { Sync: Sync, App: App, render: render, Auth: Auth, refKindOf: refKindOf, memberMode: memberMode,
     pouchTrack: pouchTrack, pouchTomorrow: pouchTomorrow, pouchPlanToday: pouchPlanToday, pouchCfg: pouchCfg };
 })();

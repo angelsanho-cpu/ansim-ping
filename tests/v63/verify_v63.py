@@ -82,7 +82,7 @@ has('9. 한국어 음성 확인·안내', app, 'function koVoiceOk', '한국어 
 has('10. 스위치 44px 터치 영역', css, '.switch::before{content:"";position:absolute;inset:-6px -4px}')
 has('11. 다크 모드 보정 블록', css, 'v6.3 다크 모드', 'body.dark .tabs{background:#182335}', 'body.dark .chipbtn.on')
 has('12. 인쇄 키트 오프라인 안내', 'print-kit.html', '인터넷이 끊겨도 인쇄할 수 있어요')
-has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=130'")
+has('12. 서비스 워커가 인쇄 키트 캐시', 'sw.js', "'./print-kit.html'", "'./print-kit.js?v=131'")
 has('13. 약포지 번호(자녀 화면)', app, '지금 드실 약포지는')
 has('15. 보기 열쇠 만들기 버튼', app, 'view-key-make')
 has('15. 보기 화면 서버 차단 안내', app, '서버에서도 바꿀 수 없게 막혀 있어요')
@@ -92,12 +92,12 @@ has('18. 꺼짐 표시 다크 대응(app)', app, 'class="v-off"')
 has('18. 꺼짐 표시 다크 대응(css)', css, '.v-off{color:var(--muted)')
 
 # ---------- 버전·캐시 ----------
-has('버전 v7.1', app, "var BUILD = 'v7.1.6';", "var BUILD_AT = '2026-12-23';")
-has('정책 판 갱신', app, "var POLICY_VER = '2026-12-11';")
+has('버전 v7.1', app, "var BUILD = 'v7.2.0';", "var BUILD_AT = '2026-12-26';")
+has('정책 판 갱신', app, "var POLICY_VER = '2026-12-26';")
 for f in ['index.html', 'sw.js', 'print-kit.html']:
-    has(f'{f}: 정적 자원 v=130', f, '?v=130')
+    has(f'{f}: 정적 자원 v=131', f, '?v=131')
 hasnot('남은 v=114 없음', 'index.html', '?v=114')
-has('서비스 워커 캐시 v714-1', 'sw.js', "var CACHE = 'ansim-v716-1';")
+has('서비스 워커 캐시 v714-1', 'sw.js', "var CACHE = 'ansim-v720-1';")
 has('v7.0.7 지금 시각 기준 다음 복용 약 우선 노출', app, 'function doseOrderNow(', 'function doseNowLabel(', "class=\"dose-nx\"")
 has('v7.0.7 우선 노출 스타일', css, '.dose .dose-nx{', '.slot-line.nx{')
 has('v7.0.3 서비스워커 일시적 오류 때 캐시 앱', 'sw.js', 'res.status >= 500 || res.status === 408 || res.status === 429')
@@ -135,9 +135,9 @@ has('v6.6 앱 안 확인창 (confirm 0)', app, 'function askConfirm(msg, okLabel
 checks.append(('v6.6 window.confirm 0곳', 'window.confirm(' not in read(app), ''))
 has('v6.6 방 등록 실패·혼자 써요·혈압 질문', app, 'function roomNotOnServer()', "if (a === 'room-retry')", "if (a === 'solo-toggle')", 'function vitalsAskCard(st)', "this.serverMode === 'view' || (App && App.mode === 'view')")
 has('v6.6 스타일', css, '.askbox{', '.famlink-card.reg-fail', '.solo-card.on', '.vask .vask-t')
-has('v6.7 공유 장치 V1·V2·V5', app, 'function viewShareFoot(st)', 'function careShareCard(st)', "if (a === 'share-hide')", "if (a === 'share-app')", "track('share_' + shk + '_room', false, true)")
+has('v6.7 공유 장치 V1·V2·V5', app, 'function viewShareFoot(st)', 'function careShareCard(st)', "if (a === 'share-hide')", "if (a === 'share-app')", "track(refEventRoom(shk), false, true)")
 # ---------- v6.7.1 ----------
-has('v6.7.1 방 등록 결과 확인', app, 'var cr = await this.callRpc(\'ansim_create_room\'', 'this.roomExists = !!cr.ok;', 'var cr2 = await this.callRpc(\'ansim_create_room\'', 'this.roomExists = !!cr2.ok;')
+has('v6.7.1 방 등록 결과 확인', app, 'var cr = await this.createRoomRpc(this.room, keys)', 'this.roomExists = !!cr.ok;', 'var cr2 = await this.createRoomRpc(this.room, keys)', 'this.roomExists = !!cr2.ok;', 'ansim_create_room_owned')
 has('v6.7.1 등록 시도 기록·경고 조건', app, 'lastCreate: null', 'if (Sync.lastCreate && !Sync.lastCreate.ok) return true;')
 has('v6.7.1 복구 코드 [닫기] 한 번에 접힘', app, "if (a === 'newroom-tip-off') {\n      /* v6.7.1", "lsSet('ansim:newroom:' + Sync.room, 'min'); render(); return;")
 has('v6.7.1 기존 요양보호사 링크 끊기 버튼', app, "data-a=\"solo-cutcare\"", "if (a === 'solo-cutcare')", 'async function cutCareLink(st)')
@@ -178,7 +178,7 @@ has('v6.8.3 하루는 서울 시간 (해외 가족)', app, 'd = d || kNow();')
 hasnot('v6.8.3 기기 날짜로 기록 날짜 계산 없음', app, 'dayKey(new Date(')
 has('v6.8 띠 스타일', css, '.a2hs{', '.a2hs-sp{')
 hasnot('v6.7 외부 글꼴 서버 없음', 'index.html', 'cdn.jsdelivr', 'fonts.googleapis')
-has('v7.0.1 처리방침 판 표기', 'privacy.html', 'v7.0.1', '2026-12-11 시행', '동의한 사람 기록')
+has('v7.0.1 처리방침 판 표기', 'privacy.html', 'v7.2.0', '2026-12-26 시행', '동의한 사람 기록')
 
 # ---------- 조사·오타 전수 (리터럴 문장) ----------
 def has_final(ch):

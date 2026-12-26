@@ -49,7 +49,7 @@ def stub(ctx, create_status=200, created=None):
                'ansim_invite_state': {'exp': '', 'expired': False},
                'ansim_cron_status': {'ok': True, 'version': 'v6', 'last': ''},
                'ansim_support_send': {'ok': True, 'id': 't', 'code': 'A'}, 'ansim_support_list': {'items': [], 'code': 'A'}}
-        if fn == 'ansim_create_room':
+        if fn in ('ansim_create_room', 'ansim_create_room_owned'):
             if create_status != 200:
                 return route.fulfill(status=create_status, content_type='application/json', body='{"message":"boom"}')
             st['created'] = True
@@ -112,9 +112,12 @@ with sync_playwright() as p:
             fails.append(('보기전용 %d' % w, 'JS오류', errs[:4]))
         c.close()
 
-    # 새 방 등록 실패 → 경고 · 다시 등록 성공
+    # 새 방 등록 실패 → 경고 · 다시 등록 성공 (v7.2: 새 방은 보호자 로그인 후 ansim_create_room_owned)
     c = b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', locale='ko-KR')
     stub(c, create_status=500, created=False)
+    c.add_init_script(script="try{localStorage.setItem('ansim:consent:v1',String(Date.now()));"
+                      "localStorage.setItem('ansim:auth',JSON.stringify({access_token:'at-qa',refresh_token:'rt-qa',"
+                      "expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'u-qa',email:'qa@example.com',provider:'email'}}));}catch(e){}")
     pg = c.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(BASE + '/index.html', wait_until='load'); pg.wait_for_timeout(800)
