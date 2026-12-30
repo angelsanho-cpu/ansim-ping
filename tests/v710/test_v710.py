@@ -208,23 +208,23 @@ def main():
     idx = read('index.html')
     pk = read('print-kit.html')
     rdm = read('README.md')
-    check('app.js BUILD v7.2.0', "var BUILD = 'v7.2.3';" in app)
+    check('app.js BUILD v7.2.0', "var BUILD = 'v7.2.4';" in app)
     check('app.js BUILD_AT', "var BUILD_AT = '2026-12-31';" in app)
-    check('sw.js CACHE ansim-v723-1', "var CACHE = 'ansim-v723-1';" in sw)
+    check('sw.js CACHE ansim-v724-1', "var CACHE = 'ansim-v724-1';" in sw)
     check('sw.js 변경 이력에 v7.1.0', '- v7.1.0:' in sw)
     assets_txt = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=134', './style.css?v=134', './boot.js?v=134', './print-kit.js?v=134'):
+    for f in ('./app.js?v=135', './style.css?v=135', './boot.js?v=135', './print-kit.js?v=135'):
         check('sw.js 자산 목록 %s' % f, f in assets_txt)
     check('sw.js 자산 목록에 옛 v=121 없음', 'v=121' not in assets_txt, assets_txt[:160])
     for tag, txt in (('index.html', idx), ('print-kit.html', pk), ('sw.js', assets_txt)):
-        check('%s: 정적 자원 v=134' % tag, '?v=134' in txt and '?v=124' not in txt, txt[:120])
+        check('%s: 정적 자원 v=135' % tag, '?v=135' in txt and '?v=124' not in txt, txt[:120])
     # 자산 파일이 실제로 있는지
     for rel in ('app.js', 'style.css', 'boot.js', 'print-kit.js', 'print-kit.html', 'privacy.html',
                 'help.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
                 'icon-512-maskable.png', 'invite/index.html', 'invite/go.js'):
         check('자산 파일 존재: ' + rel, os.path.exists(os.path.join(ROOT, rel)))
-    check('README: v=134 · ansim-v723-1 · v7.1.2',
-          'v=134' in rdm and 'ansim-v723-1' in rdm and 'v7.1.2' in rdm)
+    check('README: v=135 · ansim-v724-1 · v7.1.2',
+          'v=135' in rdm and 'ansim-v724-1' in rdm and 'v7.1.2' in rdm)
     check('docs/V710_CHANGES.md 있음', os.path.exists(os.path.join(ROOT, 'docs/V710_CHANGES.md')))
     check('데모 표시 키 v710', "var DEMO_LOCAL_MARK = 'ansim:demo-local:v721';" in app)
     check('pouchPlanToday 정의', 'function pouchPlanToday(st)' in app)
@@ -316,7 +316,8 @@ def main():
         check('요양보호사 16시: 저녁 타일 09/60 · 예정', td.get('저녁', '').startswith('09/60') and '예정' in td.get('저녁', ''), td)
         check('요양보호사 16시: 취침전 타일 10/60 · 예정', td.get('취침전', '').startswith('10/60') and '예정' in td.get('취침전', ''), td)
         hero = pg.evaluate("() => (document.querySelector('#app .pouch-hero .ph-lab')||{}).textContent || ''")
-        check('요양보호사 16시: 약포지 카드는 지금 드실 번호', hero == '지금 드실 약포지', hero)
+        when = pg.evaluate("() => (document.querySelector('#app .pouch-hero .ph-when')||{}).textContent || ''")
+        check('요양보호사 16시(저녁 전): 약포지 카드 다음 약포지 + 저녁 19:00', hero.startswith('다음 약포지') and when == '저녁 19:00', (hero, when))
         check('요양보호사 화면 JS 오류 없음', not errs, errs[:2])
         c.close()
 
@@ -477,7 +478,7 @@ def main():
         pg.wait_for_timeout(600)
         pg.evaluate("""() => new Promise(res => {
           let n = 0;
-          ['sw.js?v=134', 'print-kit.js?v=134'].forEach(src => {
+          ['sw.js?v=135', 'print-kit.js?v=135'].forEach(src => {
             const s = document.createElement('script');
             s.src = src;
             s.onload = s.onerror = () => { if (++n === 2) res(true); };

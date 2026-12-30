@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.2.3';
+  var BUILD = 'v7.2.4';
   var BUILD_AT = '2026-12-31';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
@@ -4777,10 +4777,25 @@
       '</div>';
     }
     /* v7.0.8 오늘 약을 다 기록했으면 '지금 드실' 대신 '내일 첫 약포지' — 오늘 남은 포까지 세어 안내 */
-    var tmP = pouchTodayDone(st) ? pouchTomorrow(st) : null;
+    var todayDone = pouchTodayDone(st);
+    var tmP = todayDone ? pouchTomorrow(st) : null;
+    /* v7.2.4 P1 안전카피 — 약 드실 시간대(칸 시각 30분 전부터)가 아니면 '지금 드실' 대신
+       '다음 약포지'로 안내하고 다음 약 시각을 제목 옆에 붙입니다. 지금 드실 약(시각이 된
+       아직 안 드신 칸)이 있을 때만 '지금 드실 약포지'입니다. */
+    var tdT = st.days[dayKey()] || emptyDay();
+    var pendT = activeSlots(st.cfg, dayKey()).filter(function (s) { return !tdT.slots[s.id]; });
+    var nowMT = nowMins();
+    var dueNow = pendT.some(function (s) { return slotStartMin(st.cfg, s.id) - 30 <= nowMT; });
+    var labT = todayDone ? (tmP ? '내일 첫 약포지' : '약포지') : (dueNow ? '지금 드실 약포지' : '다음 약포지');
+    var whenT = '';
+    if (!todayDone && !dueNow) {
+      var nxT = null;
+      pendT.forEach(function (s) { if (!nxT || slotStartMin(st.cfg, s.id) < slotStartMin(st.cfg, nxT.id)) nxT = s; });
+      if (nxT) whenT = '<span class="ph-when">' + esc(nxT.label) + ' ' + slotClock(st.cfg, nxT.id) + '</span>';
+    }
     var num = tmP || tr.next;
     return '<div class="pouch-hero">' +
-      '<div class="ph-lab">' + (tmP ? '내일 첫 약포지' : '지금 드실 약포지') + '</div>' +
+      '<div class="ph-lab">' + labT + whenT + '</div>' +
       '<div class="ph-num">' + padTo(num, p.total) + '<span class="ph-sl">/ ' + p.total + '</span></div>' +
       '<div class="ph-sub">약포지에 인쇄된 번호와 같은 번호입니다</div>' +
       (p.pack !== 'none' ? '<div class="ph-pack">' + esc(pouchPackLabel(p.pack)) + '</div>' : '') +

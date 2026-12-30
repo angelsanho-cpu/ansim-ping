@@ -100,9 +100,9 @@ def main():
     sw = read('sw.js')
     idx = read('index.html')
     # ---------- 정적 ----------
-    check('SW CACHE ansim-v723-1', "var CACHE = 'ansim-v723-1';" in sw)
+    check('SW CACHE ansim-v724-1', "var CACHE = 'ansim-v724-1';" in sw)
     check('SW 변경 이력 v7.2.1', '- v7.2.1:' in sw)
-    check('index ?v=134 ×3', idx.count('?v=134') == 3 and '?v=131' not in idx)
+    check('index ?v=135 ×3', idx.count('?v=135') == 3 and '?v=131' not in idx)
 
     with sync_playwright() as p:
         b = p.chromium.launch()
@@ -110,7 +110,7 @@ def main():
         pg.goto(BASE + '/index.html', wait_until='load')
         pg.wait_for_timeout(1400)
         ver = pg.text_content('.land-ver') or ''
-        check('화면 아래 버전 v7.2.1 · 2026-12-30', 'v7.2.3' in ver and '2026-12-31' in ver, ver)
+        check('화면 아래 버전 v7.2.1 · 2026-12-30', 'v7.2.4' in ver and '2026-12-31' in ver, ver)
         c.close()
 
         for tz in TZS:
