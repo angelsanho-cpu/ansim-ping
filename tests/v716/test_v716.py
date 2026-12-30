@@ -128,12 +128,12 @@ def joined(s):
 def main():
     # ---------- 정적: 버전 ----------
     sw, idx, pk, rdm = read('sw.js'), read('index.html'), read('print-kit.html'), read('README.md')
-    check('sw.js CACHE ansim-v722-1', "var CACHE = 'ansim-v722-1';" in sw)
+    check('sw.js CACHE ansim-v723-1', "var CACHE = 'ansim-v723-1';" in sw)
     check('sw.js 변경 이력 v7.2.0', '- v7.2.0:' in sw)
-    check('index.html v=133 ×3', idx.count('?v=133') == 3 and '?v=129' not in idx)
-    check('print-kit.html v=133', 'print-kit.js?v=133' in pk)
-    check('sw.js 자원 v=133', all(("'./%s?v=133'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
-    check('README v=133 · ansim-v722-1 · v7.2.0', '`v=133`' in rdm and 'ansim-v722-1' in rdm and 'v7.2.0' in rdm)
+    check('index.html v=134 ×3', idx.count('?v=134') == 3 and '?v=129' not in idx)
+    check('print-kit.html v=134', 'print-kit.js?v=134' in pk)
+    check('sw.js 자원 v=134', all(("'./%s?v=134'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('README v=134 · ansim-v723-1 · v7.2.0', '`v=134`' in rdm and 'ansim-v723-1' in rdm and 'v7.2.0' in rdm)
 
     # ---------- 카톡 미리보기 이미지: 옛 버전 글씨(v7.0.3) 없는 새 파일로 (카톡 캐시 갱신용 새 이름) ----------
     from PIL import Image
@@ -153,7 +153,7 @@ def main():
         c = new_ctx(b, SHARE_MOCK)
         pg = c.new_page()
         pg.goto(BASE + '/index.html', wait_until='load'); pg.wait_for_timeout(1000)
-        check('화면 아래 버전 v7.2.0', 'v7.2.2' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
+        check('화면 아래 버전 v7.2.0', 'v7.2.3' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
         c.close()
 
         # ---------- 1) 공유 창이 있는 폰: 넘기는 값 ----------

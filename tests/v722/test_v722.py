@@ -1,7 +1,7 @@
 """안심핑 v7.2.2 — 닷뚜기 교정 카피안(안심핑 §2) 패치
 
 무엇을 확인하나
-  ① 정적: BUILD v7.2.2 · ?v=133 · CACHE ansim-v722-1
+  ① 정적: BUILD v7.2.2 · ?v=134 · CACHE ansim-v723-1
      · 보기 전용 링크 문구(help.html FAQ/JSON-LD · privacy.html)가 「서버에서 기록 변경 거절」로 일치
      · 근무 일지 「센터 공유용」 + 보조 기록 고지(미리보기·PDF·CSV), 「센터 제출용」 없음
      · 7일 체크율 공용 계산(doseDayCounts) — 가족 '약 챙긴 비율' · 진료용 요약서 · 근무 일지
@@ -48,7 +48,7 @@ HELP_SENT = '선택한 기간에서 아직 시간이 오지 않은 복약 일정
 DISC_SENT = '가족과 센터의 인수인계용 보조 기록입니다. 공식 급여제공기록이나 의료기록을 대체하지 않습니다.'
 SCOPE_ROOM = '가족 방 전체에 적용 · 함께 쓰는 설정입니다.'
 SCOPE_DEV = '이 기기에만 적용 · 다른 가족의 화면은 바뀌지 않아요.'
-FREE_SENT = '부모님 약 기록·가족 공유·진료용 요약서는 무료예요. 가입 없이 체험해 보세요.'
+FREE_SENT = '부모님 약 기록·가족 공유·진료용 요약서는 무료예요.'
 # (이름, 폰 시간대, 서울 시각, 분자 done, 분모 exp, 퍼센트, 아직 예정)
 # 12/24~12/29 체험 기록: 4/4, 3/4, 4/4, 3/4, 3/4(못드심 1), 4/4 = 21/24
 # 오늘(12/30) 아침 08:00 · 점심 12:30 · 저녁 19:00 · 취침전 21:00 (체험 완료 시각 08:10·12:40·19:10·21:05)
@@ -101,15 +101,15 @@ def static_checks():
     pv, hp = read('privacy.html'), read('help.html')
 
     # 버전·캐시
-    check('BUILD v7.2.2', "var BUILD = 'v7.2.2';" in app and "var BUILD_AT = '2026-12-30';" in app)
-    check('SW CACHE ansim-v722-1', "var CACHE = 'ansim-v722-1';" in sw)
+    check('BUILD v7.2.2', "var BUILD = 'v7.2.3';" in app and "var BUILD_AT = '2026-12-31';" in app)
+    check('SW CACHE ansim-v723-1', "var CACHE = 'ansim-v723-1';" in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    check('SW 자원 v=133', all(("'./%s?v=133'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
-    check('index ?v=133 ×3', idx.count('?v=133') == 3 and '?v=132' not in idx)
-    check('print-kit ?v=133', 'print-kit.js?v=133' in pk)
-    check('callback ?v=133', 'callback.js?v=133' in cb)
-    check('README v7.2.2 · ansim-v722-1 · v=133', 'v7.2.2' in rdm and 'ansim-v722-1' in rdm and '`v=133`' in rdm)
-    check('SW 변경 이력 v7.2.2', '- v7.2.2:' in sw and 'v=133' in sw)
+    check('SW 자원 v=134', all(("'./%s?v=134'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('index ?v=134 ×3', idx.count('?v=134') == 3 and '?v=132' not in idx)
+    check('print-kit ?v=134', 'print-kit.js?v=134' in pk)
+    check('callback ?v=134', 'callback.js?v=134' in cb)
+    check('README v7.2.2 · ansim-v723-1 · v=134', 'v7.2.3' in rdm and 'ansim-v723-1' in rdm and '`v=134`' in rdm)
+    check('SW 변경 이력 v7.2.2', '- v7.2.3:' in sw and 'v=134' in sw)
 
     # ① 보기 전용 문구 일치
     check('privacy 옛 v6.1 모순 문구 제거', '기록 변경 버튼을 막는 기능이며' not in pv)
@@ -146,7 +146,7 @@ def static_checks():
     check('알림 문구 도움말 FAQ·JSON-LD', hp.count(NOTI_SENT) >= 2, hp.count(NOTI_SENT))
 
     # ⑤ 무료 범위·설정 적용 범위
-    check('첫 화면 무료 범위 한 줄', 'class="land-free"' in app and '부모님 약 기록·가족 공유·진료용 요약서는 <b>무료</b>예요. 가입 없이 체험해 보세요.' in app and '(보호자 로그인은 선택입니다.)' in app)
+    check('첫 화면 무료 범위 한 줄', 'class="land-free"' in app and '부모님 약 기록·가족 공유·진료용 요약서는 <b>무료</b>예요.' in app and '가입 없이 체험하거나 기존 초대 링크를 이용할 수 있어요.' in app)
     check('설정 적용 범위 상수·라벨', SCOPE_ROOM in app and SCOPE_DEV in app and 'function scopeTag(scope)' in app)
     check('scopeTag 호출 — 가족 방 6개 · 기기 3개 이상', app.count("'room')") >= 6, app.count("'room')"))
     check('어르신 설정 시트 라벨 3곳', app.count('<div class="sc-scope ') == 3)

@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.2.2';
-  var BUILD_AT = '2026-12-30';
+  var BUILD = 'v7.2.3';
+  var BUILD_AT = '2026-12-31';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -4472,11 +4472,11 @@
           : '<a class="btn-primary land-main land-demo land-demo-first" href="' + demoHref + '">👀 가입 없이 체험해 보기</a>' +
             '<div class="land-demo-note">예시 화면(김순자 어르신)을 30초만 둘러보세요 · 가입·설치 없이 바로 열려요</div>' +
             '<button class="btn-ghost land-new" data-a="newroom">내 부모님 방 새로 시작하기</button>') +
-        /* v7.2.2 첫 화면 주요 CTA 아래 — 무료 범위 한 줄 (닷뚜기 교정 카피안 P2) */
-        '<div class="land-free" role="note">부모님 약 기록·가족 공유·진료용 요약서는 <b>무료</b>예요. 가입 없이 체험해 보세요. <span>(보호자 로그인은 선택입니다.)</span></div>' +
+        /* v7.2.3 첫 화면 주요 CTA 아래 — 무료 범위 한 줄. 닷뚜기 재검수 P1: '보호자 로그인은 선택'과 FAQ '새 방은 보호자 로그인 필요'의 모순을 FAQ 기준으로 통일 */
+        '<div class="land-free" role="note">부모님 약 기록·가족 공유·진료용 요약서는 <b>무료</b>예요. 가입 없이 체험하거나 기존 초대 링크를 이용할 수 있어요. <span>보호자가 새 방을 만들 때는 로그인이 필요합니다.</span></div>' +
         landingRooms() +
         accountRoomsHtml() +
-        (Auth.isLoggedIn() ? '' : '<button type="button" class="btn-ghost land-login" data-a="auth-open">🔐 보호자 로그인 (선택)</button>') +
+        (Auth.isLoggedIn() ? '' : '<button type="button" class="btn-ghost land-login" data-a="auth-open">🔐 보호자 로그인</button>') +
         '<p class="hint">어르신·요양보호사는 <b>가입 없이 카톡 링크</b>로 열려요.<br>보호자는 <b>로그인</b>해 두면 폰을 바꿔도 내 방을 다시 열 수 있어요.</p>' +
         /* v6.5 자녀 T22 어르신이 첫 화면에 들어왔을 때 — v7.1.3 접기 위로(어르신이 스크롤 없이 보도록) */
         '<p class="land-senior">👵 어르신이시라면 가족에게 받은 <b>링크를 다시 눌러</b> 주세요.</p>' +
