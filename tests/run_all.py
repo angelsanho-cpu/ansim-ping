@@ -38,6 +38,7 @@ SUITE = [
     ('v7.1.5',                'tests/v715/test_v715.py',      [], 400, True),
     ('v7.2.0',                'tests/v716/test_v716.py',      [], 400, True),
     ('v7.2.1 체험 시각',       'tests/v721/test_v721.py',      [], 400, True),
+    ('v7.2.2 교정 카피·체크율', 'tests/v722/test_v722.py',      [], 600, True),
     ('불안정 인터넷 seed 1',  'tests/release/chaos_test.py',  ['1'], 300, True),
     ('불안정 인터넷 seed 2',  'tests/release/chaos_test.py',  ['2'], 300, False),
     ('불안정 인터넷 seed 3',  'tests/release/chaos_test.py',  ['3'], 300, False),

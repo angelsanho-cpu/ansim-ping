@@ -86,12 +86,12 @@ OPEN_ALL = "() => document.querySelectorAll('details').forEach(d => d.open = tru
 def main():
     # ---------- 정적: 버전 ----------
     sw, idx, pk, rdm = read('sw.js'), read('index.html'), read('print-kit.html'), read('README.md')
-    check('sw.js CACHE ansim-v721-1', "var CACHE = 'ansim-v721-1';" in sw)
+    check('sw.js CACHE ansim-v722-1', "var CACHE = 'ansim-v722-1';" in sw)
     check('sw.js 변경 이력에 v7.1.3', '- v7.1.3:' in sw)
-    check('index.html v=132 ×3', idx.count('?v=132') == 3 and '?v=126' not in idx)
-    check('print-kit.html v=132', 'print-kit.js?v=132' in pk)
-    check('sw.js 자원 v=132', all(("'./%s?v=132'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
-    check('README v=132 · ansim-v721-1 · v7.1.3', '`v=132`' in rdm and 'ansim-v721-1' in rdm and 'v7.1.3' in rdm)
+    check('index.html v=133 ×3', idx.count('?v=133') == 3 and '?v=126' not in idx)
+    check('print-kit.html v=133', 'print-kit.js?v=133' in pk)
+    check('sw.js 자원 v=133', all(("'./%s?v=133'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('README v=133 · ansim-v722-1 · v7.1.3', '`v=133`' in rdm and 'ansim-v722-1' in rdm and 'v7.1.3' in rdm)
     css = read('style.css')
     check('style.css: land-fold 규칙', 'details.land-fold>summary' in css and 'min-height:56px' in css)
 
@@ -102,7 +102,7 @@ def main():
         c = new_ctx(b)
         pg = c.new_page(); errs = errwatch(pg)
         pg.goto(BASE + '/index.html', wait_until='load'); pg.wait_for_timeout(1200)
-        check('화면 아래 버전 v7.2.0', 'v7.2.1' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
+        check('화면 아래 버전 v7.2.0', 'v7.2.2' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
         folds = pg.evaluate("() => [...document.querySelectorAll('details.land-fold')].map(d => [d.id, d.open])")
         check('접기 3개(보호자 안내·복구 코드·후기)', [f[0] for f in folds] == ['lf-guide', 'lf-rc', 'lf-rv'], folds)
         check('처음엔 셋 다 접혀 있다', all(not f[1] for f in folds), folds)
@@ -118,7 +118,8 @@ def main():
         check('순서: 큰 버튼 → 어르신 안내 → 면책 안내(v7.2.0) → 접기 3개 → 안내 링크', order == sorted(order), order)
         check('어르신 안내 한 줄은 첫 화면 안(스크롤 없이)', order[2] < 844, order[2])
         hgt = pg.evaluate('document.documentElement.scrollHeight')
-        check('첫 화면 길이 1300px 이하 (이전 약 1800px)', hgt <= 1300, hgt)
+        # v7.2.2: 첫 화면에 무료 범위 한 줄·알림 권한 안내(닷뚜기 교정 카피안)가 꼭 보여야 해서 상한을 1300 → 1400px로 조정
+        check('첫 화면 길이 1400px 이하 (v7.1.3 이전 약 1800px)', hgt <= 1400, hgt)
         sums = pg.evaluate("() => [...document.querySelectorAll('details.land-fold>summary')].map(s => s.getBoundingClientRect().height)")
         check('접기 제목 높이 48px 이상(누르기 쉬움)', all(h >= 48 for h in sums), sums)
         check('접기 제목에 펼치기 표시', pg.evaluate("() => getComputedStyle(document.querySelector('#lf-guide>summary'), '::after').content") == '"펼치기 ▾"')
