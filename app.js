@@ -15,8 +15,8 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.2.0';
-  var BUILD_AT = '2026-12-26';
+  var BUILD = 'v7.2.1';
+  var BUILD_AT = '2026-12-30';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -2125,21 +2125,24 @@
   /* v7.1.0 키 이름을 올렸습니다 — 예전(v6.x·v7.0.x)에 이 기기에 남은 데모 기록(아침약 17:10 완료·
      저녁약 04:23 완료처럼 시각이 뒤집힌 기록)을 지우고 오늘 기준으로 다시 시드하기 위해서입니다.
      이 기기에서 v7.1.0을 처음 열면 아래 mark 가 없으므로 데모를 한 번 비우고 새로 넣습니다. */
-  var DEMO_LOCAL_MARK = 'ansim:demo-local:v710';
+  /* v7.2.1 한 번 더 올립니다 — 시간대가 한국이 아닌 폰에 9시간 밀려 저장된 오늘 체험 기록을 바로 비우게 */
+  var DEMO_LOCAL_MARK = 'ansim:demo-local:v721';
   var DEMO_SEED_DAY = 'ansim:demo-seed-day';   /* v7.0.8 데모를 마지막으로 새로 시드한 날 — 날이 바뀌면 다시 */
+  /* v7.2.1 체험 기록 시각은 '서울 시각 h:m'으로 만듭니다. 예전엔 폰 시간대의 h:m으로 만든 뒤
+     화면(fmtHM·kd)에서 서울 시각으로 한 번 더 옮겨, 시간대가 UTC인 폰에서는 아침 08:10이 17:10,
+     저녁 19:10이 04:10으로 9시간 밀려 보였습니다. 이제 기록 시각 계산에 시간대가 들어가는 곳은 여기 한 번뿐입니다. */
+  var KST_MS = 9 * 3600000;
+  function kstWall(y, mo, d, h, m) { return Date.UTC(y, mo, d, h, m, 0, 0) - KST_MS; }
   function demoAt(daysAgo, h, m) {
-    var d = new Date();
-    d.setDate(d.getDate() - daysAgo);
-    d.setHours(h, m, 0, 0);
-    return d.getTime();
+    var k = kNow();   /* 서울 날짜 (getFullYear·getMonth·getDate 가 서울 기준) */
+    return kstWall(k.getFullYear(), k.getMonth(), k.getDate() - daysAgo, h, m);
   }
-  /* n개월 전의 특정 날짜(그 달에 없는 날은 말일로) — 그래프 체험용 시드 */
+  /* n개월 전의 특정 날짜(그 달에 없는 날은 말일로) — 그래프 체험용 시드 (서울 시각) */
   function demoMonthAt(monthsBack, day, h, m) {
-    var now = new Date();
-    var d = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1, h, m, 0, 0);
-    var last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-    d.setDate(monthsBack === 0 ? Math.min(day, now.getDate()) : Math.min(day, last));
-    return d.getTime();
+    var now = kNow();
+    var y = now.getFullYear(), mo = now.getMonth() - monthsBack;
+    var last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+    return kstWall(y, mo, monthsBack === 0 ? Math.min(day, now.getDate()) : Math.min(day, last), h, m);
   }
   function demoPhoto(kind) {
     var svg;
@@ -2275,7 +2278,7 @@
 
   /* v3.3 데모: 가족모임은 이번 주 일요일 (오늘이 일요일이면 다음 주 일요일) */
   function demoFamilyDate() {
-    var d = new Date();
+    var d = kNow();   /* v7.2.1 요일·날짜도 서울 기준 */
     var add2 = (7 - d.getDay()) % 7;
     if (!add2) add2 = 7;
     d.setDate(d.getDate() + add2);

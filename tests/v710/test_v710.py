@@ -3,7 +3,7 @@
 왜: '웹앱 3개 300점 분석표(재평가, 2026-12-15)'의 안심핑 지적 4건을 고쳤습니다.
   ① 데모 방(pouchdemo77)에 예전 브라우저(localStorage)의 기록이 남아
      '아침약 17:10 완료 · 저녁약 04:23 완료 · 취침전 06:21 완료'처럼 시각이 뒤집혀 보였습니다.
-     → 저장 표시 키를 ansim:demo-local:v710 으로 올려 v7.1.0을 처음 연 순간 옛 데모 기록을 비우고
+     → 저장 표시 키를 ansim:demo-local:v721 으로 올려 v7.1.0을 처음 연 순간 옛 데모 기록을 비우고
        오늘 기준으로 다시 시드합니다. 시드는 아침 08:10 → 점심 12:40 → 저녁 19:10 → 취침전 21:05 순서이고,
        지금보다 뒤 시각 기록은 시드 끝에서 한 번 더 걸러 절대 들어가지 않습니다.
   ② 아침 07/60·점심 08/60 뒤에 저녁·취침전이 비어 보이고, '내일 첫 약포지'가 09/60으로 나왔습니다.
@@ -208,25 +208,25 @@ def main():
     idx = read('index.html')
     pk = read('print-kit.html')
     rdm = read('README.md')
-    check('app.js BUILD v7.2.0', "var BUILD = 'v7.2.0';" in app)
-    check('app.js BUILD_AT', "var BUILD_AT = '2026-12-26';" in app)
-    check('sw.js CACHE ansim-v720-1', "var CACHE = 'ansim-v720-1';" in sw)
+    check('app.js BUILD v7.2.0', "var BUILD = 'v7.2.1';" in app)
+    check('app.js BUILD_AT', "var BUILD_AT = '2026-12-30';" in app)
+    check('sw.js CACHE ansim-v721-1', "var CACHE = 'ansim-v721-1';" in sw)
     check('sw.js 변경 이력에 v7.1.0', '- v7.1.0:' in sw)
     assets_txt = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=131', './style.css?v=131', './boot.js?v=131', './print-kit.js?v=131'):
+    for f in ('./app.js?v=132', './style.css?v=132', './boot.js?v=132', './print-kit.js?v=132'):
         check('sw.js 자산 목록 %s' % f, f in assets_txt)
     check('sw.js 자산 목록에 옛 v=121 없음', 'v=121' not in assets_txt, assets_txt[:160])
     for tag, txt in (('index.html', idx), ('print-kit.html', pk), ('sw.js', assets_txt)):
-        check('%s: 정적 자원 v=131' % tag, '?v=131' in txt and '?v=124' not in txt, txt[:120])
+        check('%s: 정적 자원 v=132' % tag, '?v=132' in txt and '?v=124' not in txt, txt[:120])
     # 자산 파일이 실제로 있는지
     for rel in ('app.js', 'style.css', 'boot.js', 'print-kit.js', 'print-kit.html', 'privacy.html',
                 'help.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
                 'icon-512-maskable.png', 'invite/index.html', 'invite/go.js'):
         check('자산 파일 존재: ' + rel, os.path.exists(os.path.join(ROOT, rel)))
-    check('README: v=131 · ansim-v720-1 · v7.1.2',
-          'v=131' in rdm and 'ansim-v720-1' in rdm and 'v7.1.2' in rdm)
+    check('README: v=132 · ansim-v721-1 · v7.1.2',
+          'v=132' in rdm and 'ansim-v721-1' in rdm and 'v7.1.2' in rdm)
     check('docs/V710_CHANGES.md 있음', os.path.exists(os.path.join(ROOT, 'docs/V710_CHANGES.md')))
-    check('데모 표시 키 v710', "var DEMO_LOCAL_MARK = 'ansim:demo-local:v710';" in app)
+    check('데모 표시 키 v710', "var DEMO_LOCAL_MARK = 'ansim:demo-local:v721';" in app)
     check('pouchPlanToday 정의', 'function pouchPlanToday(st)' in app)
     check('데모 시드는 지금보다 뒤 기록을 거름', 'list = list.filter(function (op) { return !(op && op.t && op.t > nowCut); });' in app)
     check('데모 방은 마지막 방으로 저장하지 않음',
@@ -258,7 +258,7 @@ def main():
         check('옛 대기 큐도 비움', 'old-queued' not in (pg.evaluate("() => (localStorage.getItem('ansim:queue:pouchdemo77') || '')") or ''))
         check('옛 거절 기록도 비움',
               'old-failed' not in (pg.evaluate("() => (localStorage.getItem('ansim:failed:pouchdemo77') || '')") or ''))
-        check('새 표시 키 저장', pg.evaluate("() => localStorage.getItem('ansim:demo-local:v710')") == '1')
+        check('새 표시 키 저장', pg.evaluate("() => localStorage.getItem('ansim:demo-local:v721')") == '1')
         check('시드 날짜 오늘', pg.evaluate("() => localStorage.getItem('ansim:demo-seed-day')") == DAY)
         today = [o for o in ops if o.get('k') == 'slot' and o.get('date') == DAY]
         times = sorted(o['t'] for o in today)
@@ -477,7 +477,7 @@ def main():
         pg.wait_for_timeout(600)
         pg.evaluate("""() => new Promise(res => {
           let n = 0;
-          ['sw.js?v=131', 'print-kit.js?v=131'].forEach(src => {
+          ['sw.js?v=132', 'print-kit.js?v=132'].forEach(src => {
             const s = document.createElement('script');
             s.src = src;
             s.onload = s.onerror = () => { if (++n === 2) res(true); };

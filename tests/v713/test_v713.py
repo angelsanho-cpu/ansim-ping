@@ -86,12 +86,12 @@ OPEN_ALL = "() => document.querySelectorAll('details').forEach(d => d.open = tru
 def main():
     # ---------- 정적: 버전 ----------
     sw, idx, pk, rdm = read('sw.js'), read('index.html'), read('print-kit.html'), read('README.md')
-    check('sw.js CACHE ansim-v720-1', "var CACHE = 'ansim-v720-1';" in sw)
+    check('sw.js CACHE ansim-v721-1', "var CACHE = 'ansim-v721-1';" in sw)
     check('sw.js 변경 이력에 v7.1.3', '- v7.1.3:' in sw)
-    check('index.html v=131 ×3', idx.count('?v=131') == 3 and '?v=126' not in idx)
-    check('print-kit.html v=131', 'print-kit.js?v=131' in pk)
-    check('sw.js 자원 v=131', all(("'./%s?v=131'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
-    check('README v=131 · ansim-v720-1 · v7.1.3', '`v=131`' in rdm and 'ansim-v720-1' in rdm and 'v7.1.3' in rdm)
+    check('index.html v=132 ×3', idx.count('?v=132') == 3 and '?v=126' not in idx)
+    check('print-kit.html v=132', 'print-kit.js?v=132' in pk)
+    check('sw.js 자원 v=132', all(("'./%s?v=132'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('README v=132 · ansim-v721-1 · v7.1.3', '`v=132`' in rdm and 'ansim-v721-1' in rdm and 'v7.1.3' in rdm)
     css = read('style.css')
     check('style.css: land-fold 규칙', 'details.land-fold>summary' in css and 'min-height:56px' in css)
 
@@ -102,7 +102,7 @@ def main():
         c = new_ctx(b)
         pg = c.new_page(); errs = errwatch(pg)
         pg.goto(BASE + '/index.html', wait_until='load'); pg.wait_for_timeout(1200)
-        check('화면 아래 버전 v7.2.0', 'v7.2.0' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
+        check('화면 아래 버전 v7.2.0', 'v7.2.1' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
         folds = pg.evaluate("() => [...document.querySelectorAll('details.land-fold')].map(d => [d.id, d.open])")
         check('접기 3개(보호자 안내·복구 코드·후기)', [f[0] for f in folds] == ['lf-guide', 'lf-rc', 'lf-rv'], folds)
         check('처음엔 셋 다 접혀 있다', all(not f[1] for f in folds), folds)
