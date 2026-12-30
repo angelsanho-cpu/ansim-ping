@@ -3852,3 +3852,24 @@ body.dark .auth-inapp{background:#13233D;border-color:#27406B;color:#DBEAFE}
 body.dark .auth-inapp span{color:#CBD5E1}
 body.dark .auth-msg{background:#3B1C1C;border-color:#7F1D1D;color:#FECACA}
 body.dark .auth-sheet [role="note"].auth-msg{background:#13233D;border-color:#27406B;color:#DBEAFE}
+
+/* ===== v7.2.2 닷뚜기 교정 카피안 패치 — 무료 범위 · 알림 기대관리 · 설정 적용 범위 · 근무 일지 보조 기록 ===== */
+.landing .land-free{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#ECFDF5;border:1px solid #A7F3D0;color:#064E3B;font-size:14.5px;font-weight:800;line-height:1.5;text-align:left}
+.landing .land-free b{font-weight:900}
+.landing .land-free span{display:inline-block;color:#065F46;font-weight:700}
+body.dark .landing .land-free{background:#0F3B2E;border-color:#1F6B53;color:#D1FAE5}
+body.dark .landing .land-free span{color:#A7F3D0}
+.landing .land-noti{margin:8px 0 4px;padding:10px 12px;border-radius:12px;background:#F1F5F9;border:1px solid #CBD5E1;color:#334155;font-size:14.5px;font-weight:700;line-height:1.5;text-align:left}
+.landing .land-noti b{display:block;font-weight:900;color:#1E293B;margin-bottom:2px}
+body.dark .landing .land-noti{background:#182335;border-color:#3A4C66;color:#E8EEF7}
+body.dark .landing .land-noti b{color:#FFFFFF}
+.scope-tag{display:inline-block;align-self:flex-start;margin-top:3px;padding:3px 9px;border-radius:8px;font-style:normal;font-size:14px;font-weight:800;line-height:1.4}
+.scope-tag.room{background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0}
+.scope-tag.dev{background:#EFF6FF;color:#1E3A8A;border:1px solid #BFDBFE}
+body.dark .scope-tag.room{background:#0F3B2E;color:#A7F3D0;border-color:#1F6B53}
+body.dark .scope-tag.dev{background:#13233D;color:#BFDBFE;border-color:#27406B}
+.sc-scope{margin:0 2px 8px;padding:6px 10px;border-radius:9px;font-size:14px;font-weight:800;line-height:1.45}
+.sc-scope.room{background:#ECFDF5;color:#065F46;border:1px solid #A7F3D0}
+.sc-scope.dev{background:#EFF6FF;color:#1E3A8A;border:1px solid #BFDBFE}
+.wl-disc{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#FEF3C7;border:1px solid #FCD34D;color:#78350F;font-size:14px;font-weight:800;line-height:1.45;text-align:left}
+.rep-note{margin-top:8px;padding:8px 10px;border-radius:8px;background:#FEF3C7;border:1px solid #FCD34D;color:#78350F;font-size:14px;font-weight:800;line-height:1.45;text-align:left}

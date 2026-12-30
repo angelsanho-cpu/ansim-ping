@@ -200,7 +200,7 @@ def main():
 
         # 공유 창과 같은 두 줄 안내가 3단계에도 보인다
         facts = pg.evaluate("() => (document.querySelector('#sheet .sh-facts')||{}).innerText || ''")
-        check('3단계: 알림 조건 안내', '받는 분 폰에서 직접 켜야' in facts, facts[:120])
+        check('3단계: 알림 조건 안내', '각 기기에서 권한을 켜 주세요' in facts, facts[:120])
         check('3단계: 링크 보안 안내', '비밀 열쇠' in facts, facts[:120])
 
         pg.click('[data-a="wiz-next"]')   # 마침
@@ -254,7 +254,7 @@ def main():
                     fv: !!f && f.offsetParent !== null}; }""")
         check('공유 창 안내가 역할 탭보다 위에 보인다', order['fv'] and order['f'] < order['t'], order)
         sfacts = pg.evaluate("() => (document.querySelector('#sheet .sh-facts')||{}).innerText || ''")
-        check('공유 창: 알림 조건 문구', '받는 분 폰에서 직접 켜야' in sfacts, sfacts[:160])
+        check('공유 창: 알림 조건 문구', '각 기기에서 권한을 켜 주세요' in sfacts, sfacts[:160])
         check('공유 창: 아이폰 홈 화면 안내', '홈 화면에 추가' in sfacts)
         check('공유 창: 링크 보안 문구', '비밀 열쇠' in sfacts and '추측' in sfacts)
         check('공유 창 안내 글씨 14px 이상', not small_fonts(pg, '#sheet .sh-facts *'), small_fonts(pg, '#sheet .sh-facts *'))
