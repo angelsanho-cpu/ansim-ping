@@ -3873,3 +3873,13 @@ body.dark .scope-tag.dev{background:#13233D;color:#BFDBFE;border-color:#27406B}
 .sc-scope.dev{background:#EFF6FF;color:#1E3A8A;border:1px solid #BFDBFE}
 .wl-disc{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#FEF3C7;border:1px solid #FCD34D;color:#78350F;font-size:14px;font-weight:800;line-height:1.45;text-align:left}
 .rep-note{margin-top:8px;padding:8px 10px;border-radius:8px;background:#FEF3C7;border:1px solid #FCD34D;color:#78350F;font-size:14px;font-weight:800;line-height:1.45;text-align:left}
+
+/* ===== v7.2.4 폴드7 최종 감사 P1·P2 — 요양보호사 약포지 안전카피 · 어르신 '다음 약포지' 대비 · 체험 역할 버튼 한 줄 ===== */
+/* ① 요양보호사 녹색 카드: 시각 전에는 '다음 약포지' + 다음 약 시각을 제목 옆에 (흰 글씨 4.5:1 이상) */
+.pouch-hero .ph-lab .ph-when{display:inline-block;margin-left:8px;font-size:14px;font-weight:800;color:#fff;letter-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* ② 어르신 첫 약 전 '다음 약포지' — opacity .55 로 회색 글씨가 2.3:1 이던 것 → 4.5:1 이상 */
+.sr-pouch.dim{opacity:1}
+.sr-pouch.dim .sr-pouch-num{color:var(--muted)}
+/* ③ 체험 화면 역할 버튼 — '요양보호사'가 두 줄로 끊기던 것: 한 줄 고정, 360px에서도 안 넘치게 여백·간격 조정 */
+.demo-bar .db-tabs{gap:3px}
+.demo-bar .db-tabs button{white-space:nowrap;overflow-wrap:normal;padding:0 4px;letter-spacing:-.2px}

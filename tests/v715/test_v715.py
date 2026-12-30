@@ -112,12 +112,12 @@ def scan_mode(b, mode, at, dark=False):
 def main():
     # ---------- 정적: 버전 ----------
     sw, idx, pk, rdm = read('sw.js'), read('index.html'), read('print-kit.html'), read('README.md')
-    check('sw.js CACHE ansim-v723-1', "var CACHE = 'ansim-v723-1';" in sw)
+    check('sw.js CACHE ansim-v724-1', "var CACHE = 'ansim-v724-1';" in sw)
     check('sw.js 변경 이력 v7.1.5', '- v7.1.5:' in sw)
-    check('index.html v=134 ×3', idx.count('?v=134') == 3 and '?v=129' not in idx)
-    check('print-kit.html v=134', 'print-kit.js?v=134' in pk)
-    check('sw.js 자원 v=134', all(("'./%s?v=134'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
-    check('README v=134 · ansim-v723-1 · v7.1.5', '`v=134`' in rdm and 'ansim-v723-1' in rdm and 'v7.1.5' in rdm)
+    check('index.html v=135 ×3', idx.count('?v=135') == 3 and '?v=129' not in idx)
+    check('print-kit.html v=135', 'print-kit.js?v=135' in pk)
+    check('sw.js 자원 v=135', all(("'./%s?v=135'" % f) in sw for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('README v=135 · ansim-v724-1 · v7.1.5', '`v=135`' in rdm and 'ansim-v724-1' in rdm and 'v7.1.5' in rdm)
     css = read('style.css')
     check('style.css: 완료 카드 안내 14px', '.all-done .ad-t span{font-size:14px;' in css)
     i = css.find('.all-done .ad-b{')
@@ -130,7 +130,7 @@ def main():
         c = new_ctx(b, morning)
         pg = c.new_page()
         pg.goto(BASE + '/index.html', wait_until='load'); pg.wait_for_timeout(1000)
-        check('화면 아래 버전 v7.2.0', 'v7.2.3' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
+        check('화면 아래 버전 v7.2.0', 'v7.2.4' in (pg.text_content('.land-ver') or ''), pg.text_content('.land-ver'))
         c.close()
 
         # ---------- 1) 저녁 21:30 — 완료 카드가 뜨고 글씨는 14px 이상 ----------
