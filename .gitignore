@@ -8,3 +8,7 @@ supabase/*.vapid.json
 
 # 작업 리포트(스크린샷·로그)는 저장소에 넣지 않습니다
 reports/
+
+# 파이썬 캐시는 저장소에 넣지 않습니다
+__pycache__/
+*.pyc
