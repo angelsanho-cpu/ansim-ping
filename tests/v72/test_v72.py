@@ -1,7 +1,7 @@
 """안심핑 v7.2 — 보호자 로그인(카카오 PKCE·이메일) + Supabase RLS
 
 무엇을 확인하나
-  ① 정적: BUILD v7.2.0 · ?v=135 · SW 캐시 ansim-v724-1 · /auth/ 캐시 제외 · POLICY_VER 2026-12-26
+  ① 정적: BUILD v7.2.0 · ?v=136 · SW 캐시 ansim-v725-1 · /auth/ 캐시 제외 · POLICY_VER 2026-12-26
   ② SQL(ansim_ping_v72_auth.sql): 표·헬퍼·RPC·RLS 정책·재실행 안전·notify pgrst·백업/롤백 메모,
      force row level security 없음 · ref SQL(blog·qr 사건 4개)
   ③ Edge Function ansim-account-delete: JWT 검증 → 방 삭제/해제 → 카카오 unlink(KAKAO_ADMIN_KEY) → 계정 삭제
@@ -305,16 +305,16 @@ def static_checks():
     hp = read('help.html')
 
     # 버전·캐시·정적 자원
-    check('BUILD v7.2.0', "var BUILD = 'v7.2.4';" in app)
-    check('BUILD_AT 2026-12-26', "var BUILD_AT = '2026-12-31';" in app)
+    check('BUILD v7.2.0', "var BUILD = 'v7.2.5';" in app)
+    check('BUILD_AT 2026-12-26', "var BUILD_AT = '2027-01-02';" in app)
     check('POLICY_VER 2026-12-26', "var POLICY_VER = '2026-12-26';" in app)
-    check('SW CACHE ansim-v724-1', "var CACHE = 'ansim-v724-1';" in sw)
+    check('SW CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    check('SW 자원 v=135', all(("'./%s?v=135'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('SW 자원 v=136', all(("'./%s?v=136'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
     check('SW /auth/ 캐시 제외', "url.pathname.indexOf('/auth/') >= 0) return;" in sw)
-    check('index ?v=135 ×3', idx.count('?v=135') == 3 and '?v=130' not in idx)
-    check('print-kit ?v=135', 'print-kit.js?v=135' in pk)
-    check('README v7.2.0 · ansim-v724-1', 'v7.2.4' in rdm and 'ansim-v724-1' in rdm and 'v=135' in rdm)
+    check('index ?v=136 ×3', idx.count('?v=136') == 3 and '?v=130' not in idx)
+    check('print-kit ?v=136', 'print-kit.js?v=136' in pk)
+    check('README v7.2.0 · ansim-v725-1', 'v7.2.5' in rdm and 'ansim-v725-1' in rdm and 'v=136' in rdm)
     check('README 새 SQL·함수 소개', 'ansim_ping_v72_auth.sql' in rdm and 'ansim-account-delete' in rdm)
 
     # ② SQL — 표·헬퍼·RPC·정책
@@ -374,7 +374,7 @@ def static_checks():
     cbm = re.search(r'script-src([^;]*)', cb)
     check('callback.html CSP script-src self', bool(cbm) and "'self'" in cbm.group(1) and 'unsafe-inline' not in cbm.group(1) and 'unsafe-eval' not in cbm.group(1))
     check('callback.html 인라인 스크립트 없음', not re.search(r'<script(?![^>]*\bsrc=)[^>]*>\s*\S', cb))
-    check('callback.html callback.js?v=135', 'callback.js?v=135' in cb)
+    check('callback.html callback.js?v=136', 'callback.js?v=136' in cb)
     check('callback.js: PKCE 교환', 'grant_type=pkce' in cbjs and 'auth_code' in cbjs and 'code_verifier' in cbjs)
     check('callback.js: 세션 키 ansim:auth', "'ansim:auth'" in cbjs and 'ansim:auth:pkce' in cbjs and 'ansim:authnext' in cbjs)
     check('callback.js: 복귀 주소 같은 사이트만', "nx.indexOf(BASE) !== 0" in cbjs and "nx.indexOf('//') === 0" in cbjs)

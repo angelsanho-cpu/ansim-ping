@@ -15,8 +15,10 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.2.4';
-  var BUILD_AT = '2026-12-31';
+  var BUILD = 'v7.2.5';
+  var BUILD_AT = '2027-01-02';
+  /* v7.2.5 P1 안전문구 — 늦은 약·중복·처방 변경이 헷갈릴 때 추가 복용 전에 상담하라는 짧은 안내 (어르신·요양보호사·가족 화면 공용) */
+  var SAFE_CONSULT = '늦었거나 중복·처방 변경이 헷갈리면 추가 복용 전에 의료진·약사와 상담하세요';
   var PRIVACY_URL = 'privacy.html';
   var CONSENT_KEY = 'ansim:consent:v1';
   var CONSENT_ROOM = 'ansim:consent:room:';
@@ -1942,7 +1944,7 @@
         var c2 = careCfg(st.cfg);
         var fkey = 'medfu|' + today + '|' + s.id;
         if (App.mode === 'senior' && c2.followUp && fired[key] && !fired[fkey] && diff >= 30 * 60 * 1000 && diff <= 45 * 60 * 1000) {
-          if (self.show('💊 ' + s.label + ' 약 아직 안 드셨어요', '잊으셨다면 지금 드세요 · 이미 드셨으면 버튼만 눌러 주세요', fkey, true)) self.mark(fkey);
+          if (self.show('💊 ' + s.label + ' 약 아직 안 드셨어요', '아직 안 드셨으면 지금 드세요 · 이미 드셨거나 헷갈리면 약사에게 먼저 물어보세요', fkey, true)) self.mark(fkey);
           return;
         }
         if (fired[key]) return;
@@ -4465,23 +4467,28 @@
         '<h1>안심핑</h1>' +
         '<p class="sub">오늘 부모님 약, 드셨는지<br><b>멀리서도 한눈에</b> 확인하세요.<br><small class="land-sub2">남은 약이 7일분이면 화면에 표시 · 밤 10시~아침 7시 가족 폰은 조용히</small></p>' +
         (last ? '<button class="btn-primary land-main" data-a="open-last">마지막으로 열었던 방 열기' + (lastNm ? ' · ' + esc(lastNm) : '') + '</button>' : '') +
-        /* v7.0.8 첫 방문 — '가입 없이 체험해 보기'를 맨 앞 큰 버튼으로 (묻혀서 새로 시작하기만 보이던 것) */
+        /* v7.0.8 첫 방문 — '가입 없이 체험해 보기'를 맨 앞 큰 버튼으로 (묻혀서 새로 시작하기만 보이던 것)
+           v7.2.5 P2 — 시작 버튼은 '보호자용'임을 라벨로 분명히(체험=누구나, 시작=보호자 로그인 필요) */
         (last
-          ? '<button class="btn-ghost land-new" data-a="newroom">새로 시작하기</button>' +
+          ? '<button class="btn-ghost land-new" data-a="newroom">보호자로 새 방 시작하기</button>' +
             '<a class="btn-ghost land-demo" href="' + demoHref + '">👀 가입 없이 체험해 보기</a>'
           : '<a class="btn-primary land-main land-demo land-demo-first" href="' + demoHref + '">👀 가입 없이 체험해 보기</a>' +
-            '<div class="land-demo-note">예시 화면(김순자 어르신)을 30초만 둘러보세요 · 가입·설치 없이 바로 열려요</div>' +
-            '<button class="btn-ghost land-new" data-a="newroom">내 부모님 방 새로 시작하기</button>') +
+            '<div class="land-demo-note">예시 화면으로 먼저 둘러보기 · 가입·설치 없이 바로 열려요</div>' +
+            '<button class="btn-ghost land-new" data-a="newroom">보호자로 내 부모님 방 시작하기</button>') +
         /* v7.2.3 첫 화면 주요 CTA 아래 — 무료 범위 한 줄. 닷뚜기 재검수 P1: '보호자 로그인은 선택'과 FAQ '새 방은 보호자 로그인 필요'의 모순을 FAQ 기준으로 통일 */
         '<div class="land-free" role="note">부모님 약 기록·가족 공유·진료용 요약서는 <b>무료</b>예요. 가입 없이 체험하거나 기존 초대 링크를 이용할 수 있어요. <span>보호자가 새 방을 만들 때는 로그인이 필요합니다.</span></div>' +
         landingRooms() +
         accountRoomsHtml() +
-        (Auth.isLoggedIn() ? '' : '<button type="button" class="btn-ghost land-login" data-a="auth-open">🔐 보호자 로그인</button>') +
-        '<p class="hint">어르신·요양보호사는 <b>가입 없이 카톡 링크</b>로 열려요.<br>보호자는 <b>로그인</b>해 두면 폰을 바꿔도 내 방을 다시 열 수 있어요.</p>' +
-        /* v6.5 자녀 T22 어르신이 첫 화면에 들어왔을 때 — v7.1.3 접기 위로(어르신이 스크롤 없이 보도록) */
-        '<p class="land-senior">👵 어르신이시라면 가족에게 받은 <b>링크를 다시 눌러</b> 주세요.</p>' +
+        /* v7.2.5 P2 — 독거 어르신도 바로 체험(어르신 화면)하거나 시작할 수 있게, 안내와 버튼을 한 상자에 */
+        '<div class="land-senior" role="note">' +
+          '<div class="ls-txt">👵 <b>어르신이세요?</b> 가족이 보낸 <b>링크를 다시 누르세요.</b> 혼자여도 체험·시작할 수 있어요.</div>' +
+          '<a class="btn-ghost ls-go" href="?room=' + DEMO_ROOM + '&mode=senior&src=landing">👵 어르신 화면 먼저 체험해 보기 ›</a>' +
+        '</div>' +
+        '<p class="hint">어르신·요양보호사는 <b>가입 없이 카톡 링크</b>로 열려요.</p>' +
         /* v7.1.4 면책 안내를 접기 아래(작은 회색)에서 큰 버튼·어르신 안내 바로 아래로 — 잘 보이게 */
         '<div class="land-note" role="note">ⓘ 복약·일정 <b>기록 도구</b>이며, <b>진단·처방을 대신하지 않습니다.</b></div>' +
+        /* v7.2.5 P2 — 보호자 로그인은 체험·시작 버튼과 섞지 않고 '이미 방을 만든 보호자' 칸으로 분리 */
+        (Auth.isLoggedIn() ? '' : '<div class="land-guard"><span>이미 방을 만든 보호자이신가요?</span><button type="button" class="btn-ghost land-login" data-a="auth-open">🔐 보호자 로그인</button></div>') +
         /* v7.2.2 알림 기대관리 — 알림은 각 기기 권한·iPhone 홈 화면 추가·통신 상태에 따라 달라질 수 있음 */
         '<div class="land-noti" role="note"><b>🔔 약 시간·놓친 약 알림</b> 알림을 받으려면 각 기기에서 권한을 켜 주세요. iPhone은 홈 화면에 추가해야 할 수 있어요. 기기·통신 상태에 따라 알림이 늦거나 오지 않을 수 있습니다.</div>' +
         /* v7.1.3 첫 화면 스크롤 줄이기 — 보호자 안내 · 복구 코드·약국용 · 한 줄 후기를 접기 3개로 */
@@ -4490,11 +4497,11 @@
         '<div class="land-who">' +
           '<a class="lw" href="?room=' + DEMO_ROOM + '&mode=family&src=landing"><span class="lw-i" aria-hidden="true">👨‍👩‍👧</span><b>자녀</b><span>회사에서도 오늘 복약·리필 시기를 바로 확인</span><em class="lw-go">자녀 화면 체험 ›</em></a>' +
           '<a class="lw" href="?room=' + DEMO_ROOM + '&mode=caregiver&src=landing"><span class="lw-i" aria-hidden="true">🧑‍⚕️</span><b>요양보호사</b><span>큰 버튼 한 번이면 기록 끝</span><em class="lw-go">요양보호사 화면 체험 ›</em></a>' +
-          '<a class="lw" href="?room=' + DEMO_ROOM + '&mode=senior&src=landing"><span class="lw-i" aria-hidden="true">👵</span><b>어르신</b><span>지금 드실 약 하나만 크게 — 헷갈리지 않게</span><em class="lw-go">어르신 화면 체험 ›</em></a>' +
+          '<a class="lw" href="?room=' + DEMO_ROOM + '&mode=senior&src=landing"><span class="lw-i" aria-hidden="true">👵</span><b>어르신</b><span>오늘 드실 약 하나만 크게 — 헷갈리지 않게</span><em class="lw-go">어르신 화면 체험 ›</em></a>' +
         '</div>' +
         '<div class="demo">' +
           '<b>이렇게 씁니다</b>' +
-          '<div style="font-size:16px;line-height:1.6">1. [새로 시작하기]로 방을 만듭니다.<br>2. 요양보호사에게 <b>요양보호사 링크</b>를 카톡으로 보냅니다.<br>3. 약을 드시면 큰 버튼을 한 번 — 자녀 화면에 바로 보입니다.</div>' +
+          '<div style="font-size:16px;line-height:1.6">1. [보호자로 새 방 시작하기]로 방을 만듭니다.<br>2. 요양보호사에게 <b>요양보호사 링크</b>를 카톡으로 보냅니다.<br>3. 약을 드시면 큰 버튼을 한 번 — 자녀 화면에 바로 보입니다.</div>' +
         '</div>' +
         '<div class="land-trust">💊 약포지에 인쇄된 <b>순번(01/60)</b>과 맞춰 확인하도록, <b>현직 약사</b>가 약국 현장에서 만들었습니다.</div>' +
         '</details>' +
@@ -4780,19 +4787,21 @@
     var todayDone = pouchTodayDone(st);
     var tmP = todayDone ? pouchTomorrow(st) : null;
     /* v7.2.4 P1 안전카피 — 약 드실 시간대(칸 시각 30분 전부터)가 아니면 '지금 드실' 대신
-       '다음 약포지'로 안내하고 다음 약 시각을 제목 옆에 붙입니다. 지금 드실 약(시각이 된
-       아직 안 드신 칸)이 있을 때만 '지금 드실 약포지'입니다. */
+       '다음 약포지'로 안내하고 다음 약 시각을 제목 옆에 붙입니다.
+       v7.2.5 P1 안전문구 — '지금 드실'처럼 복용을 단정하는 표현을 빼고, 창 안이면 '이번 약포지' +
+       그 칸의 예정 시각, 창 전이면 '다음 약포지' + 다음 칸 시각, 다 기록했으면 '내일 첫 약포지'. */
     var tdT = st.days[dayKey()] || emptyDay();
     var pendT = activeSlots(st.cfg, dayKey()).filter(function (s) { return !tdT.slots[s.id]; });
     var nowMT = nowMins();
-    var dueNow = pendT.some(function (s) { return slotStartMin(st.cfg, s.id) - 30 <= nowMT; });
-    var labT = todayDone ? (tmP ? '내일 첫 약포지' : '약포지') : (dueNow ? '지금 드실 약포지' : '다음 약포지');
-    var whenT = '';
-    if (!todayDone && !dueNow) {
-      var nxT = null;
-      pendT.forEach(function (s) { if (!nxT || slotStartMin(st.cfg, s.id) < slotStartMin(st.cfg, nxT.id)) nxT = s; });
-      if (nxT) whenT = '<span class="ph-when">' + esc(nxT.label) + ' ' + slotClock(st.cfg, nxT.id) + '</span>';
+    var dueList = pendT.filter(function (s) { return slotStartMin(st.cfg, s.id) - 30 <= nowMT; });
+    var dueNow = dueList.length > 0;
+    var labT = todayDone ? (tmP ? '내일 첫 약포지' : '약포지') : (dueNow ? '이번 약포지' : '다음 약포지');
+    var whenS = null;
+    if (!todayDone) {
+      if (dueNow) whenS = dueList[0];   /* 창이 된 칸 중 가장 이른(밀린) 칸 — 늦은 약이면 그 예정 시각이 보입니다 */
+      else pendT.forEach(function (s) { if (!whenS || slotStartMin(st.cfg, s.id) < slotStartMin(st.cfg, whenS.id)) whenS = s; });
     }
+    var whenT = whenS ? '<span class="ph-when">' + esc(whenS.label) + ' ' + slotClock(st.cfg, whenS.id) + '</span>' : '';
     var num = tmP || tr.next;
     return '<div class="pouch-hero">' +
       '<div class="ph-lab">' + labT + whenT + '</div>' +
@@ -4801,6 +4810,11 @@
       (p.pack !== 'none' ? '<div class="ph-pack">' + esc(pouchPackLabel(p.pack)) + '</div>' : '') +
       (p.memo ? '<div class="ph-memo">처방: ' + esc(p.memo) + '</div>' : '') +
     '</div>';
+  }
+
+  /* v7.2.5 P1 안전문구 — 요양보호사·가족 화면 복용 칸 아래 짧은 상담 안내 */
+  function pouchSafeNote() {
+    return '<div class="pouch-safe" role="note">ⓘ ' + SAFE_CONSULT + '</div>';
   }
 
   /* ---- v3.4 방 잠금 화면 (PIN 입력) ---- */
@@ -6360,6 +6374,7 @@
       html += cgSkipPanel(st, day, slots, d);
       if (isToday && slots.length && doneN === slots.length) html += allDoneBanner(st, d);
       if (isToday) html += pouchGuide(st, d, slots);
+      if (isToday && pc.on) html += pouchSafeNote();
       if (isToday && !hintShown) html += '<div class="footnote sec-dose-tip">완료된 약은 <b>한 번 더</b> 눌러야 취소돼요 (장갑 낀 손·오터치 방지).</div>';
       if (!isToday) html += '<div class="footnote" style="text-align:left">' + fmtDay(day) + ' 기록을 보완 중이에요. 눌러서 체크·취소할 수 있습니다.</div>';
     }
@@ -6700,7 +6715,7 @@
     if (!list.length) return '';
     var names = list.map(function (s) { return s.label; }).join('·');
     var first = list[0];
-    return '<div class="sr-safety sr-missed" role="note">⚠️ 놓친 <b>' + esc(names) + '약</b>이 있어요<br>두 번 몰아 드시지 마세요 · 먼저 가족·약사에게 물어보세요' +
+    return '<div class="sr-safety sr-missed" role="note">⚠️ 놓친 <b>' + esc(names) + '약</b>이 있어요<br>두 번 몰아 드시지 마세요 · ' + SAFE_CONSULT +
       '<button type="button" class="sr-miss-b" data-a="sr-missed" data-v="' + esc(first.id) + '">' + first.ico + ' ' + esc(first.label) + '약 기록하기</button></div>';
   }
 
@@ -6834,14 +6849,14 @@
       html += '<h2 class="sr-badge' + (v.missed || v.yday ? ' late' : '') + '" tabindex="-1">' + s.ico + ' ' +
         (v.yday ? '어제 ' + s.label + '약 아직 안 드셨어요'
           : v.missed ? s.label + '약 아직 안 드셨어요'
-          : '지금 드실 <span class="sr-nw">' + s.label + '약 · ' + esc(slotClock(st.cfg, s.id)) + '</span>') +   /* v6.5.2 작심 체험 1 — 360px에서 시각만 다음 줄로 떨어지지 않게 */
+          : '<span class="sr-nw">' + s.label + '약 드실 시간 · ' + esc(slotClock(st.cfg, s.id)) + '</span>') +   /* v6.5.2 작심 체험 1 — 360px에서 시각만 다음 줄로 떨어지지 않게 · v7.2.5 P1 예정 시각 중심으로(복용을 단정하는 '지금 드실' 표현 빼기) */
         (cyc ? ' · ' + esc(cyc) : '') + '</h2>';
       /* v5.8 복약 안전 — 놓친 약은 다음 약과 몰아 드시지 않게
-         (v6.5 어르신 4-03 — 약포지 번호를 안 쓰는 방에도, 3시간 조건 없이 놓친 약이면 늘 · 2-02 짧게) */
+         (v6.5 어르신 4-03 — 약포지 번호를 안 쓰는 방에도, 3시간 조건 없이 놓친 약이면 늘 · 2-02 짧게 · v7.2.5 P1 상담 안내 보강) */
       if (v.missed) {
-        html += '<div class="sr-safety" role="note">⚠️ <b>두 번 몰아 드시지 마세요</b><br>먼저 가족·약사에게 물어보세요</div>';
+        html += '<div class="sr-safety" role="note">⚠️ <b>두 번 몰아 드시지 마세요</b><br>' + SAFE_CONSULT + '</div>';
       } else if (v.yday) {
-        html += '<div class="sr-safety" role="note">⚠️ 새벽 3시까지만 어제 약으로 적어요<br>모르시면 가족에게 물어보세요</div>';
+        html += '<div class="sr-safety" role="note">⚠️ 새벽 3시까지만 어제 약으로 적어요<br>' + SAFE_CONSULT + '</div>';
       }
       html += srMissedBox(st, v);
 
@@ -6869,6 +6884,8 @@
       html += '<button class="sr-skip" data-a="sr-skip" aria-describedby="sr-skip-hint">지금은 못 먹었어요</button>';
       /* v6.5.2 작심 체험 4 — 누르면 무엇이 되는지 미리 */
       html += '<div class="sr-skip-hint" id="sr-skip-hint">누르면 이유를 고르고, 가족 화면에 바로 보여요</div>';
+      /* v7.2.5 P1 안전문구 — 예정 시각 안내와 함께: 늦은 약·중복·처방 변경이 헷갈리면 추가 복용 전에 상담 (놓친 약은 위 빨간 상자에서 안내) */
+      if (!v.missed && !v.yday) html += '<div class="sr-safe" role="note">ⓘ ' + SAFE_CONSULT + '</div>';
       /* v5.1 먹은 약 사진 — 체크 전에 미리 찍어 둘 수도 있습니다 (선택) */
       if (medPhotoOn(st)) {
         var spTake = dayPhoto(d, s.id);
@@ -7039,6 +7056,7 @@
       html += '<div class="srm-head"><b>' + esc(m.label) + '</b><button class="srm-x" data-a="sr-close" aria-label="닫기">✕</button></div>';
       if (m.photo) html += '<img class="srm-hero" src="' + esc(m.photo) + '" alt="' + esc(m.label) + '">';
       html += '<div class="srm-q">이 약을 드셨어요?</div>';
+      html += '<div class="srm-safe">' + SAFE_CONSULT + '</div>';
       html += '<button class="sr-btn" data-a="sr-med-take" data-v="' + esc(m.mid) + '">방금 먹었어요</button>';
       html += '<button class="srm-back" data-a="sr-list">← 다른 약 보기</button>';
     } else if (s.v === 'done') {
@@ -7071,6 +7089,7 @@
       html += '<div class="srm-head"><b>' + (sl ? esc(sl.label) : '') + '약</b></div>';
       html += '<div class="srm-q">식사는 하셨어요?</div>';
       html += '<div class="srm-sub">식후약은 식사 뒤에 드세요</div>';
+      html += '<div class="srm-safe">' + SAFE_CONSULT + '</div>';
       /* v7.0.2 킬러 테스트 — '약은 이미 먹었어요'가 식사했다는 건지 헷갈림 → 세 갈래를 말 그대로 */
       html += '<button class="sr-btn" data-a="sr-take-go" data-v="' + esc(s.slot) + '">🍚 식사하고 약 먹었어요</button>';
       html += '<button class="sr-btn sr-skipwhy" data-a="sr-take-empty" data-v="' + esc(s.slot) + '">💊 빈속에 약 먹었어요</button>';
@@ -7080,7 +7099,7 @@
       /* v6.5 어르신 4-02·4-05 — 놓친 약은 큰 버튼으로 바로 기록하지 않고 한 번 더 묻습니다 (몰아 먹기 방지) */
       html += '<div class="srm-head"><b>' + esc(slotLabel(s.slot)) + '약을 놓치셨어요</b></div>';
       html += '<div class="srm-q">' + esc(slotLabel(s.slot)) + '약, 드셨어요?</div>';
-      html += '<div class="sr-safety" role="note">⚠️ <b>두 번 몰아 드시지 마세요</b><br>모르시면 먼저 가족·약사에게 물어보세요</div>';
+      html += '<div class="sr-safety" role="note">⚠️ <b>두 번 몰아 드시지 마세요</b><br>' + SAFE_CONSULT + '</div>';
       html += '<button class="sr-btn" data-a="sr-miss-take" data-v="' + esc(s.slot) + '">네, 먹었어요</button>';
       html += '<button class="sr-btn sr-skipwhy" data-a="sr-miss-skip" data-v="' + esc(s.slot) + '">못 먹었어요</button>';
       html += '<button class="srm-back" data-a="sr-close">닫기</button>';
@@ -7491,10 +7510,19 @@
         var pc2 = pouchCfg(st), tr2 = pouchTrack(st);
         if (!pc2.on || tr2.empty) return '';
         var tm2 = isToday && pouchTodayDone(st) ? pouchTomorrow(st) : null;
-        return tm2
-          ? '<br>오늘 약은 다 기록했어요 — 내일 첫 약포지는 <b>' + pouchShort(tm2, pc2.total) + '</b>번이에요.'
-          : '<br>지금 드실 약포지는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>번이에요 (약포지에 인쇄된 번호와 같아요).';
+        if (tm2) return '<br>오늘 약은 다 기록했어요 — 내일 첫 약포지는 <b>' + pouchShort(tm2, pc2.total) + '</b>번이에요.';
+        /* v7.2.5 P1 안전문구 — '지금 드실' 대신 예정 시간으로 안내(요양보호사 카드와 같은 기준: 칸 시각 30분 전부터) */
+        if (!isToday) return '<br>약포지는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>번이에요 (약포지에 인쇄된 번호와 같아요).';
+        var pend2 = activeSlots(st.cfg, day).filter(function (s) { return !d.slots[s.id]; });
+        var now2 = nowMins();
+        var due2 = pend2.filter(function (s) { return slotStartMin(st.cfg, s.id) - 30 <= now2; });
+        if (due2.length) return '<br>이번 약포지는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>번이에요 (' + esc(due2[0].label) + ' ' + slotClock(st.cfg, due2[0].id) + ' · 약포지에 인쇄된 번호와 같아요).';
+        var nx2 = null;
+        pend2.forEach(function (s) { if (!nx2 || slotStartMin(st.cfg, s.id) < slotStartMin(st.cfg, nx2.id)) nx2 = s; });
+        return '<br>다음 약포지는 <b>' + pouchShort(tr2.next, pc2.total) + '</b>번이에요' +
+          (nx2 ? ' (' + esc(nx2.label) + ' ' + slotClock(st.cfg, nx2.id) + ')' : '') + ' · 약포지에 인쇄된 번호와 같아요.';
       })() + '</div>';
+    if (slots.length && isToday) html += pouchSafeNote();
     html += '</div>';
     html = topHtml + html + (fdNow ? todayStrip(st, day) : '') + midHtml;   /* v7.0.2 약 칸을 위로 */
 
@@ -13326,7 +13354,8 @@
           App.slotEarlyArm = { slot: v, day: vday, t: Date.now() };
           var eSlot = v, eDay = vday, eBy = byRole;
           snack('아직 ' + slotLabel(v) + ' 시간(' + slotClock(st.cfg, v) + ') 전이에요' +
-            (pendBefore.length ? ' — ' + pendBefore[pendBefore.length - 1].label + '약 아닌가요?' : ''),
+            (pendBefore.length ? ' — ' + pendBefore[pendBefore.length - 1].label + '약 아닌가요?' : '') +
+            ' · 헷갈리면 추가로 드시기 전에 약사와 상의하세요',
             '맞아요, 기록', function () {
               App.slotEarlyArm = null;
               var stE = derive(Array.from(Sync.ops.values()));

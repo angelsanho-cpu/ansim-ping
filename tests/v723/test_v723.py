@@ -67,16 +67,16 @@ def static_checks():
     hp, pv = read('help.html'), read('privacy.html')
 
     # 버전·캐시
-    check('BUILD v7.2.4 · 2026-12-31', "var BUILD = 'v7.2.4';" in app and "var BUILD_AT = '2026-12-31';" in app)
-    check('SW CACHE ansim-v724-1', "var CACHE = 'ansim-v724-1';" in sw)
+    check('BUILD v7.2.5 · 2026-12-31', "var BUILD = 'v7.2.5';" in app and "var BUILD_AT = '2027-01-02';" in app)
+    check('SW CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    check('SW 자원 v=135', all(("'./%s?v=135'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
-    check('index ?v=135 ×3', idx.count('?v=135') == 3 and '?v=133' not in idx)
-    check('print-kit ?v=135', 'print-kit.js?v=135' in pk)
-    check('callback ?v=135', 'callback.js?v=135' in cb)
-    check('README v7.2.4 · ansim-v724-1 · v=135', 'v7.2.4' in rdm and 'ansim-v724-1' in rdm and '`v=135`' in rdm)
-    check('SW 변경 이력 v7.2.4', '- v7.2.4:' in sw and 'v=135' in sw and 'ansim-v724-1' in sw)
-    check('README v7.2.4 항목', '- v7.2.4 (2026-12-31):' in rdm)
+    check('SW 자원 v=136', all(("'./%s?v=136'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('index ?v=136 ×3', idx.count('?v=136') == 3 and '?v=133' not in idx)
+    check('print-kit ?v=136', 'print-kit.js?v=136' in pk)
+    check('callback ?v=136', 'callback.js?v=136' in cb)
+    check('README v7.2.5 · ansim-v725-1 · v=136', 'v7.2.5' in rdm and 'ansim-v725-1' in rdm and '`v=136`' in rdm)
+    check('SW 변경 이력 v7.2.5', '- v7.2.5:' in sw and 'v=136' in sw and 'ansim-v725-1' in sw)
+    check('README v7.2.5 항목', '- v7.2.5 (2027-01-02):' in rdm)
 
     # ① 첫 화면 문구 — FAQ 기준 통일
     check('land-free 권장 문장 3요소', 'class="land-free"' in app

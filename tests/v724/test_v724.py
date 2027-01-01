@@ -1,7 +1,7 @@
 """안심핑 v7.2.4 — 폴드7 최종 감사 P1 안전카피 · P2 다듬기
 
 무엇을 확인하나
-  ① 정적: BUILD v7.2.4 · BUILD_AT 2026-12-31 · ?v=135 · CACHE ansim-v724-1
+  ① 정적: BUILD v7.2.5 · BUILD_AT 2027-01-02 · ?v=136 · CACHE ansim-v725-1
      · 요양보호사 약포지 카드가 시각 전에는 '다음 약포지' + 다음 약 시각(.ph-when)
      · 어르신 '다음 약포지' 대비 수정(.sr-pouch.dim opacity 1) · 체험 역할 버튼 한 줄 CSS
   ② 요양보호사 화면(체험 방 pouchdemo77 · 390px) 시간대별 카피
@@ -151,21 +151,21 @@ def open_live(b, now, room='v724live01', mode='caregiver', ops=None):
 def static_checks():
     app, sw, idx, pk, cb, rdm, css = (read('app.js'), read('sw.js'), read('index.html'), read('print-kit.html'),
                                       read('auth/callback.html'), read('README.md'), read('style.css'))
-    check('BUILD v7.2.4 · 2026-12-31', "var BUILD = 'v7.2.4';" in app and "var BUILD_AT = '2026-12-31';" in app)
-    check('SW CACHE ansim-v724-1', "var CACHE = 'ansim-v724-1';" in sw)
+    check('BUILD v7.2.5 · 2027-01-02', "var BUILD = 'v7.2.5';" in app and "var BUILD_AT = '2027-01-02';" in app)
+    check('SW CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    check('SW 자원 v=135 ×4', all(("'./%s?v=135'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js'))
-          and 'v=134' not in assets)
-    check('index ?v=135 ×3', idx.count('?v=135') == 3 and '?v=134' not in idx)
-    check('print-kit ?v=135', 'print-kit.js?v=135' in pk)
-    check('callback ?v=135', 'callback.js?v=135' in cb)
-    check('README v7.2.4 · ansim-v724-1 · v=135', 'v7.2.4' in rdm and 'ansim-v724-1' in rdm and '`v=135`' in rdm)
-    check('README v7.2.4 항목', '- v7.2.4 (2026-12-31):' in rdm)
-    check('SW 변경 이력 v7.2.4', '- v7.2.4:' in sw and 'ansim-v724-1' in sw)
+    check('SW 자원 v=136 ×4', all(("'./%s?v=136'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js'))
+          and 'v=135' not in assets)
+    check('index ?v=136 ×3', idx.count('?v=136') == 3 and '?v=135' not in idx)
+    check('print-kit ?v=136', 'print-kit.js?v=136' in pk)
+    check('callback ?v=136', 'callback.js?v=136' in cb)
+    check('README v7.2.5 · ansim-v725-1 · v=136', 'v7.2.5' in rdm and 'ansim-v725-1' in rdm and '`v=136`' in rdm)
+    check('README v7.2.5 항목', '- v7.2.5 (2027-01-02):' in rdm)
+    check('SW 변경 이력 v7.2.5', '- v7.2.5:' in sw and 'ansim-v725-1' in sw)
 
     # 요양보호사 카드 안전카피 — 다음 약포지 + 다음 시각 + 30분 창 기준
-    check('pouchHero: 다음 약포지 분기', "'다음 약포지'" in app and "'지금 드실 약포지'" in app)
-    check('pouchHero: 다음 시각 span(.ph-when)', 'class="ph-when"' in app and 'slotClock(st.cfg, nxT.id)' in app)
+    check('pouchHero: 다음/이번 약포지 분기 (v7.2.5: 지금 드실 약포지 없음)', "'다음 약포지'" in app and "'이번 약포지'" in app and '지금 드실 약포지' not in app)
+    check('pouchHero: 시각 span(.ph-when)', 'class="ph-when"' in app and 'slotClock(st.cfg, whenS.id)' in app)
     check('pouchHero: 약 드실 창 = 칸 시각 30분 전', 'slotStartMin(st.cfg, s.id) - 30 <= nowMT' in app)
     check('pouchHero: 오늘 다 기록하면 내일 첫 약포지 유지', "tmP ? '내일 첫 약포지'" in app)
 
@@ -187,12 +187,12 @@ def demo_caregiver_sweep(b):
     cases = [
         ('02:00', at(2, 0), '다음 약포지', '아침 08:00', '01/60'),
         ('07:29', at(7, 29), '다음 약포지', '아침 08:00', '01/60'),
-        ('07:30', at(7, 30), '지금 드실 약포지', '', '01/60'),
-        ('08:00', at(8, 0), '지금 드실 약포지', '', '01/60'),
+        ('07:30', at(7, 30), '이번 약포지', '아침 08:00', '01/60'),
+        ('08:00', at(8, 0), '이번 약포지', '아침 08:00', '01/60'),
         ('10:00', at(10, 0), '다음 약포지', '점심 12:30', '08/60'),
-        ('12:00', at(12, 0), '지금 드실 약포지', '', '08/60'),
+        ('12:00', at(12, 0), '이번 약포지', '점심 12:30', '08/60'),
         ('16:00', at(16, 0), '다음 약포지', '저녁 19:00', '09/60'),
-        ('18:30', at(18, 30), '지금 드실 약포지', '', '09/60'),
+        ('18:30', at(18, 30), '이번 약포지', '저녁 19:00', '09/60'),
         ('22:30', at(22, 30), '내일 첫 약포지', '', '11/60'),
     ]
     for label, now, lab, when, num in cases:
@@ -211,7 +211,7 @@ def demo_caregiver_sweep(b):
             check(tag + ': 번호 %s' % num, h['num'] == num, h['num'])
             check(tag + ': 가로 넘침 0', h['sw'] <= h['iw'], (h['sw'], h['iw']))
             if when:
-                check(tag + ": '지금 드실 약포지' 없음", '지금 드실 약포지' not in h['full'], h['full'])
+                check(tag + ": '지금 드실' 없음", '지금 드실' not in h['full'], h['full'])
             check(tag + ': 카드 아래 안내 유지', '약포지에 인쇄된 번호와 같은 번호입니다' in h['full'], h['full'])
         check(tag + ': JS 오류 없음', not errs, errs[:2])
         if label == '02:00':
@@ -231,7 +231,7 @@ def live_room_checks(b):
     c, pg, errs = open_live(b, at(2, 0))
     h = pg.evaluate(HERO_JS)
     check('실방 요양보호사 02:00: 다음 약포지 + 아침 08:00', bool(h) and h['lab'] == '다음 약포지아침 08:00' and h['num'] == '01/60', h)
-    check('실방 요양보호사 02:00: 지금 드실 약포지 없음', bool(h) and '지금 드실 약포지' not in h['full'], h)
+    check('실방 요양보호사 02:00: 지금 드실 약포지 없음', bool(h) and '지금 드실' not in h['full'], h)
     check('실방 요양보호사 02:00: JS 오류 없음', not errs, errs[:2])
 
     # ④ 이른 복용 — 02:00 아침 칸 클릭 → 확인 스낵 → [맞아요, 기록]
@@ -259,7 +259,7 @@ def live_room_checks(b):
     # 08:05 (아침 창 안) — 확인 없이 바로 기록되는지
     c, pg, errs = open_live(b, at(8, 5), room='v724live02')
     h = pg.evaluate(HERO_JS)
-    check('실방 요양보호사 08:05: 지금 드실 약포지 · 01/60', bool(h) and h['lab'] == '지금 드실 약포지' and h['num'] == '01/60', h)
+    check('실방 요양보호사 08:05: 이번 약포지 + 아침 08:00 · 01/60', bool(h) and h['lab'] == '이번 약포지아침 08:00' and h['num'] == '01/60', h)
     pg.click('.dose[data-v="am"]')
     pg.wait_for_timeout(400)
     sn = pg.evaluate("() => { const s = document.getElementById('snack'); return s ? s.innerText.trim() : ''; }")
