@@ -208,23 +208,23 @@ def main():
     idx = read('index.html')
     pk = read('print-kit.html')
     rdm = read('README.md')
-    check('app.js BUILD v7.2.0', "var BUILD = 'v7.2.4';" in app)
-    check('app.js BUILD_AT', "var BUILD_AT = '2026-12-31';" in app)
-    check('sw.js CACHE ansim-v724-1', "var CACHE = 'ansim-v724-1';" in sw)
+    check('app.js BUILD v7.2.0', "var BUILD = 'v7.2.5';" in app)
+    check('app.js BUILD_AT', "var BUILD_AT = '2027-01-02';" in app)
+    check('sw.js CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
     check('sw.js 변경 이력에 v7.1.0', '- v7.1.0:' in sw)
     assets_txt = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    for f in ('./app.js?v=135', './style.css?v=135', './boot.js?v=135', './print-kit.js?v=135'):
+    for f in ('./app.js?v=136', './style.css?v=136', './boot.js?v=136', './print-kit.js?v=136'):
         check('sw.js 자산 목록 %s' % f, f in assets_txt)
     check('sw.js 자산 목록에 옛 v=121 없음', 'v=121' not in assets_txt, assets_txt[:160])
     for tag, txt in (('index.html', idx), ('print-kit.html', pk), ('sw.js', assets_txt)):
-        check('%s: 정적 자원 v=135' % tag, '?v=135' in txt and '?v=124' not in txt, txt[:120])
+        check('%s: 정적 자원 v=136' % tag, '?v=136' in txt and '?v=124' not in txt, txt[:120])
     # 자산 파일이 실제로 있는지
     for rel in ('app.js', 'style.css', 'boot.js', 'print-kit.js', 'print-kit.html', 'privacy.html',
                 'help.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
                 'icon-512-maskable.png', 'invite/index.html', 'invite/go.js'):
         check('자산 파일 존재: ' + rel, os.path.exists(os.path.join(ROOT, rel)))
-    check('README: v=135 · ansim-v724-1 · v7.1.2',
-          'v=135' in rdm and 'ansim-v724-1' in rdm and 'v7.1.2' in rdm)
+    check('README: v=136 · ansim-v725-1 · v7.1.2',
+          'v=136' in rdm and 'ansim-v725-1' in rdm and 'v7.1.2' in rdm)
     check('docs/V710_CHANGES.md 있음', os.path.exists(os.path.join(ROOT, 'docs/V710_CHANGES.md')))
     check('데모 표시 키 v710', "var DEMO_LOCAL_MARK = 'ansim:demo-local:v721';" in app)
     check('pouchPlanToday 정의', 'function pouchPlanToday(st)' in app)
@@ -300,7 +300,7 @@ def main():
         check('자녀 16시: 취침전 칸에 10/60 배지', '10/60' in rows['취침전']['badges'], rows['취침전'])
         check('자녀 16시: 저녁 칸은 아직 예정', '예정' in rows['저녁']['time'], rows['저녁'])
         foot = pg.evaluate("() => Array.from(document.querySelectorAll('#app .footnote')).map(x => x.textContent).join(' ')")
-        check('자녀 16시: 지금 드실 약포지는 09/60', '지금 드실 약포지는' in foot and '09/60' in foot, foot[-120:])
+        check('자녀 16시: 다음 약포지는 09/60 · 저녁 19:00 (v7.2.5 예정 시각 안내)', '다음 약포지는' in foot and '09/60' in foot and '저녁 19:00' in foot, foot[-160:])
         check('자녀 16시: 내일 첫 약포지 문구는 아직 없음', '내일 첫 약포지' not in foot, foot[-120:])
         badge_c = pg.evaluate(RATIO_JS, '#app .slot-line .s-badge.ph')
         check('예정 번호 배지 대비 4.5:1 이상', badge_c and badge_c['ratio'] >= 4.5, badge_c)
@@ -478,7 +478,7 @@ def main():
         pg.wait_for_timeout(600)
         pg.evaluate("""() => new Promise(res => {
           let n = 0;
-          ['sw.js?v=135', 'print-kit.js?v=135'].forEach(src => {
+          ['sw.js?v=136', 'print-kit.js?v=136'].forEach(src => {
             const s = document.createElement('script');
             s.src = src;
             s.onload = s.onerror = () => { if (++n === 2) res(true); };

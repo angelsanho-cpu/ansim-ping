@@ -3883,3 +3883,27 @@ body.dark .scope-tag.dev{background:#13233D;color:#BFDBFE;border-color:#27406B}
 /* ③ 체험 화면 역할 버튼 — '요양보호사'가 두 줄로 끊기던 것: 한 줄 고정, 360px에서도 안 넘치게 여백·간격 조정 */
 .demo-bar .db-tabs{gap:3px}
 .demo-bar .db-tabs button{white-space:nowrap;overflow-wrap:normal;padding:0 4px;letter-spacing:-.2px}
+
+/* ===== v7.2.5 P1 안전문구 · P2 첫 화면 위계 ===== */
+/* P1 — 어르신 복용 화면: 예정 시각 안내와 함께 늦은 약·중복·처방 변경 상담 한 줄 */
+.sr-safe{margin:10px 0 2px;padding:10px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);font-size:16px;font-weight:700;line-height:1.45;text-align:left;word-break:keep-all}
+body.bigtext .sr-safe{font-size:18px}
+body.bigtext2 .sr-safe{font-size:20px}
+body.dark .sr-safe{background:#182335;border-color:#3A4C66;color:#C7D2E0}
+/* P1 — 어르신 확인 창(식사 확인·그 밖의 약) 안 상담 한 줄 */
+.srm-safe{margin:2px 0 12px;font-size:17px;font-weight:700;line-height:1.45;color:var(--muted);text-align:center;word-break:keep-all}
+body.bigtext .srm-safe{font-size:20px}
+body.bigtext2 .srm-safe{font-size:22px}
+body.dark .srm-safe{color:#C7D2E0}
+/* P1 — 요양보호사·가족 화면 복용 칸 아래 상담 한 줄 */
+.pouch-safe{margin:8px 2px 2px;font-size:14px;font-weight:700;line-height:1.45;color:var(--muted);text-align:left;word-break:keep-all}
+body.dark .pouch-safe{color:#C7D2E0}
+/* P2 — 첫 화면 어르신 안내 상자(안내 + 어르신 화면 바로 체험 버튼) */
+.land-senior{margin:10px 0 0;padding:8px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line);font-size:15px;font-weight:700;color:var(--muted);line-height:1.45;text-align:left}
+.land-senior .ls-go{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:6px;font-size:15px;font-weight:800;text-decoration:none;text-align:center}
+body.dark .land-senior{background:#131C2B;border-color:#25344A}
+/* P2 — 이미 방이 있는 보호자 로그인 칸(시작·체험과 분리) */
+.land-guard{display:flex;align-items:center;gap:8px;margin-top:10px;text-align:left}
+.land-guard>span{flex:1 1 auto;font-size:14px;font-weight:700;color:var(--muted);line-height:1.4}
+.landing .land-guard .land-login{flex:0 0 auto;width:auto;margin-top:0;min-height:46px;padding:0 14px;font-size:15px;white-space:nowrap}
+body.dark .land-guard>span{color:#9FB0C4}
