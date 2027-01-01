@@ -1,7 +1,7 @@
 """안심핑 v7.2.4 — 폴드7 최종 감사 P1 안전카피 · P2 다듬기
 
 무엇을 확인하나
-  ① 정적: BUILD v7.2.5 · BUILD_AT 2027-01-02 · ?v=136 · CACHE ansim-v725-1
+  ① 정적: BUILD v7.2.6 · BUILD_AT 2027-01-02 · ?v=137 · CACHE ansim-v726-1
      · 요양보호사 약포지 카드가 시각 전에는 '다음 약포지' + 다음 약 시각(.ph-when)
      · 어르신 '다음 약포지' 대비 수정(.sr-pouch.dim opacity 1) · 체험 역할 버튼 한 줄 CSS
   ② 요양보호사 화면(체험 방 pouchdemo77 · 390px) 시간대별 카피
@@ -151,20 +151,20 @@ def open_live(b, now, room='v724live01', mode='caregiver', ops=None):
 def static_checks():
     app, sw, idx, pk, cb, rdm, css = (read('app.js'), read('sw.js'), read('index.html'), read('print-kit.html'),
                                       read('auth/callback.html'), read('README.md'), read('style.css'))
-    check('BUILD v7.2.5 · 2027-01-02', "var BUILD = 'v7.2.5';" in app and "var BUILD_AT = '2027-01-02';" in app)
-    check('SW CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
+    check('BUILD v7.2.6 · 2027-01-02', "var BUILD = 'v7.2.6';" in app and "var BUILD_AT = '2027-01-02';" in app)
+    check('SW CACHE ansim-v726-1', "var CACHE = 'ansim-v726-1';" in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    check('SW 자원 v=136 ×4', all(("'./%s?v=136'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js'))
+    check('SW 자원 v=137 ×4', all(("'./%s?v=137'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js'))
           and 'v=135' not in assets)
-    check('index ?v=136 ×3', idx.count('?v=136') == 3 and '?v=135' not in idx)
-    check('print-kit ?v=136', 'print-kit.js?v=136' in pk)
-    check('callback ?v=136', 'callback.js?v=136' in cb)
-    check('README v7.2.5 · ansim-v725-1 · v=136', 'v7.2.5' in rdm and 'ansim-v725-1' in rdm and '`v=136`' in rdm)
-    check('README v7.2.5 항목', '- v7.2.5 (2027-01-02):' in rdm)
-    check('SW 변경 이력 v7.2.5', '- v7.2.5:' in sw and 'ansim-v725-1' in sw)
+    check('index ?v=137 ×3', idx.count('?v=137') == 3 and '?v=135' not in idx)
+    check('print-kit ?v=137', 'print-kit.js?v=137' in pk)
+    check('callback ?v=137', 'callback.js?v=137' in cb)
+    check('README v7.2.6 · ansim-v726-1 · v=137', 'v7.2.6' in rdm and 'ansim-v726-1' in rdm and '`v=137`' in rdm)
+    check('README v7.2.6 항목', '- v7.2.6 (2027-01-02):' in rdm)
+    check('SW 변경 이력 v7.2.6', '- v7.2.6:' in sw and 'ansim-v726-1' in sw)
 
     # 요양보호사 카드 안전카피 — 다음 약포지 + 다음 시각 + 30분 창 기준
-    check('pouchHero: 다음/이번 약포지 분기 (v7.2.5: 지금 드실 약포지 없음)', "'다음 약포지'" in app and "'이번 약포지'" in app and '지금 드실 약포지' not in app)
+    check('pouchHero: 다음/이번 약포지 분기 (v7.2.6: 지금 드실 약포지 없음)', "'다음 약포지'" in app and "'이번 약포지'" in app and '지금 드실 약포지' not in app)
     check('pouchHero: 시각 span(.ph-when)', 'class="ph-when"' in app and 'slotClock(st.cfg, whenS.id)' in app)
     check('pouchHero: 약 드실 창 = 칸 시각 30분 전', 'slotStartMin(st.cfg, s.id) - 30 <= nowMT' in app)
     check('pouchHero: 오늘 다 기록하면 내일 첫 약포지 유지', "tmP ? '내일 첫 약포지'" in app)

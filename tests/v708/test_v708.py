@@ -252,7 +252,7 @@ def main():
         foot = pg.evaluate("() => Array.from(document.querySelectorAll('#app .footnote')).map(x=>x.textContent).join(' ')")
         check('자녀 요약: 오늘 남은 약 → 약포지', lab == '약포지', lab)
         check('자녀 요약: 번호 02', num.strip() == '02', num)
-        check('자녀 안내: 이번 약포지는 02/60 (v7.2.5 예정 시각 안내)', '이번 약포지는' in foot and '02/60' in foot and '점심 12:30' in foot, foot[-160:])
+        check('자녀 안내: 이번 약포지는 02/60 (v7.2.6 예정 시각 안내)', '이번 약포지는' in foot and '02/60' in foot and '점심 12:30' in foot, foot[-160:])
         c.close()
 
         # (7) 요양보호사 화면 — 오늘 다 드셨으면 카드도 내일 기준
@@ -451,9 +451,9 @@ def main():
         app = open(os.path.join(ROOT, 'app.js'), encoding='utf-8').read()
         sw = open(os.path.join(ROOT, 'sw.js'), encoding='utf-8').read()
         idx = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
-        check('빌드 v7.2.0', "var BUILD = 'v7.2.5';" in app)
-        check('서비스 워커 캐시 ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
-        check('정적 자원 v=136 (index)', '?v=136' in idx and '?v=119' not in idx)
+        check('빌드 v7.2.0', "var BUILD = 'v7.2.6';" in app)
+        check('서비스 워커 캐시 ansim-v726-1', "var CACHE = 'ansim-v726-1';" in sw)
+        check('정적 자원 v=137 (index)', '?v=137' in idx and '?v=119' not in idx)
 
         # 서비스 워커·인쇄 키트 스크립트 문법 (CI의 node --check와 같은 목적을 브라우저로)
         c = new_ctx(b)
@@ -463,7 +463,7 @@ def main():
         pg.wait_for_timeout(600)
         pg.evaluate("""() => new Promise(res => {
           let n = 0;
-          ['sw.js?v=136', 'print-kit.js?v=136'].forEach(src => {
+          ['sw.js?v=137', 'print-kit.js?v=137'].forEach(src => {
             const s = document.createElement('script');
             s.src = src;
             s.onload = s.onerror = () => { if (++n === 2) res(true); };

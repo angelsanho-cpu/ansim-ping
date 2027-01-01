@@ -42,6 +42,7 @@ SUITE = [
     ('v7.2.3 로그인 문구 통일', 'tests/v723/test_v723.py',     [], 300, True),
     ('v7.2.4 약포지 카피·다듬기', 'tests/v724/test_v724.py',     [], 300, True),
     ('v7.2.5 안전문구·첫 화면', 'tests/v725/test_v725.py',     [], 400, True),
+    ('v7.2.6 2차 수정 3건',   'tests/v726/test_v726.py',      [], 300, True),
     ('불안정 인터넷 seed 1',  'tests/release/chaos_test.py',  ['1'], 300, True),
     ('불안정 인터넷 seed 2',  'tests/release/chaos_test.py',  ['2'], 300, False),
     ('불안정 인터넷 seed 3',  'tests/release/chaos_test.py',  ['3'], 300, False),

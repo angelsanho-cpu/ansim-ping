@@ -15,7 +15,7 @@
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
   /* ---------------- v4.0 빌드 정보 · 저장소 키 ---------------- */
-  var BUILD = 'v7.2.5';
+  var BUILD = 'v7.2.6';
   var BUILD_AT = '2027-01-02';
   /* v7.2.5 P1 안전문구 — 늦은 약·중복·처방 변경이 헷갈릴 때 추가 복용 전에 상담하라는 짧은 안내 (어르신·요양보호사·가족 화면 공용) */
   var SAFE_CONSULT = '늦었거나 중복·처방 변경이 헷갈리면 추가 복용 전에 의료진·약사와 상담하세요';
@@ -8693,12 +8693,14 @@
          결제 설계 메모(v7.1 결제 화면): 방마다 room_paid 표시(서버 rooms 행) 또는 결제 코드 입력 방식 중 하나.
          무료 기능은 결제 여부와 상관없이 그대로 동작해야 합니다 */
       '<div class="kv"><span class="k">무료로 계속</span><span class="v">방 1개 · 가족 4역할 · 모든 기능 · 알림</span></div>' +
-      '<div class="kv"><span class="k">유료(예정)</span><span class="v">어르신 여러 분(방 2개 이상) · 역할당 기기 6대 이상 · 진료용 요약서 보관함(1년)</span></div>' +
-      '<details class="app-more"><summary>예정 요금 보기</summary>' +
+      '<div class="kv"><span class="k">유료 후보(예정)</span><span class="v">어르신 여러 분(방 2개 이상) · 역할당 기기 6대 이상 · 진료용 요약서 보관함(1년)</span></div>' +
+      /* v7.2.6 예정 요금 오해 방지 — 접힘 제목 바로 위·옆에서 지금은 모두 무료이고 앱 안에 결제가 없다는 점을 먼저 밝힙니다 */
+      '<div class="footnote" style="text-align:left;margin:2px 0"><b>지금은 모든 기능이 무료이고 앱 안에 결제하는 곳이 없어요.</b> 아래 ‘예정 요금’은 아직 시작하지 않은 예정안입니다.</div>' +
+      '<details class="app-more"><summary>예정 요금 보기 (예정안 · 지금은 모두 무료, 결제 없음)</summary>' +
         '<div class="kv"><span class="k">가족 플러스</span><span class="v">월 2,900원 / 연 29,000원</span></div>' +
         '<div class="kv"><span class="k">방문요양센터</span><span class="v">월 150,000원 (얼리버드 99,000원)</span></div>' +
         '<div class="kv"><span class="k">동료 약국</span><span class="v">월 50,000원</span></div>' +
-        '<div class="footnote" style="text-align:left;margin:6px 0 0"><b>지금은 모든 기능이 무료예요.</b> 앱 안에 결제하는 곳이 없어 돈이 나갈 일이 없습니다. 유료 기능이 생기면 <b>시작 30일 전</b>에 앱과 도움말에서 먼저 알려 드리고, 지금 쓰는 방 1개와 모든 기능은 <b>계속 무료</b>로 둡니다.</div>' +
+        '<div class="footnote" style="text-align:left;margin:6px 0 0"><b>지금은 모든 기능이 무료이고 앱 안에 결제하는 곳이 없어요.</b> 위 금액은 아직 시작하지 않은 예정안이라 지금 내는 돈이 아닙니다. 유료 기능이 생기면 <b>시작 30일 전</b>에 앱과 도움말에서 먼저 알려 드리고, 지금 쓰는 방 1개와 모든 기능은 <b>계속 무료</b>로 둡니다.</div>' +
       '</details>' +
       '<details class="app-more"><summary>자세히 (문의할 때 필요해요)</summary>' +
         '<div class="kv"><span class="k">빌드</span><span class="v">' + BUILD + ' · ' + BUILD_AT + '</span></div>' +

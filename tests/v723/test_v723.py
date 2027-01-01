@@ -67,16 +67,16 @@ def static_checks():
     hp, pv = read('help.html'), read('privacy.html')
 
     # 버전·캐시
-    check('BUILD v7.2.5 · 2026-12-31', "var BUILD = 'v7.2.5';" in app and "var BUILD_AT = '2027-01-02';" in app)
-    check('SW CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
+    check('BUILD v7.2.6 · 2026-12-31', "var BUILD = 'v7.2.6';" in app and "var BUILD_AT = '2027-01-02';" in app)
+    check('SW CACHE ansim-v726-1', "var CACHE = 'ansim-v726-1';" in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    check('SW 자원 v=136', all(("'./%s?v=136'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
-    check('index ?v=136 ×3', idx.count('?v=136') == 3 and '?v=133' not in idx)
-    check('print-kit ?v=136', 'print-kit.js?v=136' in pk)
-    check('callback ?v=136', 'callback.js?v=136' in cb)
-    check('README v7.2.5 · ansim-v725-1 · v=136', 'v7.2.5' in rdm and 'ansim-v725-1' in rdm and '`v=136`' in rdm)
-    check('SW 변경 이력 v7.2.5', '- v7.2.5:' in sw and 'v=136' in sw and 'ansim-v725-1' in sw)
-    check('README v7.2.5 항목', '- v7.2.5 (2027-01-02):' in rdm)
+    check('SW 자원 v=137', all(("'./%s?v=137'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('index ?v=137 ×3', idx.count('?v=137') == 3 and '?v=133' not in idx)
+    check('print-kit ?v=137', 'print-kit.js?v=137' in pk)
+    check('callback ?v=137', 'callback.js?v=137' in cb)
+    check('README v7.2.6 · ansim-v726-1 · v=137', 'v7.2.6' in rdm and 'ansim-v726-1' in rdm and '`v=137`' in rdm)
+    check('SW 변경 이력 v7.2.6', '- v7.2.6:' in sw and 'v=137' in sw and 'ansim-v726-1' in sw)
+    check('README v7.2.6 항목', '- v7.2.6 (2027-01-02):' in rdm)
 
     # ① 첫 화면 문구 — FAQ 기준 통일
     check('land-free 권장 문장 3요소', 'class="land-free"' in app
@@ -91,7 +91,7 @@ def static_checks():
           and '가입 없이 체험하거나 기존 초대 링크로 쓰고, 보호자가 새 방을 만들 때만 로그인해요.' in idx)
     check('privacy 문구 통일 (새 방은 로그인 필요 · 기존 링크는 로그인 없이)', '보호자가 새 방을 만들 때는 로그인이 필요' in pv
           and '로그인 없이 <b>기존 초대 링크</b>로만 사용할 수 있으며' in pv and '로그인도 선택' not in pv)
-    check('privacy 바뀐 내용 v7.2.3 · 정책 판 그대로', 'v7.2.3 (2026-12-31)' in pv and '시행 2026-12-26 · 안심핑 v7.2.0' in pv)
+    check('privacy 바뀐 내용 v7.2.3 · 정책 판 그대로', 'v7.2.3 (2026-12-31)' in pv and '시행 2026-12-26 · 안심핑 v7.2.6' in pv)
 
     # FAQ 는 그대로 — 두 문서의 뜻이 같아야 한다
     check('FAQ: 새 방은 보호자 로그인 필요 (본문+JSON-LD)', hp.count('새 방을 만들 때는 보호자 로그인') >= 2, hp.count('새 방을 만들 때는 보호자 로그인'))

@@ -263,13 +263,17 @@
     var link = roomOk ? base + '?room=' + encodeURIComponent(room) + '#k=' + encodeURIComponent(token)
       : base + '?src=kit';
 
+    var TEL_HINT = '약국 번호 적기';   /* v7.2.6 전화번호가 비어 있을 때 빈 밑줄 대신 보여 줄 안내 */
     function fill() {
       [['nm', nm.value.trim()], ['tel', tel.value.trim()]].forEach(function (x) {
         document.querySelectorAll('[data-f="' + x[0] + '"]').forEach(function (el) {
           if (x[1]) { el.textContent = x[1]; }
+          else if (x[0] === 'tel') { el.innerHTML = '<span class="tel-hint">' + TEL_HINT + '</span>'; }
           else { el.innerHTML = '<span class="blank">&nbsp;</span>'; }
         });
       });
+      var note = document.getElementById('telnote');
+      if (note) note.hidden = !!tel.value.trim();
     }
     function qrAll() {
       /* v6.1 방 열쇠가 든 QR은 가족에게 건네는 1쪽 안내문에만 넣습니다.
