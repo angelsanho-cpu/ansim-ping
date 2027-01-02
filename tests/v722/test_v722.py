@@ -1,7 +1,7 @@
 """안심핑 v7.2.2 — 닷뚜기 교정 카피안(안심핑 §2) 패치
 
 무엇을 확인하나
-  ① 정적: BUILD v7.2.2 · ?v=136 · CACHE ansim-v725-1
+  ① 정적: BUILD v7.2.2 · ?v=137 · CACHE ansim-v726-1
      · 보기 전용 링크 문구(help.html FAQ/JSON-LD · privacy.html)가 「서버에서 기록 변경 거절」로 일치
      · 근무 일지 「센터 공유용」 + 보조 기록 고지(미리보기·PDF·CSV), 「센터 제출용」 없음
      · 7일 체크율 공용 계산(doseDayCounts) — 가족 '약 챙긴 비율' · 진료용 요약서 · 근무 일지
@@ -101,15 +101,15 @@ def static_checks():
     pv, hp = read('privacy.html'), read('help.html')
 
     # 버전·캐시
-    check('BUILD v7.2.2', "var BUILD = 'v7.2.5';" in app and "var BUILD_AT = '2027-01-02';" in app)
-    check('SW CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
+    check('BUILD v7.2.2', "var BUILD = 'v7.2.6';" in app and "var BUILD_AT = '2027-01-02';" in app)
+    check('SW CACHE ansim-v726-1', "var CACHE = 'ansim-v726-1';" in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    check('SW 자원 v=136', all(("'./%s?v=136'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
-    check('index ?v=136 ×3', idx.count('?v=136') == 3 and '?v=132' not in idx)
-    check('print-kit ?v=136', 'print-kit.js?v=136' in pk)
-    check('callback ?v=136', 'callback.js?v=136' in cb)
-    check('README v7.2.2 · ansim-v725-1 · v=136', 'v7.2.5' in rdm and 'ansim-v725-1' in rdm and '`v=136`' in rdm)
-    check('SW 변경 이력 v7.2.2', '- v7.2.5:' in sw and 'v=136' in sw)
+    check('SW 자원 v=137', all(("'./%s?v=137'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('index ?v=137 ×3', idx.count('?v=137') == 3 and '?v=132' not in idx)
+    check('print-kit ?v=137', 'print-kit.js?v=137' in pk)
+    check('callback ?v=137', 'callback.js?v=137' in cb)
+    check('README v7.2.2 · ansim-v726-1 · v=137', 'v7.2.6' in rdm and 'ansim-v726-1' in rdm and '`v=137`' in rdm)
+    check('SW 변경 이력 v7.2.2', '- v7.2.6:' in sw and 'v=137' in sw)
 
     # ① 보기 전용 문구 일치
     check('privacy 옛 v6.1 모순 문구 제거', '기록 변경 버튼을 막는 기능이며' not in pv)

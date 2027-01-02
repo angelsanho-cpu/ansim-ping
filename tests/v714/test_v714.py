@@ -67,17 +67,17 @@ CONTRAST = """(sel) => { const e = document.querySelector(sel); if (!e) return 0
 
 def main():
     sw, idx, rdm = read('sw.js'), read('index.html'), read('README.md')
-    check('sw.js CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
+    check('sw.js CACHE ansim-v726-1', "var CACHE = 'ansim-v726-1';" in sw)
     check('sw.js 변경 이력 v7.1.4', '- v7.1.4:' in sw)
-    check('index.html v=136 ×3', idx.count('?v=136') == 3 and '?v=129' not in idx)
-    check('README v=136 · ansim-v725-1 · v7.1.4', '`v=136`' in rdm and 'ansim-v725-1' in rdm and 'v7.1.4' in rdm)
+    check('index.html v=137 ×3', idx.count('?v=137') == 3 and '?v=129' not in idx)
+    check('README v=137 · ansim-v726-1 · v7.1.4', '`v=137`' in rdm and 'ansim-v726-1' in rdm and 'v7.1.4' in rdm)
 
     with sync_playwright() as p:
         b = p.chromium.launch()
         # ---------- 첫 화면 ----------
         c = new_ctx(b); pg = c.new_page(); errs = errwatch(pg)
         pg.goto(BASE + '/index.html', wait_until='load'); pg.wait_for_timeout(1200)
-        check('버전 표시 v7.2.0', 'v7.2.5' in (pg.text_content('.land-ver') or ''))
+        check('버전 표시 v7.2.0', 'v7.2.6' in (pg.text_content('.land-ver') or ''))
         af = pg.evaluate("""() => { const s = getComputedStyle(document.querySelector('#lf-guide>summary'), '::after');
             return [s.content, parseFloat(s.fontSize), s.fontWeight, s.backgroundColor]; }""")
         check('① 펼치기 표시 16px 이상', af[1] >= 16, af)

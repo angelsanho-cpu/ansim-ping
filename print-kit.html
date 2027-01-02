@@ -48,6 +48,8 @@
   .pharm { position: absolute; left: 15mm; right: 15mm; bottom: 11mm; border-top: 2px solid var(--ink); padding-top: 3.5mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 15px; }
   .pharm .nm { font-size: 21px; font-weight: 900; }
   .pharm .blank { display: inline-block; min-width: 48mm; border-bottom: 1.5px solid var(--ink); }
+  /* v7.2.6 전화번호가 비어 있을 때 빈 밑줄 대신 짧은 안내 */
+  .tel-hint { color: #5B6B7E; font-weight: 700; letter-spacing: -.02em; }
   .fine { font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 4mm; }
   .role-note { margin-top: 3mm; font-size: 12.5px; font-weight: 800; color: #92400E; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 3mm; padding: 2.5mm 3.5mm; }
 
@@ -88,12 +90,14 @@
 </head>
 <body>
 <div class="tools">
-  <h1>💊 안심핑 약국 인쇄 키트 <span style="font-size:14px;color:#047857">v7.0</span></h1>
+  <h1>💊 안심핑 약국 인쇄 키트 <span style="font-size:14px;color:#047857">v7.2.6</span></h1>
   <p>약국 이름·전화번호를 넣고 [인쇄]를 누르세요. <b>1쪽</b> 보호자 안내문(A4), <b>2쪽</b> 복지관 스마트폰 교실 안내, <b>3쪽</b> 약봉투·약통에 붙이는 미니 QR 스티커 8컷, <b>4쪽</b> 카운터 카드 4컷(A6)입니다. 방 열쇠가 든 QR은 1쪽에만 들어갑니다.</p>
   <div class="two">
     <div><label for="nm">약국 이름</label><input id="nm" maxlength="30" placeholder="예: 밍기적약국"><!-- v6.2 앱 약국 이름 길이(30자)와 맞춤 --></div>
     <div><label for="tel">전화번호</label><input id="tel" maxlength="20" placeholder="예: 032-000-0000" inputmode="tel"></div>
   </div>
+  <!-- v7.2.6 전화번호를 비워 두면 빈 밑줄 대신 '약국 번호 적기' 안내가 인쇄됩니다 -->
+  <div id="telnote" class="tip">전화번호를 비워 두면 인쇄물에 <b>약국 번호 적기</b>로 표시돼요. 인쇄 전에 번호를 넣으면 안내문·스티커·카드에 자동으로 채워집니다.</div>
   <div id="roombar" class="tip" hidden></div>
   <button type="button" id="printBtn">🖨️ 인쇄하기 (A4)</button>
   <div class="tip">카운터에서는 <b>① 보호자 동의 → ② 방 만들기 → ③ QR 전달 → ④ 약포지 번호 확인 → ⑤ 요양보호사 링크는 보호자가 직접</b> 순서로 30초면 됩니다.</div>
@@ -132,7 +136,7 @@
     <p class="fine">안심핑은 가족과 돌봄 인력이 복약·일정을 함께 확인하는 기록 도구이며, 의학적 진단·처방을 대신하지 않습니다. 약 복용에 관한 판단은 처방한 의사·약사와 상담하세요. 개인정보 처리방침·자주 묻는 질문은 안심핑 첫 화면 아래에 있습니다. 약국은 방 열쇠(링크)를 보관하지 않습니다. 이 안내문의 QR에 가족 열쇠가 들어 있다면 다른 사람에게 보여 주지 말고, 잃어버리면 [🔗 공유 → 자녀 → 가족 링크 재발급]을 눌러 주세요.</p><!-- v6.2 앱의 실제 위치 -->
     <div class="pharm">
       <div>문의 · 복약 상담<br><span class="nm" data-f="nm"><span class="blank">&nbsp;</span></span></div>
-      <div>☎ <span data-f="tel"><span class="blank">&nbsp;</span></span></div>
+      <div>☎ <span data-f="tel"><span class="tel-hint">약국 번호 적기</span></span></div>
     </div>
   </section>
 
@@ -168,7 +172,7 @@
     <p class="fine">안심핑은 복약·일정을 가족과 함께 확인하는 기록 도구이며, 의학적 진단·처방을 대신하지 않습니다. 복약 상담은 처방한 의사·약사에게 문의하세요.</p>
     <div class="pharm">
       <div>문의 · 복약 상담<br><span class="nm" data-f="nm"><span class="blank">&nbsp;</span></span></div>
-      <div>☎ <span data-f="tel"><span class="blank">&nbsp;</span></span></div>
+      <div>☎ <span data-f="tel"><span class="tel-hint">약국 번호 적기</span></span></div>
     </div>
   </section>
 
@@ -176,24 +180,24 @@
     <div class="cut-note"><span>✂ 점선을 따라 자르세요</span><span class="js-room"></span></div>
     <div class="label-grid">
       <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>부모님 약, 가족과 함께 확인</span><small>카메라로 찍고 약포지 번호를 맞춰 드세요</small><i data-f="nm"><span class="blank">&nbsp;</span></i></div></div>
-      <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>오늘 약 드셨는지 멀리서 확인</span><small>설치 없이 카톡 링크 하나로</small><i data-f="tel"><span class="blank">&nbsp;</span></i></div></div>
+      <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>오늘 약 드셨는지 멀리서 확인</span><small>설치 없이 카톡 링크 하나로</small><i data-f="tel"><span class="tel-hint">약국 번호 적기</span></i></div></div>
       <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>부모님 약, 가족과 함께 확인</span><small>카메라로 찍고 약포지 번호를 맞춰 드세요</small><i data-f="nm"><span class="blank">&nbsp;</span></i></div></div>
-      <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>오늘 약 드셨는지 멀리서 확인</span><small>설치 없이 카톡 링크 하나로</small><i data-f="tel"><span class="blank">&nbsp;</span></i></div></div>
+      <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>오늘 약 드셨는지 멀리서 확인</span><small>설치 없이 카톡 링크 하나로</small><i data-f="tel"><span class="tel-hint">약국 번호 적기</span></i></div></div>
       <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>부모님 약, 가족과 함께 확인</span><small>카메라로 찍고 약포지 번호를 맞춰 드세요</small><i data-f="nm"><span class="blank">&nbsp;</span></i></div></div>
-      <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>오늘 약 드셨는지 멀리서 확인</span><small>설치 없이 카톡 링크 하나로</small><i data-f="tel"><span class="blank">&nbsp;</span></i></div></div>
+      <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>오늘 약 드셨는지 멀리서 확인</span><small>설치 없이 카톡 링크 하나로</small><i data-f="tel"><span class="tel-hint">약국 번호 적기</span></i></div></div>
       <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>부모님 약, 가족과 함께 확인</span><small>카메라로 찍고 약포지 번호를 맞춰 드세요</small><i data-f="nm"><span class="blank">&nbsp;</span></i></div></div>
-      <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>오늘 약 드셨는지 멀리서 확인</span><small>설치 없이 카톡 링크 하나로</small><i data-f="tel"><span class="blank">&nbsp;</span></i></div></div>
+      <div class="label"><span class="qr-slot"></span><div class="lb-t"><b>💊 안심핑</b><span>오늘 약 드셨는지 멀리서 확인</span><small>설치 없이 카톡 링크 하나로</small><i data-f="tel"><span class="tel-hint">약국 번호 적기</span></i></div></div>
     </div>
   </section>
 
   <section class="page cards">
-    <div class="card"><div class="brand">💊 안심핑</div><div class="t">부모님 약,<br><b>드셨는지</b> 멀리서도</div><span class="qr-slot"></span><div class="s">앱 설치 없이 카톡 링크 하나로<br>자녀·요양보호사가 함께 확인</div><ol class="st"><li><b>①</b> 카메라로 QR 찍기</li><li><b>②</b> [새로 시작하기]</li><li><b>③</b> 요양보호사에게 링크 보내기</li></ol><div class="p"><span data-f="nm"><span class="blank">&nbsp;</span></span> · ☎ <span data-f="tel"><span class="blank">&nbsp;</span></span></div></div>
-    <div class="card"><div class="brand">💊 안심핑</div><div class="t">부모님 약,<br><b>드셨는지</b> 멀리서도</div><span class="qr-slot"></span><div class="s">앱 설치 없이 카톡 링크 하나로<br>자녀·요양보호사가 함께 확인</div><ol class="st"><li><b>①</b> 카메라로 QR 찍기</li><li><b>②</b> [새로 시작하기]</li><li><b>③</b> 요양보호사에게 링크 보내기</li></ol><div class="p"><span data-f="nm"><span class="blank">&nbsp;</span></span> · ☎ <span data-f="tel"><span class="blank">&nbsp;</span></span></div></div>
-    <div class="card"><div class="brand">💊 안심핑</div><div class="t">부모님 약,<br><b>드셨는지</b> 멀리서도</div><span class="qr-slot"></span><div class="s">앱 설치 없이 카톡 링크 하나로<br>자녀·요양보호사가 함께 확인</div><ol class="st"><li><b>①</b> 카메라로 QR 찍기</li><li><b>②</b> [새로 시작하기]</li><li><b>③</b> 요양보호사에게 링크 보내기</li></ol><div class="p"><span data-f="nm"><span class="blank">&nbsp;</span></span> · ☎ <span data-f="tel"><span class="blank">&nbsp;</span></span></div></div>
-    <div class="card"><div class="brand">💊 안심핑</div><div class="t">부모님 약,<br><b>드셨는지</b> 멀리서도</div><span class="qr-slot"></span><div class="s">앱 설치 없이 카톡 링크 하나로<br>자녀·요양보호사가 함께 확인</div><ol class="st"><li><b>①</b> 카메라로 QR 찍기</li><li><b>②</b> [새로 시작하기]</li><li><b>③</b> 요양보호사에게 링크 보내기</li></ol><div class="p"><span data-f="nm"><span class="blank">&nbsp;</span></span> · ☎ <span data-f="tel"><span class="blank">&nbsp;</span></span></div></div>
+    <div class="card"><div class="brand">💊 안심핑</div><div class="t">부모님 약,<br><b>드셨는지</b> 멀리서도</div><span class="qr-slot"></span><div class="s">앱 설치 없이 카톡 링크 하나로<br>자녀·요양보호사가 함께 확인</div><ol class="st"><li><b>①</b> 카메라로 QR 찍기</li><li><b>②</b> [새로 시작하기]</li><li><b>③</b> 요양보호사에게 링크 보내기</li></ol><div class="p"><span data-f="nm"><span class="blank">&nbsp;</span></span> · ☎ <span data-f="tel"><span class="tel-hint">약국 번호 적기</span></span></div></div>
+    <div class="card"><div class="brand">💊 안심핑</div><div class="t">부모님 약,<br><b>드셨는지</b> 멀리서도</div><span class="qr-slot"></span><div class="s">앱 설치 없이 카톡 링크 하나로<br>자녀·요양보호사가 함께 확인</div><ol class="st"><li><b>①</b> 카메라로 QR 찍기</li><li><b>②</b> [새로 시작하기]</li><li><b>③</b> 요양보호사에게 링크 보내기</li></ol><div class="p"><span data-f="nm"><span class="blank">&nbsp;</span></span> · ☎ <span data-f="tel"><span class="tel-hint">약국 번호 적기</span></span></div></div>
+    <div class="card"><div class="brand">💊 안심핑</div><div class="t">부모님 약,<br><b>드셨는지</b> 멀리서도</div><span class="qr-slot"></span><div class="s">앱 설치 없이 카톡 링크 하나로<br>자녀·요양보호사가 함께 확인</div><ol class="st"><li><b>①</b> 카메라로 QR 찍기</li><li><b>②</b> [새로 시작하기]</li><li><b>③</b> 요양보호사에게 링크 보내기</li></ol><div class="p"><span data-f="nm"><span class="blank">&nbsp;</span></span> · ☎ <span data-f="tel"><span class="tel-hint">약국 번호 적기</span></span></div></div>
+    <div class="card"><div class="brand">💊 안심핑</div><div class="t">부모님 약,<br><b>드셨는지</b> 멀리서도</div><span class="qr-slot"></span><div class="s">앱 설치 없이 카톡 링크 하나로<br>자녀·요양보호사가 함께 확인</div><ol class="st"><li><b>①</b> 카메라로 QR 찍기</li><li><b>②</b> [새로 시작하기]</li><li><b>③</b> 요양보호사에게 링크 보내기</li></ol><div class="p"><span data-f="nm"><span class="blank">&nbsp;</span></span> · ☎ <span data-f="tel"><span class="tel-hint">약국 번호 적기</span></span></div></div>
   </section>
 </div></div>
 
-<script src="print-kit.js?v=136"></script>
+<script src="print-kit.js?v=137"></script>
 </body>
 </html>

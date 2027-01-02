@@ -1,7 +1,7 @@
 """안심핑 v7.2 — 보호자 로그인(카카오 PKCE·이메일) + Supabase RLS
 
 무엇을 확인하나
-  ① 정적: BUILD v7.2.0 · ?v=136 · SW 캐시 ansim-v725-1 · /auth/ 캐시 제외 · POLICY_VER 2026-12-26
+  ① 정적: BUILD v7.2.0 · ?v=137 · SW 캐시 ansim-v726-1 · /auth/ 캐시 제외 · POLICY_VER 2026-12-26
   ② SQL(ansim_ping_v72_auth.sql): 표·헬퍼·RPC·RLS 정책·재실행 안전·notify pgrst·백업/롤백 메모,
      force row level security 없음 · ref SQL(blog·qr 사건 4개)
   ③ Edge Function ansim-account-delete: JWT 검증 → 방 삭제/해제 → 카카오 unlink(KAKAO_ADMIN_KEY) → 계정 삭제
@@ -305,16 +305,16 @@ def static_checks():
     hp = read('help.html')
 
     # 버전·캐시·정적 자원
-    check('BUILD v7.2.0', "var BUILD = 'v7.2.5';" in app)
+    check('BUILD v7.2.0', "var BUILD = 'v7.2.6';" in app)
     check('BUILD_AT 2026-12-26', "var BUILD_AT = '2027-01-02';" in app)
     check('POLICY_VER 2026-12-26', "var POLICY_VER = '2026-12-26';" in app)
-    check('SW CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
+    check('SW CACHE ansim-v726-1', "var CACHE = 'ansim-v726-1';" in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    check('SW 자원 v=136', all(("'./%s?v=136'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
+    check('SW 자원 v=137', all(("'./%s?v=137'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js')))
     check('SW /auth/ 캐시 제외', "url.pathname.indexOf('/auth/') >= 0) return;" in sw)
-    check('index ?v=136 ×3', idx.count('?v=136') == 3 and '?v=130' not in idx)
-    check('print-kit ?v=136', 'print-kit.js?v=136' in pk)
-    check('README v7.2.0 · ansim-v725-1', 'v7.2.5' in rdm and 'ansim-v725-1' in rdm and 'v=136' in rdm)
+    check('index ?v=137 ×3', idx.count('?v=137') == 3 and '?v=130' not in idx)
+    check('print-kit ?v=137', 'print-kit.js?v=137' in pk)
+    check('README v7.2.0 · ansim-v726-1', 'v7.2.6' in rdm and 'ansim-v726-1' in rdm and 'v=137' in rdm)
     check('README 새 SQL·함수 소개', 'ansim_ping_v72_auth.sql' in rdm and 'ansim-account-delete' in rdm)
 
     # ② SQL — 표·헬퍼·RPC·정책
@@ -374,7 +374,7 @@ def static_checks():
     cbm = re.search(r'script-src([^;]*)', cb)
     check('callback.html CSP script-src self', bool(cbm) and "'self'" in cbm.group(1) and 'unsafe-inline' not in cbm.group(1) and 'unsafe-eval' not in cbm.group(1))
     check('callback.html 인라인 스크립트 없음', not re.search(r'<script(?![^>]*\bsrc=)[^>]*>\s*\S', cb))
-    check('callback.html callback.js?v=136', 'callback.js?v=136' in cb)
+    check('callback.html callback.js?v=137', 'callback.js?v=137' in cb)
     check('callback.js: PKCE 교환', 'grant_type=pkce' in cbjs and 'auth_code' in cbjs and 'code_verifier' in cbjs)
     check('callback.js: 세션 키 ansim:auth', "'ansim:auth'" in cbjs and 'ansim:auth:pkce' in cbjs and 'ansim:authnext' in cbjs)
     check('callback.js: 복귀 주소 같은 사이트만', "nx.indexOf(BASE) !== 0" in cbjs and "nx.indexOf('//') === 0" in cbjs)
@@ -404,7 +404,7 @@ def static_checks():
     check('첫 화면 보호자 로그인 버튼', "data-a=\"auth-open\">🔐 보호자 로그인</button>" in app and '보호자 로그인 (선택)' not in app)
 
     # ⑬ privacy · help
-    check('privacy 시행 2026-12-26 · v7.2.0', '시행 2026-12-26 · 안심핑 v7.2.0' in pv and '<footer>안심핑 v7.2.0 · 2026-12-26 시행</footer>' in pv)
+    check('privacy 시행 2026-12-26 · v7.2.0', '시행 2026-12-26 · 안심핑 v7.2.6' in pv and '<footer>안심핑 v7.2.6 · 2026-12-26 시행</footer>' in pv)
     check('privacy 계정 정보 수집 항목', '계정 정보(로그인한 보호자)' in pv and '카카오 회원번호' in pv and '방 소유·권한 정보' in pv)
     check('privacy 카카오 수신 항목 기준 기재', '닉네임·프로필 사진' in pv and '서비스 표시 외에는 이용하지 않음' in pv)
     check('privacy Kakao Corp. 위탁·국외 이전 행', 'Kakao Corp.' in pv and '카카오계정 로그인 인증' in pv)

@@ -1,7 +1,7 @@
-"""안심핑 v7.2.5 — 500점 평가 P1 안전 문구(늦은 약·중복·처방 변경) · P2 첫 화면 위계
+"""안심핑 v7.2.6 — 500점 평가 P1 안전 문구(늦은 약·중복·처방 변경) · P2 첫 화면 위계
 
 무엇을 확인하나
-  ① 정적: BUILD v7.2.5 · BUILD_AT 2027-01-02 · ?v=136 · CACHE ansim-v725-1
+  ① 정적: BUILD v7.2.6 · BUILD_AT 2027-01-02 · ?v=137 · CACHE ansim-v726-1
      · SAFE_CONSULT 안내 문장 · '지금 드실' 단정 표현 제거(어르신 제목·약포지 카드·가족 안내)
      · CSS(.sr-safe·.srm-safe·.pouch-safe·.land-senior·.land-guard)
   ② 어르신 화면(390·360)
@@ -140,18 +140,18 @@ CONTRAST_JS = """(sel) => {
 def static_checks():
     app, sw, idx, pk, cb, rdm, css, pv = (read('app.js'), read('sw.js'), read('index.html'), read('print-kit.html'),
                                           read('auth/callback.html'), read('README.md'), read('style.css'), read('privacy.html'))
-    check('BUILD v7.2.5 · 2027-01-02', "var BUILD = 'v7.2.5';" in app and "var BUILD_AT = '2027-01-02';" in app)
-    check('SW CACHE ansim-v725-1', "var CACHE = 'ansim-v725-1';" in sw)
+    check('BUILD v7.2.6 · 2027-01-02', "var BUILD = 'v7.2.6';" in app and "var BUILD_AT = '2027-01-02';" in app)
+    check('SW CACHE ansim-v726-1', "var CACHE = 'ansim-v726-1';" in sw)
     assets = sw[sw.index('var ASSETS = ['):sw.index('];', sw.index('var ASSETS = ['))]
-    check('SW 자원 v=136 ×4', all(("'./%s?v=136'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js'))
+    check('SW 자원 v=137 ×4', all(("'./%s?v=137'" % f) in assets for f in ('app.js', 'style.css', 'boot.js', 'print-kit.js'))
           and 'v=135' not in assets)
-    check('index ?v=136 ×3', idx.count('?v=136') == 3 and '?v=135' not in idx)
-    check('print-kit ?v=136', 'print-kit.js?v=136' in pk)
-    check('callback ?v=136', 'callback.js?v=136' in cb)
-    check('README v7.2.5 · ansim-v725-1 · v=136', 'v7.2.5' in rdm and 'ansim-v725-1' in rdm and '`v=136`' in rdm)
-    check('README v7.2.5 항목', '- v7.2.5 (2027-01-02):' in rdm)
-    check('SW 변경 이력 v7.2.5', '- v7.2.5:' in sw and 'ansim-v725-1' in sw)
-    check('privacy 변경 이력 v7.2.5', 'v7.2.5 (2027-01-02)' in pv and '시행 2026-12-26 · 안심핑 v7.2.0' in pv)
+    check('index ?v=137 ×3', idx.count('?v=137') == 3 and '?v=135' not in idx)
+    check('print-kit ?v=137', 'print-kit.js?v=137' in pk)
+    check('callback ?v=137', 'callback.js?v=137' in cb)
+    check('README v7.2.6 · ansim-v726-1 · v=137', 'v7.2.6' in rdm and 'ansim-v726-1' in rdm and '`v=137`' in rdm)
+    check('README v7.2.6 항목', '- v7.2.6 (2027-01-02):' in rdm)
+    check('SW 변경 이력 v7.2.6', '- v7.2.6:' in sw and 'ansim-v726-1' in sw)
+    check('privacy 변경 이력 v7.2.6', 'v7.2.6 (2027-01-02)' in pv and '시행 2026-12-26 · 안심핑 v7.2.6' in pv)
 
     # P1 안전 문구 — 공용 문장과 배치
     check('SAFE_CONSULT 문장 정의', ("var SAFE_CONSULT = '" + SAFE + "';") in app)
@@ -415,9 +415,9 @@ def main():
         b.close()
     print('checks', CHECKS[0], 'fails', len(FAILS))
     if FAILS:
-        print('FAIL v7.2.5 안전 문구·첫 화면 위계')
+        print('FAIL v7.2.6 안전 문구·첫 화면 위계')
         sys.exit(1)
-    print('PASS v7.2.5 안전 문구·첫 화면 위계')
+    print('PASS v7.2.6 안전 문구·첫 화면 위계')
 
 
 if __name__ == '__main__':
